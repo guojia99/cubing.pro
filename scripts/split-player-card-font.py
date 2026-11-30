@@ -1,0 +1,164 @@
+"""Generate the player-card WOFF2 slices and their TypeScript cmap manifest."""
+
+import argparse
+import math
+from io import BytesIO
+from itertools import batched
+from pathlib import Path
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FONT_DIR = ROOT / "public/fonts/player-card"
+MANIFEST = ROOT / "src/views/DrawTools/PlayerCard/nicknameFontSlices.ts"
+
+
+def latin_codepoints():
+    points = set()
+    for start, end in [(0x20, 0x7E), (0xA0, 0x24F), (0x2000, 0x206F),
+                       (0x3000, 0x303F), (0xFF00, 0xFFEF)]:
+        points.update(range(start, end + 1))
+    return points
+
+
+def common_codepoints():
+    points = {0x709C, 0x96BD}
+    for lead in range(0xB0, 0xD8):
+        row = b"".join(bytes((lead, trail)) for trail in range(0xA1, 0xFF))
+        points.update(map(ord, row.decode("gb2312", errors="ignore")))
+    return points
+
+
+def simplify_glyf_contours(glyph, step=5):
+    if glyph.numberOfContours <= 0 or not hasattr(glyph, "coordinates"):
+        return
+    coords, flags, ends = [], bytearray(), []
+    start = 0
+    for end in glyph.endPtsOfContours:
+        points = [(round(x / step) * step, round(y / step) * step)
+                  for x, y in glyph.coordinates[start:end + 1]]
+        contour_flags = glyph.flags[start:end + 1]
+        start = end + 1
+        if len(points) > 6:
+            kept = [0]
+            for i in range(1, len(points) - 1):
+                px, py = points[kept[-1]]
+                cx, cy = points[i]
+                nx, ny = points[i + 1]
+                dx, dy = nx - px, ny - py
+                length = math.hypot(dx, dy)
+                perp = abs(dy * (cx - px) - dx * (cy - py)) / length if length else 0
+                if len(kept) + len(points) - i > 4 and (
+                    math.hypot(cx - px, cy - py) < step * 1.5 or perp <= step * 0.85
+                ):
+                    continue
+                kept.append(i)
+            kept.append(len(points) - 1)
+            if len(kept) >= 3:
+                points = [points[i] for i in kept]
+                contour_flags = [contour_flags[i] for i in kept]
+        coords.extend(points)
+        flags.extend(contour_flags)
+        ends.append(len(coords) - 1)
+    glyph.coordinates = GlyphCoordinates(coords)
+    glyph.flags = flags
+    glyph.endPtsOfContours = ends
+
+
+def compress_slice(sfnt, points):
+    with TTFont(BytesIO(sfnt), recalcTimestamp=False) as font:
+        subsetter = subset.Subsetter(options=subset.Options(
+            layout_features=["*"], name_IDs=["*"], name_languages=["*"], glyph_names=False,
+        ))
+        subsetter.populate(unicodes=points)
+        subsetter.subset(font)
+        output = BytesIO()
+        font.flavor = "woff2"
+        font.save(output)
+        return output.getvalue()
+
+
+def manifest_entry(filename, points):
+    ranges = []
+    for point in sorted(points):
+        if ranges and point == ranges[-1][1] + 1:
+            ranges[-1][1] = point
+        else:
+            ranges.append([point, point])
+    pairs = (f"[{start},{end}]" for start, end in ranges)
+    lines = ["    " + ", ".join(group) + "," for group in batched(pairs, 8)]
+    return f'  slice("{filename}", [\n' + "\n".join(lines) + "\n  ]),\n"
+
+
+def generate(source):
+    with TTFont(source, recalcTimestamp=False) as font:
+        mapped = set(font.getBestCmap())
+        assert len(mapped) == 16_739
+        assert font['head'].unitsPerEm == 1000
+        glyf = font['glyf']
+        for name in font.getGlyphOrder():
+            glyph = glyf[name]
+            simplify_glyf_contours(glyph, step=5)
+            glyph.compact(glyf)
+        unpacked = BytesIO()
+        font.flavor = None
+        font.save(unpacked)
+        sfnt = unpacked.getvalue()
+
+    directory = FONT_DIR / "slices"
+    directory.mkdir(exist_ok=True)
+    for path in directory.glob("*.woff2"):
+        path.unlink()
+    entries = []
+    seen = set()
+
+    def write_slice(filename, points):
+        path = directory / filename
+        path.write_bytes(compress_slice(sfnt, points))
+        with TTFont(path) as saved:
+            actual = set(saved.getBestCmap())
+        assert actual == set(points) and seen.isdisjoint(actual), filename
+        seen.update(actual)
+        entries.append(manifest_entry(filename, actual))
+        print(f"{filename}: {path.stat().st_size} bytes, {len(actual)} code points", flush=True)
+
+    latin = mapped & latin_codepoints()
+    common = (mapped - latin) & common_codepoints()
+    write_slice("latin.woff2", latin)
+    write_slice("common.woff2", common)
+    rare = sorted(mapped - latin - common)
+    for index, points in enumerate(batched(rare, math.ceil(len(rare) / 4)), start=1):
+        write_slice(f"rare-{index:02}.woff2", points)
+
+    assert len(entries) == 6 and seen == mapped
+    MANIFEST.write_text('''// Generated by scripts/split-player-card-font.py. Do not edit.
+export type NicknameFontSlice = {
+  readonly file: string;
+  readonly unicodeRange: string;
+  readonly ranges: readonly (readonly [number, number])[];
+};
+
+function slice(filename: string, ranges: NicknameFontSlice["ranges"]): NicknameFontSlice {
+  return {
+    file: `/fonts/player-card/slices/${filename}`,
+    ranges,
+    get unicodeRange() {
+      return ranges.map(([start, end]) => start === end
+        ? `U+${start.toString(16)}`
+        : `U+${start.toString(16)}-${end.toString(16)}`).join(",");
+    },
+  };
+}
+
+export const NICKNAME_FONT_SLICES: readonly NicknameFontSlice[] = [
+''' + "".join(entries) + "];\n", encoding="utf-8")
+    print(f"Verified {len(seen):,} mapped code points; zero overlap.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", nargs="?", type=Path, default=FONT_DIR / "the-peak-font-plus.woff2")
+    generate(parser.parse_args().source)

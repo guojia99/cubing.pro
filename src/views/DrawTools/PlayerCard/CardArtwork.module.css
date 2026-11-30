@@ -1,0 +1,35 @@
+.classic { padding: 14px; }
+.classic .source { overflow: hidden; border-radius: 12px; }
+.source > img, .source > canvas { display: block; width: 100%; height: auto; }
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 35% 34%, #674b3424, transparent 65%),
+    radial-gradient(ellipse at 68% 56%, #3c325526, transparent 65%),
+    radial-gradient(ellipse at 50% 42%, #201a26, #141122 56%, #08070e 97%);
+  touch-action: pan-y;
+}
+.draggable { touch-action: none; cursor: grab; outline-offset: 3px; }
+.draggable[data-dragging="true"] { cursor: grabbing; }
+.stage .source { width: 74%; filter: drop-shadow(0 12px 10px #07050bd9); }
+.viewport { position: absolute; inset: 0; pointer-events: none; }
+.viewport > canvas { display: block; width: 100%; height: 100%; }
+.stage:is([data-motion-phase="running"], [data-motion-phase="paused"]) .source { opacity: 0; }
+@media (max-width: 600px) {
+  .stage .source { width: 82%; }
+}
+@media (min-width: 768px) {
+  .stage {
+    max-width: min(100%, 420px, calc((100dvh - 250px) * 0.75));
+    margin-inline: auto;
+  }
+  .draggable { width: clamp(240px, calc((100dvh - 360px) * 0.75), 100%); }
+}
