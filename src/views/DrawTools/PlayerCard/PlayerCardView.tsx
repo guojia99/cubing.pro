@@ -1,11 +1,7 @@
 "use client";
 
-import NextLink from "next/link";
-import { useAuth } from "@/contexts/AuthProvider";
-import { isLoggedIn } from "@/lib/auth";
-import { saveCubeCard, type CardTemplate } from "@/services/cubing-pro/cubeCards";
 import { clampMotionPlacement, createMotionCutoutCanvas, hasMotionAutoMatte, INITIAL_MOTION_PLACEMENT, MOTION_HEIGHT, paintMotionCard } from "./motionComposition";
-import { CardArtwork } from "./CardArtwork";
+import { CardArtwork, type CardTemplate } from "./CardArtwork";
 import { Box, Button, Field, Grid, HStack, Input, Stack, Text } from "@chakra-ui/react";
 import type { CanvasHTMLAttributes, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -29,13 +25,10 @@ function squarePhotoRect(image: HTMLImageElement, crop: Crop) {
 
 export function PlayerCardView() {
   const { t } = useI18n();
-  const { currentUser } = useAuth();
   const [template, setTemplate] = useState<CardTemplate>("classic");
   const motionCanvas = useRef<HTMLCanvasElement | null>(null);
   const editRevision = useRef(0);
   const [motionRevision, setMotionRevision] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"saved" | "saveError" | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [transparentBackground, setTransparentBackground] = useState(false);
@@ -210,18 +203,6 @@ export function PlayerCardView() {
     }
   }
 
-  async function save() {
-    if (!isLoggedIn(currentUser?.id) || !image || nicknamePending || saving) return;
-    const output = template === "motion" ? motionCanvas.current : canvas.current;
-    if (!output) return;
-    setSaving(true); setSaveStatus(null);
-    try {
-      const png = await new Promise<Blob>((resolve, reject) => output.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG export failed")), "image/png"));
-      await saveCubeCard(name, png, template);
-      setSaveStatus("saved");
-    } catch { setSaveStatus("saveError"); } finally { setSaving(false); }
-  }
-
   const showClassicCanvas = template === "classic" || !image;
   const showMotionWorkbench = template === "motion" && image && (selecting || picking || Boolean(repairing));
   const canEditMotionMatte = template === "motion" && !!image && (!!replacement || transparentBackground || hasMotionAutoMatte(image));
@@ -370,8 +351,7 @@ export function PlayerCardView() {
           <HStack flexWrap="wrap" gap="2">
             {(["classic", "motion"] as const).map(mode => <Button key={mode} variant={template === mode ? "solid" : "outline"} aria-pressed={template === mode} onClick={() => { if (mode === template) return;
               cancelCutout(); resetRepair(false); setSelecting(false); setPicking(false); setRetry(false); drag.current = null; tap.current = null;
-              setTemplate(mode); setSaveStatus(null); }}>{t(`playerCard.${mode}`)}</Button>)}
-            <Button asChild variant="outline"><NextLink href="/user/cube-cards/">{t("playerCard.myCards")}</NextLink></Button>
+              setTemplate(mode); }}>{t(`playerCard.${mode}`)}</Button>)}
           </HStack>
         } />
       </Box>
@@ -483,9 +463,7 @@ export function PlayerCardView() {
             <HStack flexWrap="wrap" gap="2">
               <Button variant="outline" disabled={!image} onClick={() => { cancelCutout(); setBox(INITIAL_BOX); setMotionBox(INITIAL_MOTION_BOX); setCrop(INITIAL_CROP); setMotionPlacement(INITIAL_MOTION_PLACEMENT); }}>{t("playerCard.reset")}</Button>
               <Button colorPalette="brand" disabled={!image || nicknamePending} onClick={download}>{t(template === "motion" ? "playerCard.downloadMotion" : "playerCard.download")}</Button>
-              {isLoggedIn(currentUser?.id) && <Button disabled={!image || nicknamePending || saving} onClick={() => void save()}>{t("playerCard.save")}</Button>}
             </HStack>
-            {saveStatus && <Text role={saveStatus === "saveError" ? "alert" : "status"}>{t(`playerCard.${saveStatus}`)}</Text>}
             {error === "export" && <Text role="alert" color="fg.error">{t("playerCard.exportError")}</Text>}
           </Stack>
         </Surface>

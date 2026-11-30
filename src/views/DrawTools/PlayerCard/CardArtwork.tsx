@@ -3,9 +3,10 @@
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@chakra-ui/react";
 import { useI18n } from "@/contexts/I18nProvider";
-import type { CardTemplate } from "@/services/cubing-pro/cubeCards";
 import type { createMotionScene } from "./motionScene";
 import styles from "./CardArtwork.module.css";
+
+export type CardTemplate = "classic" | "motion";
 
 type CardArtworkProps = {
   template: CardTemplate;

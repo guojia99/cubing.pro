@@ -1,5 +1,4 @@
 // Offline component integration. Run with Node 22: node --test this-file.
-// The real Go fixture + static export integration is run separately.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
@@ -19,29 +18,8 @@ import { system } from '@/theme';
 import { I18nProvider } from '@/contexts/I18nProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { PlayerCardView } from '@/views/DrawTools/PlayerCard/PlayerCardView';
-import { MyCards } from '@/views/DrawTools/PlayerCard/MyCards';
-import { Request } from '@/services/cubing-pro/request';
-window.requests = [];
-window.cards = [];
-window.png = null;
-Request.defaults.adapter = async config => {
-  window.requests.push({url:config.url, method:config.method, auth:config.headers.Authorization, page:config.params?.page});
-  let data;
-  if (config.method === 'post') {
-    window.fields = [...config.data.keys()];
-    window.uploadTemplate = config.data.get('template');
-    if(window.failSave) throw Object.assign(new Error('Unavailable'),{response:{status:503}});
-    window.png = config.data.get('png');
-    data = {id:42,title:config.data.get('title'),template:config.data.get('template'),createdAt:'2026-11-25T00:00:00Z'};
-    window.cards = [data];
-  } else if (config.method === 'delete') { window.cards=[]; data={id:42}; }
-  else if (config.url.endsWith('/image')) return {data:window.png,status:200,headers:{},config};
-  else data={items:window.cards.slice((config.params.page-1)*20,config.params.page*20),total:window.cards.length,page:config.params.page};
-  return {data:{data},status:200,headers:{},config};
-};
 const app = createRoot(document.getElementById('root'));
-let renderId=0; const router={push(){},replace(){},prefetch(){}};
-window.renderCards = () => app.render(<AppRouterContext.Provider value={router}><ChakraProvider value={system}><I18nProvider><MyCards key={++renderId} /></I18nProvider></ChakraProvider></AppRouterContext.Provider>);
+const router={push(){},replace(){},prefetch(){}};
 app.render(<AppRouterContext.Provider value={router}><ChakraProvider value={system}><I18nProvider><AppShell><PlayerCardView /></AppShell></I18nProvider></ChakraProvider></AppRouterContext.Provider>);
 `;
 
@@ -146,10 +124,10 @@ async function assertFullPhotoWorkbench(page) {
   await page.evaluate(()=>window.scrollTo(0,0));
 }
 
-test('classic/motion, guest privacy, final PNG save, stored motion replay/download/delete', {timeout:180000}, async () => {
+test('local classic and motion editing, playback and PNG download', {timeout:180000}, async () => {
   const result = await build({ stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'esm',splitting:true,outdir:'out',entryNames:'app',chunkNames:'chunks/[name]-[hash]',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'auth-only',setup(b){
     b.onResolve({filter:/contexts\/AuthProvider$/},()=>({path:'auth',namespace:'fixture'}));
-    b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export const useAuth = () => ({currentUser:localStorage.getItem('test-auth') ? {id:1} : null,loading:false});`,loader:'js'}));
+    b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export const useAuth = () => ({currentUser:null,loading:false});`,loader:'js'}));
   }}] });
   const assets = new Map(result.outputFiles.map(f=>['/'+path.relative(path.join(root,'out'),f.path),f.contents]));
   let browser;
@@ -158,19 +136,22 @@ test('classic/motion, guest privacy, final PNG save, stored motion replay/downlo
     browser=await chromium.launch({executablePath:process.env.SITE_PLAYER_CARD_CHROMIUM_EXECUTABLE || undefined});
     const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
     await page.addInitScript(()=>localStorage.setItem('cubing_pro_locale','en-US'));
+    const unexpectedRequests=[];
     const sceneRequests=[];
     page.on('request',r=>{ if(new URL(r.url()).pathname.startsWith('/chunks/motionScene-')) sceneRequests.push(r.url()); });
     const errors=[]; page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     await page.route('**/*',async route=>{
       const url = new URL(route.request().url());
-      if(url.origin !== origin) return route.abort();
+      if (url.origin !== origin || ['xhr','fetch'].includes(route.request().resourceType())) {
+        unexpectedRequests.push(url.href);
+        return route.abort();
+      }
       if(assets.has(url.pathname)) return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:Buffer.from(assets.get(url.pathname))});
       if(url.pathname.startsWith('/fonts/player-card/')) return route.fulfill({body:await readFile(path.join(root,'public',url.pathname))});
       return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>'});
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'Classic square',exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Save to My cards',exact:true}).count(),0);
     const fixture=await page.evaluate(()=>{
       const c=document.createElement('canvas'); c.width=c.height=360; const x=c.getContext('2d');
       // Synthetic geometric Rubik's cube only.
@@ -252,8 +233,6 @@ test('classic/motion, guest privacy, final PNG save, stored motion replay/downlo
     await page.getByRole('button',{name:'Classic square',exact:true}).click();
     assert.equal(await classic.evaluate(c=>c.toDataURL()),before,'classic pixels unchanged after switching');
     await assertFullPhotoWorkbench(page);
-    assert.deepEqual(await page.evaluate(()=>window.requests),[],'guest editing never calls card API');
-    await page.evaluate(()=>{localStorage.setItem('test-auth','1');localStorage.setItem('authToken_cubing_pro',JSON.stringify({token:'fixture-token'}));});
     await page.setViewportSize({width:1366,height:768});
     await page.reload(); await upload();
     await page.getByRole('button',{name:'Animated portrait',exact:true}).click();
@@ -265,55 +244,21 @@ test('classic/motion, guest privacy, final PNG save, stored motion replay/downlo
       assert.ok(box && box.height > 0 && box.y >= 0 && box.y + box.height <= 768,
         `${label} must fit the 1366×768 viewport: ${JSON.stringify(box)}`);
     }
-    await page.getByRole('button',{name:'Save to My cards',exact:true}).click();
-    await page.getByText('Saved to My cards.',{exact:true}).waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.fields.sort()),['png','template','title']);
-    assert.equal(await page.evaluate(()=>window.uploadTemplate),'motion');
-    assert.equal(await page.evaluate(async()=>{
-      const saved=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(window.png);});
-      return saved===document.querySelector('[data-testid=card-artwork] canvas[role=img]').toDataURL('image/png');
-    }),true,'uploaded bytes are exactly the final preview PNG');
     if(process.env.SITE_PLAYER_CARD_SCREENSHOT) {
       await assertLiveStage(page);
       await art.screenshot({path:process.env.SITE_PLAYER_CARD_SCREENSHOT});
     }
     const expectedPng = Buffer.from(await source.evaluate(c=>c.toDataURL('image/png').split(',')[1]),'base64');
-    assert.deepEqual(await page.evaluate(async()=>{const i=await createImageBitmap(window.png);return [i.width,i.height,window.png.type];}),[1080,1440,'image/png']);
-    await page.evaluate(()=>window.failSave=true);
-    await page.getByRole('button',{name:'Save to My cards',exact:true}).click();
-    await page.getByText('Save failed. Retry or download the PNG.',{exact:true}).waitFor();
     const [download]=await Promise.all([page.waitForEvent('download'),downloadButton.click()]);
     assert.equal(download.suggestedFilename(),'player-card.png');
-    assert.ok((await downloadedBytes(download)).equals(expectedPng),'503 does not affect the local PNG bytes');
-    await page.evaluate(()=>window.renderCards());
-    await page.getByRole('button',{name:'View',exact:true}).click();
-    await art.locator('img').waitFor({state:'attached'});
-    assert.equal(await art.evaluate(stage=>getComputedStyle(stage).touchAction),'pan-y','stored cards allow normal touch scrolling');
-    await assertLiveStage(page);
-    await page.emulateMedia({reducedMotion:'reduce'});
-    await assertStaticStage(page,'img','static');
-    await page.emulateMedia({reducedMotion:'no-preference'});
+    const png = await downloadedBytes(download);
+    assert.ok(png.equals(expectedPng), 'download matches the local composition');
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[1080,1440]);
     await assertLiveStage(page);
     await viewport.evaluate(c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
-    await assertStaticStage(page,'img','fallback');
-    assert.deepEqual(await art.locator('img').evaluate(i=>[i.naturalWidth,i.naturalHeight]),[1080,1440]);
-    const [savedDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download PNG',exact:true}).click()]);
-    assert.ok(savedDownload.suggestedFilename().endsWith('.png'));
-    assert.ok((await downloadedBytes(savedDownload)).equals(expectedPng),'stored replay downloads the same original PNG');
-    page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'Delete',exact:true}).click();
-    assert.equal(await page.evaluate(()=>window.requests.filter(r=>r.method==='delete').length),0);
-    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete',exact:true}).click();
-    await page.getByText('No saved cards yet.',{exact:true}).waitFor();
-    const requests=await page.evaluate(()=>window.requests);
-    assert.ok(requests.every(r=>r.auth==='Bearer fixture-token'));
-    assert.deepEqual(requests.filter(r=>r.url.endsWith('/image')).map(r=>r.url),['/user/cube-cards/42/image']);
-    await page.evaluate(()=>{window.cards=Array.from({length:21},(_,i)=>({id:i,title:'Card '+i,template:'classic',createdAt:'2026-11-25T00:00:00Z'}));window.renderCards();});
-    await page.getByText('Card 0',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'View',exact:true}).count(),20);
-    await page.getByRole('button',{name:'Next',exact:true}).click();
-    await page.getByText('Card 20',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'View',exact:true}).count(),1);
-    assert.equal(await page.getByRole('button',{name:'Next',exact:true}).isDisabled(),true);
+    await assertStaticStage(page,'canvas[role="img"]','fallback');
+    assert.deepEqual(unexpectedRequests,[], 'no outbound or API requests');
     assert.deepEqual(errors,[]);
   } finally {await browser?.close();}
 });
