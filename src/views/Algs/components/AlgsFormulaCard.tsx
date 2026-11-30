@@ -10,6 +10,8 @@ import { getAlgDisplayName } from "../utils/algDisplayName";
 import { useI18n } from "@/contexts/I18nProvider";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import { getDiagramDimensions } from "../utils/diagramDisplay";
+import { splitInitialAuf } from "../utils/initialAuf";
+import FormulaWithAuf from "./FormulaWithAuf";
 import "../styles/algsDetail.css";
 
 interface AlgsFormulaCardProps {
@@ -24,6 +26,7 @@ interface AlgsFormulaCardProps {
   useVisualCube?: boolean;
   diagramSize?: number;
   hideFormulaDiagram?: boolean;
+  removeInitialAuf?: boolean;
   refreshVersion?: number;
   onClick: () => void;
 }
@@ -39,6 +42,7 @@ export default function AlgsFormulaCard({
   useVisualCube = true,
   diagramSize = 160,
   hideFormulaDiagram = false,
+  removeInitialAuf = true,
   refreshVersion = 0,
   onClick,
 }: AlgsFormulaCardProps) {
@@ -61,6 +65,10 @@ export default function AlgsFormulaCard({
     const idx = selection?.source === "library" ? (selection.index ?? 0) : 0;
     return alg.scrambles?.[idx] ?? alg.scrambles?.[0] ?? "";
   }, [selection, alg.scrambles]);
+  const formulaParts = useMemo(
+    () => splitInitialAuf(cube, classId, displayAlg, removeInitialAuf),
+    [cube, classId, displayAlg, removeInitialAuf],
+  );
 
   const fontCss = getFormulaFontFamilyCSSValue(formulaFontFamily);
   const diagramDims = getDiagramDimensions(diagramSize, "square");
@@ -95,7 +103,7 @@ export default function AlgsFormulaCard({
               groupName={groupName}
               imageSvg={alg.image}
               scramble={displayScramble}
-              formula={displayAlg}
+              formula={formulaParts.formula}
               useVisualCube={useVisualCube}
               maxWidth={diagramDims.maxWidth}
               maxHeight={diagramDims.maxHeight}
@@ -110,7 +118,7 @@ export default function AlgsFormulaCard({
             lineHeight={1.4}
             color="fg"
           >
-            <span>{displayAlg}</span>
+            <span><FormulaWithAuf parts={formulaParts} /></span>
           </Box>
       </Card.Body>
     </Card.Root>

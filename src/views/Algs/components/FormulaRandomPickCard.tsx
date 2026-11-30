@@ -7,6 +7,7 @@ import { getFormulaPickHistory } from "@/services/cubing-pro/algs/formulaRandomP
 import type { FormulaItem } from "../types";
 import { ALGS_COLORS } from "../utils/constants";
 import { RANDOM_PICK_ICON_SVG } from "../utils/randomPickIcon";
+import { splitInitialAuf } from "../utils/initialAuf";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import SvgRenderer from "./SvgRenderer";
 import "../styles/practiceTools.css";
@@ -15,6 +16,7 @@ interface FormulaRandomPickCardProps {
   cube: string;
   classId: string;
   flatAlgs: FormulaItem[];
+  removeInitialAuf?: boolean;
   onOpenRandom: () => void;
   onOpenHistory: () => void;
   onPickFormula: (index: number) => void;
@@ -26,6 +28,7 @@ export default function FormulaRandomPickCard({
   cube,
   classId,
   flatAlgs,
+  removeInitialAuf = true,
   onOpenRandom,
   onOpenHistory,
   onPickFormula,
@@ -71,7 +74,7 @@ export default function FormulaRandomPickCard({
         classId={classId}
         setName={latestPick.setName}
         groupName={latestPick.groupName}
-        formula={latestFormula?.alg.algs[0]}
+        formula={splitInitialAuf(cube, classId, latestFormula?.alg.algs[0] ?? "", removeInitialAuf).formula}
         scramble={latestFormula?.alg.scrambles?.[0]}
         imageSvg={latestPick.image || latestFormula?.alg.image}
         useVisualCube={Boolean(latestFormula?.alg.algs[0]?.trim() || latestFormula?.alg.scrambles?.[0]?.trim())}

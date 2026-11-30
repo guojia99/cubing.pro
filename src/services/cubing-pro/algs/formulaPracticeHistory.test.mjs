@@ -203,14 +203,17 @@ test('aoN is null until N records are available', () => {
 test('async backup round trip includes DB, empty sessions and actual custom keys', async () => {
   storage.setItem('algs_custom_3:OLL:S:G:F', JSON.stringify(['R U', 'L U']));
   storage.setItem('algs:formula_practice_config:3-large', JSON.stringify({ mode: 'random' }));
+  storage.setItem('algs_remove_initial_auf', '0');
   const exported = await backup.exportPracticeConfig();
   assert.equal(exported.version, 2);
+  assert.equal(exported.removeInitialAuf, false);
   assert.equal(exported.formulaPracticeHistory['3-large'].sessions.length, 66);
   assert.deepEqual(exported.customAlgs['3:OLL:S:G:F'], ['R U', 'L U']);
   await history.clearFormulaPracticeHistory('3', 'large');
   storage.clear();
   assert.deepEqual(await backup.importPracticeConfig(JSON.stringify(exported)), { success: true });
   assert.equal(await history.getFormulaPracticeHistoryCount('3', 'large'), 1730);
+  assert.equal(storage.getItem('algs_remove_initial_auf'), '0');
   assert.deepEqual(JSON.parse(storage.getItem('algs_custom_3:OLL:S:G:F')), ['R U', 'L U']);
   assert.deepEqual((await backup.exportPracticeConfig()).formulaPracticeHistory, exported.formulaPracticeHistory);
 });

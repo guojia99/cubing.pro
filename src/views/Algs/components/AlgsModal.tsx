@@ -52,6 +52,10 @@ import {
   findDiagramSvg,
 } from "../utils/diagramDownload";
 import { copyTextToClipboard } from "../utils/formulaClipboard";
+import { splitInitialAuf } from "../utils/initialAuf";
+import { useFormulaSetup } from "../utils/formulaSetup";
+import FormulaWithAuf from "./FormulaWithAuf";
+import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import "./algsModal.css";
 
 interface AlgsModalItem {
@@ -73,6 +77,7 @@ interface AlgsModalProps {
   formulaFontFamily?: FormulaFontFamilyId;
   diagramSize?: number;
   hideFormulaDiagram?: boolean;
+  removeInitialAuf?: boolean;
   onChanged?: () => void;
 }
 
@@ -89,6 +94,7 @@ export default function AlgsModal({
   formulaFontFamily,
   diagramSize = 180,
   hideFormulaDiagram = false,
+  removeInitialAuf = true,
   onChanged,
 }: AlgsModalProps) {
   const { t, locale } = useI18n();
@@ -127,11 +133,7 @@ export default function AlgsModal({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const diagramRef = useRef<HTMLDivElement>(null);
-  const [diagramSetup, setDiagramSetup] = useState<string | null>(null);
-  const handleDiagramPrepared = useCallback(
-    (info: { puzzle: string; setup: string } | null) => setDiagramSetup(info?.setup ?? null),
-    [],
-  );
+  const [loadedSelection, setLoadedSelection] = useState<string | null>(null);
 
   useEffect(() => () => {
     if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
@@ -170,6 +172,7 @@ export default function AlgsModal({
       ? { source: "library" as const, index: initialLibraryIndex }
       : getAlgsSelection(storageKey, alg);
     setSelection(sel);
+    setLoadedSelection(storageKey);
     if (sel?.source === "custom") {
       setTab("custom");
     } else {
@@ -186,13 +189,14 @@ export default function AlgsModal({
   useEffect(() => {
     if (open && storageKey) {
       loadState();
+    } else {
+      setLoadedSelection(null);
     }
   }, [open, storageKey, loadState]);
 
   useReleaseOverlayOnUnmount();
 
   const libraryFormulas = useMemo(() => alg?.algs ?? [], [alg]);
-  const scrambleList = useMemo(() => alg?.scrambles ?? [], [alg]);
 
   const activeFormulas = tab === "library" ? libraryFormulas : customFormulas;
 
@@ -209,13 +213,12 @@ export default function AlgsModal({
     return libraryFormulas[0] ?? "";
   }, [tab, selection, libraryFormulas, customFormulas]);
 
-  const displayScramble = useMemo(() => {
-    const idx =
-      tab === "library" && selection?.source === "library"
-        ? selection.index
-        : 0;
-    return scrambleList[idx] ?? scrambleList[0] ?? "";
-  }, [tab, selection, scrambleList]);
+  const variantReady = Boolean(storageKey) && loadedSelection === storageKey;
+  const { value: prepared, loading: setupLoading } = useFormulaSetup(open && variantReady, {
+    cube, classId, groupName, formulas: [displayFormula], removeInitialAuf,
+  });
+  const formulaParts = prepared?.parts ?? splitInitialAuf(cube, classId, displayFormula, removeInitialAuf);
+  const diagramSetup = prepared?.setup ?? null;
 
   const handleSelectFormula = useCallback(
     (index: number, source: "library" | "custom" = tab) => {
@@ -358,7 +361,7 @@ export default function AlgsModal({
                 <VStack className="algs-formula-detail-modal__preview" gap={3} align="stretch" minW={0}>
                 <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {groupName}</Text>
 
-                {!hideFormulaDiagram && diagramSetup !== null && (
+                {(setupLoading || diagramSetup !== null || (variantReady && !prepared)) && (
                   <Box>
                     <Text fontSize="11px" color="fg.muted" mb={1.5}>{t("algs.modal.scramble")}</Text>
                     <Box
@@ -373,7 +376,9 @@ export default function AlgsModal({
                       overflowWrap="anywhere"
                       fontWeight="semibold"
                     >
-                      {displayPracticeScramble(diagramSetup) || t("algs.modal.solvedCube")}
+                      {setupLoading ? <span role="status">{extra(locale, "puzzleExtra.generatingScramble")}</span>
+                        : prepared ? displayPracticeScramble(diagramSetup ?? "") || t("algs.modal.solvedCube")
+                          : extra(locale, "puzzleExtra.independentScrambleUnavailable")}
                     </Box>
                   </Box>
                 )}
@@ -386,14 +391,15 @@ export default function AlgsModal({
                       setName={setName}
                       groupName={groupName}
                       imageSvg={alg.image}
-                      scramble={displayScramble}
-                      formula={displayFormula}
+                      scramble={diagramSetup ?? ""}
+                      formula={formulaParts.formula}
+                      stateSource={prepared ? "scramble" : "formula"}
+                      solvedSetup={prepared?.setup === ""}
                       interactive
                       useVisualCube={useVisualCube}
                       maxWidth={diagramDims.maxWidth}
                       maxHeight={diagramDims.maxHeight}
                       hideSetupDetails
-                      onPrepared={handleDiagramPrepared}
                     />
                     <HStack className="algs-diagram-tools" gap={1} mt={1} role="group" aria-label={t("algs.modal.downloadImage")}>
                       <Button size="xs" fontSize="11px" variant="ghost" onClick={() => void handleDownloadDiagram("png")}>
@@ -407,8 +413,8 @@ export default function AlgsModal({
                 )}
 
                 <HStack bg="accent.soft" borderRadius="8px" p="10px" gap={1.5} alignItems="center">
-                  <Box flex={1} minW={0} fontFamily={fontCss} fontSize="md" overflowWrap="anywhere" fontWeight="semibold">{displayFormula}</Box>
-                  {displayFormula ? (
+                  <Box flex={1} minW={0} fontFamily={fontCss} fontSize="md" overflowWrap="anywhere" fontWeight="semibold"><FormulaWithAuf parts={formulaParts} /></Box>
+                  {formulaParts.formula ? (
                     <IconButton
                       aria-label={t("algs.modal.copyFormula")}
                       title={copiedKey === "display" ? t("algs.modal.copied") : t("algs.modal.copyFormula")}
@@ -416,7 +422,7 @@ export default function AlgsModal({
                       variant="ghost"
                       flexShrink={0}
                       color={copiedKey === "display" ? "brand" : undefined}
-                      onClick={() => void handleCopy("display", displayFormula)}
+                      onClick={() => void handleCopy("display", formulaParts.formula)}
                     >
                       <Box as="span" display="inline-flex" w="14px" h="14px">
                         {copiedKey === "display" ? (
@@ -568,6 +574,7 @@ export default function AlgsModal({
                   {activeFormulas.map((formula, idx) => {
                     const solutionId = tab === "library" ? alg?.solutionIds?.[idx] : null;
                     const isActive = (selection?.source ?? "library") === tab && (selection?.index ?? 0) === idx;
+                    const parts = isActive ? formulaParts : splitInitialAuf(cube, classId, formula, removeInitialAuf);
                     return (
                       <HStack
                         key={`${tab}-${idx}`}
@@ -605,7 +612,7 @@ export default function AlgsModal({
                           fontWeight={isActive ? "bold" : "normal"}
                           color={isActive ? "formula.selected.fg" : "fg"}
                         >
-                          {formula}
+                          <FormulaWithAuf parts={parts} />
                         </Box>
                         {solutionId && <DiscussionButton kind="solution" id={solutionId} />}
                         <IconButton
@@ -617,7 +624,7 @@ export default function AlgsModal({
                           color={copiedKey === `${tab}-${idx}` ? "brand" : undefined}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleCopy(`${tab}-${idx}`, formula);
+                            void handleCopy(`${tab}-${idx}`, parts.formula);
                           }}
                         >
                           <Box as="span" display="inline-flex" w="14px" h="14px">

@@ -7,7 +7,6 @@ import { chromium } from 'playwright';
 import 'fake-indexeddb/auto';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const helper = fileURLToPath(new URL('./practiceSetup.ts', import.meta.url));
 
 async function loadHelper(mock = false) {
   const result = await build({
@@ -128,7 +127,7 @@ test('native FTO setups survive practice history and remain separate from backen
   assert.equal(parsePuzzleAlg('R', 'skewb', 'setup').toString(), 'R');
 });
 
-test('modal prepares once per content, guards stale work, preserves backend data and timer identity', async () => {
+test('modal lazily prepares only the current question and discards stale setup results', async () => {
   const bundle = await build({
     stdin: { contents: `
       import React, {useState} from 'react';
@@ -137,11 +136,13 @@ test('modal prepares once per content, guards stale work, preserves backend data
       import {system} from './src/theme';
       import {I18nProvider} from './src/contexts/I18nProvider';
       import Modal from './src/views/Algs/components/FormulaPracticeModal';
-      window.setupCalls = []; window.setupLoads = 0; window.setupWaiters = {};
+      import {getFormulaPracticeHistory} from './src/services/cubing-pro/algs/formulaPracticeHistory';
+      window.setupCalls = []; window.independentCalls = []; window.setupLoads = 0; window.setupWaiters = {};
+      window.readPracticeHistory = getFormulaPracticeHistory;
       const item = (name, algs, scrambles) => ({setName: 'Set', groupName: 'Group', alg: {name, algs, scrambles, custom: {preserve: true}}});
       window.setupItem = item;
       function Host() {
-        const [props, setProps] = useState({open: true, cube: '333', classId: 'Backend', flatAlgs: [item('Backend', ['answer'], ['original setup', 'alternate setup'])]});
+        const [props, setProps] = useState({open: true, cube: '333', classId: 'Backend', flatAlgs: [item('Old', ['slow-old'], [])]});
         window.setSetupProps = patch => setProps(previous => ({...previous, ...patch}));
         return <Modal {...props} onClose={() => setProps(previous => ({...previous, open: false}))}/>;
       }
@@ -150,16 +151,27 @@ test('modal prepares once per content, guards stale work, preserves backend data
     bundle: true, write: false, outdir: '/practice-setup', jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"development"', 'process.env': '{}' },
     plugins: [{ name: 'controlled-setup', setup(builder) {
-      builder.onResolve({ filter: /^\.\/model$/ }, ({ importer }) => importer === helper ? { path: 'model', namespace: 'mock' } : undefined);
+      builder.onResolve({ filter: /^@\/components\/puzzles\/model$/ }, () => ({ path: 'model', namespace: 'mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: `
         window.setupLoads++;
         export const resolvePuzzle = cube => cube === '333' ? '3x3x3' : null;
-        export const parsePuzzleAlg = () => ({experimentalLeafMoves: function* () {yield 'R';}});
+        export const puzzleLoader = () => ({kpuzzle: async () => ({defaultPattern: () => ({})})});
+        export const parsePuzzleAlg = formula => {
+          if (formula === 'invalid') throw new Error('invalid formula');
+          return {experimentalLeafMoves: function* () {yield 'R';}};
+        };
+        export const applyPuzzleAlg = pattern => pattern;
         export async function inversePuzzleAlg(formula) {
           window.setupCalls.push(formula);
-          if (formula === 'invalid') throw new Error('invalid formula');
           if (formula.startsWith('slow')) await new Promise(resolve => window.setupWaiters[formula] = resolve);
-          return formula === 'R' ? "R'" : "U'";
+          return 'inverse:' + formula;
+        }
+      ` }));
+      builder.onResolve({ filter: /^@\/components\/puzzles\/shortPuzzleSetup$/ }, () => ({ path: 'independent', namespace: 'mock-independent' }));
+      builder.onLoad({ filter: /.*/, namespace: 'mock-independent' }, () => ({ contents: `
+        export async function generateIndependentScramble(puzzle, sourceSetup) {
+          window.independentCalls.push({puzzle, sourceSetup});
+          return 'independent:' + sourceSetup.slice('inverse:'.length);
         }
       ` }));
       builder.onResolve({ filter: /^\.\/AlgsCubeDiagram$/ }, () => ({ path: 'diagram', namespace: 'diagram' }));
@@ -190,78 +202,66 @@ test('modal prepares once per content, guards stale work, preserves backend data
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     const start = page.getByRole('button', {name: '开始练习', exact: true});
     await start.waitFor();
-    assert.equal(await page.evaluate(() => window.setupLoads), 0);
-    await start.click();
-    await page.waitForFunction(() => document.querySelector('.fp-timer')?.disabled === false);
-    await page.evaluate(() => window.setSetupProps({classId: 'Slow', flatAlgs: [window.setupItem('Old', ['slow-old'], [])]}));
-    await page.waitForFunction(() => window.setupWaiters['slow-old']);
-    assert.equal(await start.isDisabled(), true);
-    assert.match(await page.locator('[role=dialog]').textContent(), /正在为缺失打乱/);
-    await page.evaluate(() => window.setSetupProps({classId: 'Prepared', flatAlgs: [
-      window.setupItem('Derived', ['invalid', 'R'], []),
-      window.setupItem('Invalid', ['invalid'], []),
-      window.setupItem('Backend', ['answer'], ['original setup', 'alternate setup']),
-    ]}));
-    await page.waitForFunction(() => document.querySelector('.fp-choices')?.textContent.includes('暂无打乱'));
-    assert.equal(await start.isEnabled(), true);
-    assert.deepEqual(await page.evaluate(() => window.setupCalls), ['slow-old', 'invalid', 'R']);
-    await page.evaluate(() => window.setupWaiters['slow-old']());
     await page.getByRole('radio', {name: '按顺序', exact: true}).check();
+    assert.equal(await page.evaluate(() => window.setupLoads), 0, 'the puzzle model is lazy while the config is open');
     await start.click();
+    await page.waitForFunction(() => window.setupWaiters['slow-old']);
     const timer = page.locator('.fp-timer');
-    await page.waitForFunction(() => document.querySelector('.fp-timer')?.disabled === false);
-    assert.equal(await page.locator('.fp-scramble').textContent(), "R'");
+    await page.waitForFunction(() => document.querySelector('.fp-timer')?.getAttribute('aria-disabled') === 'true');
+    assert.equal(await timer.evaluate(element => element.disabled), false, 'the timer remains focusable while setup is pending');
+    await timer.focus(); await page.keyboard.press('Space');
+    assert.match(await timer.getAttribute('class'), /fp-timer-ready/);
+    await page.evaluate(() => window.setSetupProps({flatAlgs: [window.setupItem('Latest', ['invalid', 'U2 R', 'L'], [])]}));
+    await page.getByRole('button', {name: '全选', exact: true}).waitFor();
+    await page.getByRole('button', {name: '全选', exact: true}).click();
+    await start.click();
+    await page.waitForFunction(() => document.querySelector('.fp-scramble')?.textContent === 'independent:U2 R');
+    assert.equal(await timer.getAttribute('aria-disabled'), 'false');
+    assert.deepEqual(await page.evaluate(() => window.setupCalls), ['slow-old', 'invalid', 'U2 R'], 'only valid formulas for the current question are prepared');
+    await page.evaluate(() => window.setupWaiters['slow-old']());
+    await page.waitForFunction(() => window.independentCalls.some(call => call.sourceSetup === 'inverse:slow-old'));
+    assert.equal(await page.locator('.fp-scramble').textContent(), 'independent:U2 R', 'a stale completion cannot replace the current setup');
     assert.deepEqual(await page.evaluate(() => window.setupDraft.algs.map(item => item.alg)), [
-      {name: 'Derived', algs: ['invalid', 'R'], scrambles: ["R'"], custom: {preserve: true}},
-      {name: 'Invalid', algs: ['invalid'], scrambles: [], custom: {preserve: true}},
-      {name: 'Backend', algs: ['answer'], scrambles: ['original setup', 'alternate setup'], custom: {preserve: true}},
-    ]);
+      {name: 'Latest', algs: ['invalid', 'U2 R', 'L'], scrambles: [], custom: {preserve: true}},
+    ], 'session snapshots preserve metadata appended to each formula');
+    await page.getByRole('button', {name: '题目详情', exact: true}).click();
+    assert.deepEqual(await page.locator('.fp-detail .fp-alg').allTextContents(), ['U2 R'], 'the prepared answer comes from one valid library variant');
+    assert.equal(await page.locator('.fp-detail .fp-scramble').textContent(), 'independent:U2 R');
+    await page.getByRole('button', {name: '返回', exact: true}).click();
     await timer.focus(); await page.keyboard.down('Space');
     assert.match(await timer.getAttribute('class'), /fp-timer-armed/);
     await page.keyboard.up('Space');
     assert.match(await timer.getAttribute('class'), /fp-timer-running/);
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', {name: '题目详情', exact: true}).click();
-    assert.deepEqual(await page.locator('.fp-detail .fp-alg').allTextContents(), ['invalid', 'R']);
-    await page.getByRole('button', {name: '返回', exact: true}).click();
-    await page.getByRole('button', {name: '下一题', exact: true}).click();
-    await page.waitForFunction(() => document.querySelector('.fp-scramble')?.textContent === '暂无打乱');
-    assert.equal(await timer.isDisabled(), true);
-    await page.getByRole('dialog').focus();
-    await page.keyboard.press('Space');
-    assert.match(await timer.getAttribute('class'), /fp-timer-ready/);
-    await page.getByRole('button', {name: '下一题', exact: true}).click();
-    await page.waitForFunction(() => /^(original|alternate) setup$/.test(document.querySelector('.fp-scramble')?.textContent ?? ''));
-    assert.equal(await timer.isEnabled(), true);
-    assert.match(await page.locator('.fp-scramble').textContent(), /^(original|alternate) setup$/);
-    await page.evaluate(() => window.setSetupProps({flatAlgs: [
-      window.setupItem('Derived', ['invalid', 'R'], []), window.setupItem('Invalid', ['invalid'], []),
-      window.setupItem('Backend', ['answer'], ['original setup', 'alternate setup']),
-    ]}));
+    await page.keyboard.down('Space'); await page.keyboard.up('Space');
+    await page.waitForFunction(() => document.querySelector('.fp-timer')?.className.includes('fp-timer-ready'));
+    const records = await page.evaluate(() => window.readPracticeHistory('333', 'Backend'));
+    assert.equal(records.length, 1);
+    assert.equal(records[0].formulaName, 'Latest');
+    assert.equal(records[0].scramble, 'independent:U2 R');
+    assert.deepEqual(records[0].algs, ['U2 R'], 'records carry the answer that matches the scramble');
+    await page.evaluate(() => window.setSetupProps({flatAlgs: [window.setupItem('Latest', ['invalid', 'U2 R', 'L'], [])]}));
     await page.getByRole('button', {name: '练习配置', exact: true}).click();
     assert.equal(await page.getByRole('button', {name: '继续练习', exact: true}).isEnabled(), true);
-    assert.deepEqual(await page.evaluate(() => window.setupCalls), ['slow-old', 'invalid', 'R']);
     await page.getByRole('button', {name: '继续练习', exact: true}).click();
-    await page.getByRole('button', {name: '关闭练习器', exact: true}).click();
-    await page.evaluate(() => window.setSetupProps({open: true}));
-    await page.waitForFunction(() => document.querySelector('.fp-timer')?.disabled === false);
-    assert.match(await page.locator('.fp-scramble').textContent(), /^(original|alternate) setup$/);
-    assert.deepEqual(await page.evaluate(() => window.setupCalls), ['slow-old', 'invalid', 'R']);
-    await page.getByRole('button', {name: '练习配置', exact: true}).click();
-    await page.evaluate(() => window.setSetupProps({flatAlgs: [window.setupItem('Changed', ['slow-new'], [])]}));
-    await page.waitForFunction(() => window.setupWaiters['slow-new']);
-    await page.evaluate(() => window.setSetupProps({flatAlgs: [window.setupItem('Latest', ['R'], [])]}));
-    await start.waitFor();
-    await page.evaluate(() => window.setupWaiters['slow-new']());
-    await page.getByRole('button', {name: '全选', exact: true}).click();
+    await page.waitForFunction(() => document.querySelector('.fp-scramble')?.textContent === 'independent:U2 R');
+    assert.deepEqual(await page.evaluate(() => window.setupCalls), ['slow-old', 'invalid', 'U2 R'], 'resuming the same current question reuses its prepared state');
+
+    await page.evaluate(() => window.setSetupProps({classId: 'With setups', flatAlgs: [
+      window.setupItem('Backend mismatch', ['L'], ['original setup', 'alternate setup']),
+      window.setupItem('Unavailable', ['invalid'], []),
+    ]}));
+    await page.getByRole('radio', {name: '按顺序', exact: true}).check();
     await start.click();
-    await page.waitForFunction(() => document.querySelector('.fp-timer')?.disabled === false);
-    assert.equal(await page.locator('.fp-scramble').textContent(), "R'");
-    await page.evaluate(() => window.setSetupProps({cube: 'unknown', classId: 'Unknown', flatAlgs: [window.setupItem('Unknown', ['R'], [])]}));
-    await page.getByText('Unknown', {exact: true}).waitFor();
-    await start.click();
+    await page.waitForFunction(() => document.querySelector('.fp-scramble')?.textContent === 'independent:L');
+    assert.deepEqual(await page.evaluate(() => window.independentCalls.at(-1)), {
+      puzzle: '3x3x3', sourceSetup: 'inverse:L',
+    });
+    assert.equal(await timer.getAttribute('aria-disabled'), 'false');
+    await page.getByRole('button', {name: '下一题', exact: true}).click();
     await page.waitForFunction(() => document.querySelector('.fp-scramble')?.textContent === '暂无打乱');
-    assert.equal(await timer.isDisabled(), true);
+    assert.equal(await timer.getAttribute('aria-disabled'), 'true');
+    await timer.focus(); await page.keyboard.press('Space');
+    assert.match(await timer.getAttribute('class'), /fp-timer-ready/);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

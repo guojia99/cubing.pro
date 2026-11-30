@@ -10,6 +10,8 @@ import { getAlgDisplayName } from "../utils/algDisplayName";
 import { useI18n } from "@/contexts/I18nProvider";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import { getDiagramDimensions } from "../utils/diagramDisplay";
+import { splitInitialAuf } from "../utils/initialAuf";
+import FormulaWithAuf from "./FormulaWithAuf";
 import "../styles/algsDetail.css";
 
 const MAX_ALT = 3;
@@ -28,6 +30,7 @@ interface AlgsFormulaCardWideProps {
   diagramSize?: number;
   hideFormulaDiagram?: boolean;
   hideAltFormulas?: boolean;
+  removeInitialAuf?: boolean;
   refreshVersion?: number;
   onOpenModal: () => void;
 }
@@ -44,6 +47,7 @@ export default function AlgsFormulaCardWide({
   diagramSize = 160,
   hideFormulaDiagram = false,
   hideAltFormulas = false,
+  removeInitialAuf = true,
   refreshVersion = 0,
   onOpenModal,
 }: AlgsFormulaCardWideProps) {
@@ -66,6 +70,10 @@ export default function AlgsFormulaCardWide({
   }, [activeSource, alg.scrambles, selectedIdx]);
 
   const displayFormula = formulas[selectedIdx] ?? formulas[0] ?? "";
+  const previewFormula = useMemo(
+    () => splitInitialAuf(cube, classId, displayFormula, removeInitialAuf).formula,
+    [cube, classId, displayFormula, removeInitialAuf],
+  );
 
   const formulaRows = useMemo(() => {
     if (formulas.length === 0) return [];
@@ -110,7 +118,7 @@ export default function AlgsFormulaCardWide({
                   groupName={groupName}
                   imageSvg={alg.image}
                   scramble={displayScramble}
-                  formula={displayFormula}
+                  formula={previewFormula}
                   useVisualCube={useVisualCube}
                   maxWidth={diagramDims.maxWidth}
                   maxHeight={diagramDims.maxHeight}
@@ -134,7 +142,7 @@ export default function AlgsFormulaCardWide({
                 whiteSpace="normal"
                 userSelect="text"
               >
-                <span>{row.text}</span>
+                <span><FormulaWithAuf parts={splitInitialAuf(cube, classId, row.text, removeInitialAuf)} /></span>
               </Text>
             ))}
           </Box>

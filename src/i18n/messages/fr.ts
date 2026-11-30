@@ -15,6 +15,7 @@ const fr = {
   "algs.practice.sessionError": "Impossible de créer une session. Veuillez réessayer.",
   "algs.practice.dataError": "Impossible de charger l'historique. Le chronométrage et la sauvegarde fonctionnent toujours. Réessayez le chargement.",
   "algs.practice.actionError": "L'opération n'a pas été terminée. Veuillez réessayer.",
+  "algs.practice.preferencesNotSaved": "La pratique a commencé, mais ces choix ou réglages n’ont pas pu être enregistrés.",
   "algs.practice.pendingClose": "Terminez de sauvegarder ce résultat avant de fermer ou de modifier la configuration.",
   "algs.practice.runningClose": "Le chronométrage est en cours. Arrêtez pour sauvegarder ou interrompez avant de fermer.",
   "algs.practice.config": "Configuration de la pratique",

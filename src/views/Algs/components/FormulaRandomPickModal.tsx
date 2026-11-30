@@ -10,6 +10,7 @@ import {
   saveFormulaPick,
 } from "@/services/cubing-pro/algs/formulaRandomPick";
 import type { FormulaItem } from "../types";
+import { splitInitialAuf } from "../utils/initialAuf";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import RandomWheel, { type WheelSegment } from "./RandomWheel";
 import "./formulaRandomPickModal.css";
@@ -26,6 +27,7 @@ interface FormulaRandomPickModalProps {
   cube: string;
   classId: string;
   flatAlgs: FormulaItem[];
+  removeInitialAuf?: boolean;
   onPickFormula: (index: number) => void;
   onPickSuccess?: () => void;
 }
@@ -46,6 +48,7 @@ export default function FormulaRandomPickModal({
   cube,
   classId,
   flatAlgs,
+  removeInitialAuf = true,
   onPickFormula,
   onPickSuccess,
 }: FormulaRandomPickModalProps) {
@@ -221,7 +224,7 @@ export default function FormulaRandomPickModal({
                           classId={classId}
                           setName={item.setName}
                           groupName={item.groupName}
-                          formula={formula?.alg.algs[0]}
+                          formula={splitInitialAuf(cube, classId, formula?.alg.algs[0] ?? "", removeInitialAuf).formula}
                           scramble={formula?.alg.scrambles?.[0]}
                           imageSvg={item.image || formula?.alg.image}
                           useVisualCube={Boolean(formula?.alg.algs[0]?.trim() || formula?.alg.scrambles?.[0]?.trim())}
@@ -331,7 +334,7 @@ export default function FormulaRandomPickModal({
                       classId={classId}
                       setName={winner.setName}
                       groupName={winner.groupName}
-                      formula={winner.alg.algs[0]}
+                      formula={splitInitialAuf(cube, classId, winner.alg.algs[0] ?? "", removeInitialAuf).formula}
                       scramble={winner.alg.scrambles?.[0]}
                       imageSvg={winner.alg.image}
                       useVisualCube={Boolean(winner.alg.algs[0]?.trim() || winner.alg.scrambles?.[0]?.trim())}

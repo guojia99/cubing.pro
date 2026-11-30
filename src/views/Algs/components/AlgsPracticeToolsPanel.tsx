@@ -14,6 +14,7 @@ export interface AlgsPracticeToolsPanelProps {
   cube: string;
   classId: string;
   flatAlgs: FormulaItem[];
+  removeInitialAuf?: boolean;
   showRandomPick: boolean;
   formulaRandomRefreshKey: number;
   unskilledRefreshKey: number;
@@ -28,6 +29,7 @@ export default function AlgsPracticeToolsPanel({
   cube,
   classId,
   flatAlgs,
+  removeInitialAuf = true,
   showRandomPick,
   formulaRandomRefreshKey,
   unskilledRefreshKey,
@@ -64,6 +66,7 @@ export default function AlgsPracticeToolsPanel({
               cube={cube}
               classId={classId}
               flatAlgs={flatAlgs}
+              removeInitialAuf={removeInitialAuf}
               refreshKey={formulaRandomRefreshKey}
               onOpenRandom={onOpenRandom}
               onOpenHistory={onOpenHistory}

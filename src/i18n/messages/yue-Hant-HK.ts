@@ -15,6 +15,7 @@ const yueHantHK = {
   "algs.practice.sessionError": "練習階段創造失敗，請再試一次。",
   "algs.practice.dataError": "歷史載入失敗。 計時同成績存檔冇受影響;請重試載入。",
   "algs.practice.actionError": "行動未完成，請再試一次。",
+  "algs.practice.preferencesNotSaved": "已開始練習，但今次的選擇或設定未能儲存。",
   "algs.practice.pendingClose": "請先完成成績儲存，然後關閉或者修改設定。",
   "algs.practice.runningClose": "計時仍然進行中。請停止先儲存，或者中斷計時退出。",
   "algs.practice.config": "練習配置",

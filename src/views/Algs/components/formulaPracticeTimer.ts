@@ -9,8 +9,10 @@ export interface PracticeSnapshot {
   trimRatio: number;
   remindProficiency: boolean;
   algs: FormulaItem[];
+  removeStartingAuf?: boolean;
 }
 export interface PracticeSlot { algIdx: number; scrambleIdx: number }
+export interface PreparedQuestion { scramble: string; algs: string[] }
 export interface TimerView {
   phase: TimerPhase;
   snapshot: PracticeSnapshot | null;
@@ -45,6 +47,7 @@ export function formulaKey(item: FormulaItem): string {
 
 export function snapshotIdentity(snapshot: PracticeSnapshot): string {
   return JSON.stringify([snapshot.cube, snapshot.classId, snapshot.mode, snapshot.trimRatio, snapshot.remindProficiency,
+    snapshot.removeStartingAuf,
     snapshot.algs.map((item) => [item.setName, item.groupName, item.alg.name, item.alg.scrambles ?? [], item.alg.algs, item.alg.image ?? ''])]);
 }
 
@@ -77,6 +80,7 @@ export class PracticeTimer {
   private view: TimerView = { phase: 'ready', snapshot: null, identity: '', sessionId: null, slots: [], index: 0, elapsed: 0, startedAt: 0, pending: null, lastRecord: null, revision: 0, interrupted: false };
   private listeners = new Set<() => void>();
   private owner: string | null = null;
+  private preparedQuestion: PreparedQuestion | null = null;
   private generation = 0;
   constructor(private services: TimerServices) {}
   getSnapshot = (): TimerView => this.view;
@@ -95,6 +99,7 @@ export class PracticeTimer {
     const snapshot: PracticeSnapshot = { ...input, algs: input.algs.map((item) => ({ ...item, alg: { ...item.alg, algs: [...item.alg.algs], scrambles: [...(item.alg.scrambles ?? [])] } })) };
     if (!snapshot.algs.length) return false;
     const generation = ++this.generation;
+    this.preparedQuestion = null;
     this.owner = null;
     this.update({ phase: 'loading', snapshot, identity, sessionId: null, slots: [], index: 0, elapsed: 0, lastRecord: null, interrupted: false });
     try {
@@ -110,10 +115,12 @@ export class PracticeTimer {
   isBlocked(): boolean {
     return ['armed', 'running', 'saving', 'loading', 'clearing'].includes(this.view.phase) || this.view.pending !== null;
   }
-  arm(owner: string): boolean {
+  arm(owner: string, preparedQuestion?: PreparedQuestion | null): boolean {
     if (this.view.phase !== 'ready' || !this.view.sessionId) return false;
     const slot = this.view.slots[this.view.index];
-    if (!slot || !this.view.snapshot?.algs[slot.algIdx]?.alg.scrambles?.[slot.scrambleIdx]) return false;
+    if (!slot || preparedQuestion === null) return false;
+    if (!preparedQuestion && !this.view.snapshot?.algs[slot.algIdx]?.alg.scrambles?.[slot.scrambleIdx]) return false;
+    this.preparedQuestion = preparedQuestion ? { scramble: preparedQuestion.scramble, algs: [...preparedQuestion.algs] } : null;
     this.owner = owner;
     this.update({ phase: 'armed', elapsed: 0, interrupted: false });
     return true;
@@ -126,15 +133,18 @@ export class PracticeTimer {
   cancelArm(owner: string) {
     if (this.view.phase !== 'armed' || owner !== this.owner) return;
     this.owner = null;
+    this.preparedQuestion = null;
     this.update({ phase: 'ready' });
   }
   interrupt() {
     if (!['armed', 'running'].includes(this.view.phase)) return;
     this.owner = null;
+    this.preparedQuestion = null;
     this.update({ phase: 'ready', elapsed: 0, interrupted: true });
   }
   navigate(delta: number) {
     if (this.view.phase !== 'ready' || !this.view.slots.length) return;
+    this.preparedQuestion = null;
     this.update({ index: (this.view.index + delta + this.view.slots.length) % this.view.slots.length, elapsed: 0 });
   }
   stop() {
@@ -142,8 +152,10 @@ export class PracticeTimer {
     const { snapshot, slots, index, startedAt } = this.view;
     const slot = slots[index];
     const item = snapshot.algs[slot.algIdx];
+    const question = this.preparedQuestion;
+    this.preparedQuestion = null;
     const elapsed = Math.max(0, this.services.now() - startedAt);
-    this.update({ phase: 'saving', elapsed, pending: { id: crypto.randomUUID(), createdAt: Date.now(), timeMs: elapsed, formulaKey: formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName, scramble: item.alg.scrambles?.[slot.scrambleIdx] ?? '', scrambleIndex: slot.scrambleIdx, image: item.alg.image ?? '', algs: [...item.alg.algs] } });
+    this.update({ phase: 'saving', elapsed, pending: { id: crypto.randomUUID(), createdAt: Date.now(), timeMs: elapsed, formulaKey: formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName, scramble: question?.scramble ?? item.alg.scrambles?.[slot.scrambleIdx] ?? '', scrambleIndex: question ? 0 : slot.scrambleIdx, image: item.alg.image ?? '', algs: [...(question?.algs ?? item.alg.algs)] } });
     void this.save();
   }
   retry() {

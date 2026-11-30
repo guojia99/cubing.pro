@@ -2,7 +2,7 @@
 
 import { Button, CloseButton, Dialog } from "@chakra-ui/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { displayPracticeScramble, hasPracticeScramble, preparePracticeSetups } from "@/components/puzzles/practiceSetup";
+import { displayPracticeScramble } from "@/components/puzzles/practiceSetup";
 import { useI18n } from "@/contexts/I18nProvider";
 import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import type { MessageKey } from "@/i18n";
@@ -17,16 +17,28 @@ import { getFormulaPracticeConfig, saveFormulaPracticeConfig } from "@/services/
 import { buildGroupKey, getFormulaPracticeSelection, saveFormulaPracticeSelection } from "@/services/cubing-pro/algs/formulaPracticeSelection";
 import { getFormulaProficiency, getProficiencyLevel, PROFICIENCY_WEIGHTS, setFormulaProficiency, type ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import type { FormulaItem, FormulaPracticeMode } from "../types";
-import { formulaKey, formatPracticeTime, PracticeTimer, snapshotIdentity, type PracticeSnapshot, type TimerView } from "./formulaPracticeTimer";
+import { formulaKey, formatPracticeTime, PracticeTimer, snapshotIdentity, type PreparedQuestion, type PracticeSnapshot, type TimerView } from "./formulaPracticeTimer";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
+import FormulaWithAuf from "./FormulaWithAuf";
+import { useFormulaSetup, type FormulaSetup } from "../utils/formulaSetup";
+import { buildAlgsKey, getAlgsSelection } from "../utils/storage";
+import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
 import "./formulaPracticeModal.css";
 
 export type { FormulaPracticeMode, FormulaItem } from "../types";
-interface Props { open: boolean; onClose: () => void; cube: string; classId: string; flatAlgs: FormulaItem[] }
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  cube: string;
+  classId: string;
+  flatAlgs: FormulaItem[];
+  removeInitialAuf?: boolean;
+  refreshVersion?: number;
+}
 type View = "config" | "main" | "history" | "detail" | "confirm";
 type PracticeDetail =
   | { kind: "record"; value: FormulaPracticeRecord }
-  | { kind: "question"; value: Omit<FormulaPracticeRecord, "id" | "createdAt" | "timeMs"> };
+  | { kind: "question"; value: Omit<FormulaPracticeRecord, "id" | "createdAt" | "timeMs">; prepared: FormulaSetup };
 const MODES: Record<FormulaPracticeMode, MessageKey> = {
   sequential: "algs.formulaPractice.modeSequential", random: "algs.formulaPractice.modeRandom",
   nonRepeatRandom: "algs.formulaPractice.modeNonRepeat", weightedRandom: "algs.formulaPractice.modeWeighted",
@@ -83,41 +95,10 @@ export default function FormulaPracticeModal(props: Props) {
     });
     timers.set(key, timer);
   }
-  return <PreparedPracticeLibrary key={key} {...props} timer={timer} />;
+  return <PracticeLibrary key={key} {...props} timer={timer} />;
 }
 
-function PreparedPracticeLibrary(props: Props & { timer: PracticeTimer }) {
-  const { open, cube, classId, flatAlgs } = props;
-  // A parent may reallocate flatAlgs; only changed setup inputs restart preparation.
-  const setupKey = JSON.stringify([cube, classId, flatAlgs.map((item) => hasPracticeScramble(item.alg.scrambles) ? null : item.alg.algs)]);
-  const needsSetup = flatAlgs.some((item) => !hasPracticeScramble(item.alg.scrambles));
-  const [result, setResult] = useState<{ key: string; setups: string[][] } | null>(null);
-  const ready = !needsSetup || result?.key === setupKey;
-
-  useEffect(() => {
-    if (!open || ready) return;
-    let active = true;
-    const [requestCube, requestClassId, formulas] = JSON.parse(setupKey) as [string, string, (string[] | null)[]];
-    void preparePracticeSetups(requestCube, requestClassId, formulas).then((setups) => {
-      if (active) setResult({ key: setupKey, setups });
-    }).catch(() => {
-      if (active) setResult({ key: setupKey, setups: [] });
-    });
-    return () => { active = false; };
-  }, [open, ready, setupKey]);
-
-  const preparedAlgs = useMemo(() => {
-    if (!needsSetup || result?.key !== setupKey) return flatAlgs;
-    return flatAlgs.map((item, index) => {
-      const scrambles = result.setups[index];
-      return hasPracticeScramble(item.alg.scrambles) || !scrambles?.length ? item : { ...item, alg: { ...item.alg, scrambles } };
-    });
-  }, [flatAlgs, needsSetup, result, setupKey]);
-
-  return <PracticeLibrary {...props} flatAlgs={preparedAlgs} setupBusy={!ready} />;
-}
-
-function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupBusy }: Props & { timer: PracticeTimer; setupBusy: boolean }) {
+function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, removeInitialAuf = true, refreshVersion }: Props & { timer: PracticeTimer }) {
   useReleaseOverlayOnUnmount();
   const { t, tf, locale } = useI18n();
   const state = useSyncExternalStore(timer.subscribe, timer.getSnapshot, timer.getSnapshot);
@@ -151,18 +132,35 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
   const [summaryBusy, setSummaryBusy] = useState(false);
   const summaryRequest = useRef(0);
   const historyRequest = useRef(0);
-  const selectedAlgs = flatAlgs.filter((item) => selected.has(formulaKey(item)));
-  const draft: PracticeSnapshot = { cube, classId, algs: selectedAlgs, mode, ...config };
+  const sourceAlgs = useMemo(() => {
+    if (!open) return flatAlgs;
+    void refreshVersion;
+    return flatAlgs.map((item) => {
+      const key = buildAlgsKey(cube, classId, item.setName, item.groupName, item.alg.name);
+      const selection = getAlgsSelection(key, item.alg);
+      const preferred = selection?.source === "custom"
+        ? getCustomAlgs(key)[selection.index]
+        : item.alg.algs[selection?.index ?? 0];
+      if (!preferred?.trim() || preferred === item.alg.algs[0]) return item;
+      return { ...item, alg: { ...item.alg, algs: [preferred, ...item.alg.algs.filter((formula) => formula !== preferred)] } };
+    });
+  }, [open, cube, classId, flatAlgs, refreshVersion]);
+  const selectedAlgs = sourceAlgs.filter((item) => selected.has(formulaKey(item)));
+  const draft: PracticeSnapshot = { cube, classId, algs: selectedAlgs, mode, ...config, removeStartingAuf: removeInitialAuf };
   const identity = snapshotIdentity(draft);
   const snapshotMatches = identity === state.identity;
   const locked = timer.isBlocked() || actionBusy;
   const slot = state.slots[state.index];
   const item = slot ? state.snapshot?.algs[slot.algIdx] : null;
-  const scramble = item?.alg.scrambles?.[slot?.scrambleIdx ?? 0] ?? "";
+  const { value: prepared, loading: setupBusy } = useFormulaSetup(open && snapshotMatches && view === "main" && Boolean(item), {
+    cube, classId, groupName: item?.groupName, formulas: item?.alg.algs ?? [], removeInitialAuf,
+  });
+  const scramble = prepared?.setup ?? "";
+  const question: PreparedQuestion | null = prepared ? { scramble, algs: prepared.parts.formula ? [prepared.parts.formula] : [] } : null;
   const running = state.phase === "running";
-  const canTime = open && view === "main" && !setupBusy && snapshotMatches && !actionBusy && Boolean(scramble.trim());
-  const controls = useRef({ canTime });
-  controls.current = { canTime };
+  const canTime = open && view === "main" && snapshotMatches && !actionBusy && question !== null;
+  const controls = useRef({ canTime, question });
+  controls.current = { canTime, question };
 
   useEffect(() => {
     if (!open) { timer.interrupt(); return; }
@@ -180,12 +178,11 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
   useEffect(() => {
     if (!open || view !== "main" || snapshotMatches || !state.snapshot) return;
     timer.interrupt();
-    if (setupBusy) return;
     if (!timer.getSnapshot().pending && !["loading", "saving", "clearing"].includes(timer.getSnapshot().phase)) {
       setView("config");
       setNotice("algs.practice.updated");
     }
-  }, [open, view, snapshotMatches, identity, state.snapshot, state.phase, timer, setupBusy]);
+  }, [open, view, snapshotMatches, identity, state.snapshot, state.phase, timer]);
 
   useEffect(() => {
     return () => { timer.interrupt(); };
@@ -310,7 +307,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
         else timer.stop();
       } else if (event.code === "Space" && phase === "ready") {
         event.preventDefault();
-        timer.arm("keyboard");
+        timer.arm("keyboard", controls.current.question);
       } else if (event.code === "ArrowUp" || event.code === "ArrowDown") {
         event.preventDefault();
         timer.navigate(event.code === "ArrowUp" ? -1 : 1);
@@ -357,17 +354,37 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
     onClose();
   }
   async function startPractice() {
-    if (setupBusy || timer.isBlocked() || actionLock.current || !selectedAlgs.length) return;
+    if (timer.isBlocked() || actionLock.current || !selectedAlgs.length) return;
     setNotice(null);
+    let selectionStored = true;
     try {
       saveFormulaPracticeSelection(cube, classId, {
         selectedSets: [...new Set(selectedAlgs.map((alg) => alg.setName))],
         selectedGroups: [...new Set(selectedAlgs.map((alg) => buildGroupKey(alg.setName, alg.groupName)))],
         selectedFormulas: selectedAlgs.map(formulaKey),
       });
+    } catch (error) {
+      selectionStored = false;
+      console.error("[FormulaPracticeModal] Could not save practice selection", error);
+    }
+    try {
       saveFormulaPracticeConfig(cube, classId, config);
-      if (await timer.configure(draft) && mounted.current) setView("main");
-    } catch { if (mounted.current) setNotice("algs.practice.actionError"); }
+    } catch (error) {
+      selectionStored = false;
+      console.error("[FormulaPracticeModal] Could not save practice settings", error);
+    }
+    try {
+      if (!await timer.configure(draft)) {
+        if (mounted.current && timer.getSnapshot().phase !== "error") setNotice("algs.practice.actionError");
+        return;
+      }
+      if (!mounted.current) return;
+      setView("main");
+      if (!selectionStored) setNotice("algs.practice.preferencesNotSaved");
+    } catch (error) {
+      console.error("[FormulaPracticeModal] Could not start practice", error);
+      if (mounted.current) setNotice("algs.practice.sessionError");
+    }
   }
   function toggle(keys: string[]) {
     setSelected((previous) => {
@@ -389,10 +406,10 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
     setDetail({ kind: "record", value: record }); setReturnView(from); go("detail");
   }
   function showQuestion() {
-    if (timer.getSnapshot().phase !== "ready" || actionLock.current || !item || !slot) return;
-    setDetail({ kind: "question", value: {
+    if (timer.getSnapshot().phase !== "ready" || actionLock.current || !item || !prepared || !question) return;
+    setDetail({ kind: "question", prepared, value: {
       formulaKey: formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName,
-      scramble, scrambleIndex: slot.scrambleIdx, image: item.alg.image ?? "", algs: [...item.alg.algs],
+      scramble, scrambleIndex: 0, image: item.alg.image ?? "", algs: question.algs,
     } });
     setReturnView("main"); go("detail");
   }
@@ -435,8 +452,6 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
   const detailRecord = detail?.kind === "record" ? detail.value : null;
   const detailImage = detailItem ? detailItem.image || formulaImages.get(detailItem.formulaKey) || "" : "";
   const title = view === "config" ? t("algs.practice.config") : view === "history" ? t("algs.formulaPractice.fullHistory") : view === "detail" ? t(detailRecord ? "algs.practice.recordDetail" : "algs.practice.questionDetail") : t("algs.formulaPractice.title");
-  const setupLoadingText = extra(locale, "puzzleExtra.setupLoading");
-  const missingSetupText = extra(locale, "puzzleExtra.missingSetup");
 
   function renderRecords(list: FormulaPracticeRecord[], from: View) {
     return list.map((record) => <div className="fp-record" key={record.id}>
@@ -460,7 +475,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
     }}>
     <Dialog.Backdrop />
     <Dialog.Positioner className="fp-positioner">
-      <Dialog.Content ref={contentRef} colorPalette="brand" className={`formula-practice-modal fp-dialog ${running ? "fp-running" : ""}`} aria-busy={setupBusy || state.phase === "loading" || actionBusy}>
+      <Dialog.Content ref={contentRef} colorPalette="brand" className={`formula-practice-modal fp-dialog ${running ? "fp-running" : ""} ${fullscreen ? "fp-fullscreen" : ""}`} aria-busy={setupBusy || state.phase === "loading" || actionBusy}>
         <Dialog.Header className="fp-header">
           <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description className="fp-meta">{cube} / {classId}</Dialog.Description></div>
           <div className="fp-actions">
@@ -475,7 +490,6 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
         </Dialog.Header>
         <Dialog.Body className="fp-body">
           {notice && <div className="fp-notice" role="status">{t(notice)}</div>}
-          {setupBusy ? <div className="fp-notice" role="status">{setupLoadingText}</div> : flatAlgs.some((alg) => !hasPracticeScramble(alg.alg.scrambles)) && <div className="fp-notice" role="status">{missingSetupText}</div>}
           {state.pending && <div className="fp-notice" role="status">
             <strong>{formatPracticeTime(state.pending.timeMs)} · {state.pending.formulaName}</strong>
             <p>{t(state.phase === "saving" ? "algs.practice.saving" : "algs.practice.saveError")}</p>
@@ -491,16 +505,18 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
                 <input type="radio" name="fp-mode" checked={mode === value} onChange={() => setMode(value)} />{t(MODES[value])}
               </label>)}</div>
             </fieldset>
-            <fieldset disabled={locked} className="fp-fieldset">
+            <fieldset disabled={locked} className="fp-fieldset fp-fieldset--selection">
               <legend>{tf("algs.formulaPractice.selectedCount", { count: selectedAlgs.length })}</legend>
               <div className="fp-actions"><Button size="sm" variant="outline" onClick={() => setSelected(new Set(flatAlgs.map(formulaKey)))}>{t("algs.detail.selectAll")}</Button><Button size="sm" variant="outline" onClick={() => setSelected(new Set())}>{t("algs.detail.deselectAll")}</Button></div>
-              {[...groups].map(([setName, set]) => <section className="fp-set" key={setName}>
-                <Button size="sm" variant="outline" aria-pressed={[...set.values()].flat().every((alg) => selected.has(formulaKey(alg)))} onClick={() => toggle([...set.values()].flat().map(formulaKey))}>{setName}</Button>
-                {[...set].map(([groupName, algs]) => <div className="fp-group" key={groupName}>
-                  <Button size="xs" variant="ghost" aria-pressed={algs.every((alg) => selected.has(formulaKey(alg)))} onClick={() => toggle(algs.map(formulaKey))}>{groupName}</Button>
-                  <div className="fp-choices">{algs.map((alg) => <label key={formulaKey(alg)}><input type="checkbox" checked={selected.has(formulaKey(alg))} onChange={() => toggle([formulaKey(alg)])} />{alg.alg.name}{!setupBusy && !hasPracticeScramble(alg.alg.scrambles) && <small className="fp-meta"> · {t("algs.formulaPractice.noScramble")}</small>}</label>)}</div>
-                </div>)}
-              </section>)}
+              <div className="fp-set-list">
+                {[...groups].map(([setName, set]) => <section className="fp-set" key={setName}>
+                  <Button size="sm" variant="outline" aria-pressed={[...set.values()].flat().every((alg) => selected.has(formulaKey(alg)))} onClick={() => toggle([...set.values()].flat().map(formulaKey))}>{setName}</Button>
+                  {[...set].map(([groupName, algs]) => <div className="fp-group" key={groupName}>
+                    <Button size="xs" variant="ghost" aria-pressed={algs.every((alg) => selected.has(formulaKey(alg)))} onClick={() => toggle(algs.map(formulaKey))}>{groupName}</Button>
+                  <div className="fp-choices">{algs.map((alg) => <label key={formulaKey(alg)}><input type="checkbox" checked={selected.has(formulaKey(alg))} onChange={() => toggle([formulaKey(alg)])} />{alg.alg.name}{!alg.alg.algs.some((formula) => formula.trim()) && <small className="fp-meta"> · {t("algs.formulaPractice.noScramble")}</small>}</label>)}</div>
+                  </div>)}
+                </section>)}
+              </div>
             </fieldset>
             <fieldset disabled={locked} className="fp-fieldset">
               <legend>{t("algs.formulaPractice.trimRatio")}</legend>
@@ -515,27 +531,27 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
           {view === "main" && <div className="fp-layout">
             <section className="fp-stage" aria-label={t("algs.formulaPractice.timerZone")}>
               <div className="fp-stage-top"><span className="fp-meta">{state.snapshot ? t(MODES[state.snapshot.mode]) : ""}</span><span className="fp-meta">{tf("algs.formulaPractice.formulaNavHint", { current: state.slots.length ? state.index + 1 : 0, total: state.slots.length })}</span></div>
-              {item && (item.alg.algs[0] || scramble || item.alg.image) && <div className="fp-scramble-figure" aria-label={t("algs.practice.scrambleDiagram")}>
-                <AlgsCubeDiagram cube={cube} classId={classId} setName={item.setName} groupName={item.groupName} formula={item.alg.algs[0]} scramble={scramble} stateSource="scramble" interactive={false} imageSvg={item.alg.image} useVisualCube={Boolean(item.alg.algs[0]?.trim() || scramble.trim())} maxWidth={160} maxHeight={160} />
+              {item && prepared && <div className="fp-scramble-figure" aria-label={t("algs.practice.scrambleDiagram")}>
+                <AlgsCubeDiagram cube={cube} classId={classId} setName={item.setName} groupName={item.groupName} formula={prepared.parts.formula} scramble={scramble} stateSource="scramble" solvedSetup={!scramble} interactive={false} imageSvg={item.alg.image} maxWidth={160} maxHeight={160} />
               </div>}
               <div className="fp-scramble-row">
                 {displayPracticeScramble(scramble) ? <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span> : null}
-                <p className="fp-scramble">{displayPracticeScramble(scramble) || t("algs.formulaPractice.noScramble")}</p>
+                <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : extra(locale, "puzzleExtra.independentScrambleUnavailable")}</p>
               </div>
-              <button type="button" ref={timerButtonRef} className={`fp-timer fp-timer-${state.phase}`} aria-label={`${t(PHASE_LABELS[state.phase])}. ${t("algs.practice.controls")}`} aria-describedby="fp-instructions" disabled={!canTime || !["ready", "armed", "running"].includes(state.phase)}
+              <button type="button" ref={timerButtonRef} className={`fp-timer fp-timer-${state.phase}`} aria-label={`${t(PHASE_LABELS[state.phase])}. ${t("algs.practice.controls")}`} aria-describedby="fp-instructions" aria-disabled={!canTime} disabled={!open || !snapshotMatches || actionBusy || !["ready", "armed", "running"].includes(state.phase)}
                 onKeyDown={(event) => {
                   if (event.code !== "Enter") return;
                   event.preventDefault();
                   if (event.repeat || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || !canTime) return;
                   if (timer.getSnapshot().phase === "running") timer.stop();
-                  else if (timer.arm("activation")) timer.release("activation");
+                  else if (timer.arm("activation", question)) timer.release("activation");
                 }}
                 onPointerDown={(event) => {
                   if (!event.isPrimary || event.button !== 0 || !canTime) return;
                   event.preventDefault();
                   event.currentTarget.focus({ preventScroll: true });
                   if (timer.getSnapshot().phase === "running") { timer.stop(); return; }
-                  if (timer.arm(`pointer:${event.pointerId}`)) event.currentTarget.setPointerCapture(event.pointerId);
+                  if (timer.arm(`pointer:${event.pointerId}`, question)) event.currentTarget.setPointerCapture(event.pointerId);
                 }}
                 onPointerUp={(event) => {
                   if (!event.isPrimary || event.button !== 0) return;
@@ -551,7 +567,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
                   // Native Enter/assistive activation has no pointer sequence. Space is handled on keyup.
                   if (event.detail !== 0 || !canTime) return;
                   if (timer.getSnapshot().phase === "running") timer.stop();
-                  else if (timer.arm("activation")) timer.release("activation");
+                  else if (timer.arm("activation", question)) timer.release("activation");
                 }}>
                 <TimerDigits state={state} open={open} /><span className="fp-timer-label">{t(PHASE_LABELS[state.phase])}</span>
               </button>
@@ -564,9 +580,9 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
               {state.interrupted && <p className="fp-meta" role="status">{t("algs.practice.interrupted")}</p>}
               <div className="fp-answer">
                 <Button size="sm" variant="ghost" disabled={locked} aria-expanded={answerVisible} onClick={() => setAnswerVisible(!answerVisible)}>{t(answerVisible ? "algs.practice.hideAnswer" : "algs.practice.showAnswer")}</Button>
-                <Button size="sm" variant="ghost" disabled={locked || state.phase !== "ready" || !item} onClick={showQuestion}>{t("algs.practice.questionDetail")}</Button>
+                <Button size="sm" variant="ghost" disabled={locked || state.phase !== "ready" || !prepared} onClick={showQuestion}>{t("algs.practice.questionDetail")}</Button>
               {answerVisible && item && <div className="fp-answer-content">
-                <div><h3>{item.alg.name}</h3><p className="fp-meta">{item.setName} / {item.groupName}</p>{item.alg.algs.map((alg, index) => <p className="fp-alg" key={index}>{alg}</p>)}</div>
+                <div><h3>{item.alg.name}</h3><p className="fp-meta">{item.setName} / {item.groupName}</p>{prepared?.parts.formula && <p className="fp-alg"><FormulaWithAuf parts={prepared.parts} /></p>}</div>
               </div>}
               </div>
             </section>
@@ -598,9 +614,11 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, setupB
           {view === "detail" && detailItem && <section className="fp-detail">
             <div className="fp-history-heading"><div><h2>{detailItem.formulaName}</h2><p className="fp-meta">{detailItem.setName} / {detailItem.groupName}</p></div>{detailRecord && <strong className="fp-mean">{formatPracticeTime(detailRecord.timeMs)}</strong>}</div>
             {detailRecord && <p className="fp-meta">{new Date(detailRecord.createdAt).toLocaleString(locale)}</p>}
-            <p className="fp-scramble">{displayPracticeScramble(detailItem.scramble)}</p>
-            {detailItem.algs[0] || detailItem.scramble || detailImage ? <AlgsCubeDiagram cube={cube} classId={classId} setName={detailItem.setName} groupName={detailItem.groupName} formula={detailItem.algs[0]} scramble={detailItem.scramble} stateSource="scramble" interactive imageSvg={detailImage} useVisualCube={Boolean(detailItem.algs[0]?.trim() || detailItem.scramble?.trim())} maxWidth={200} maxHeight={200} /> : <p className="fp-meta">{t("algs.practice.noImage")}</p>}
-            <h3>{t("algs.practice.answer")}</h3>{detailItem.algs.map((alg, index) => <p className="fp-alg" key={index}>{alg}</p>)}
+            <p className="fp-scramble">{displayPracticeScramble(detailItem.scramble) || (detail?.kind === "question" ? t("algs.modal.solvedCube") : "")}</p>
+            {detail?.kind === "question" || detailItem.algs[0] || detailItem.scramble || detailImage ? <AlgsCubeDiagram cube={cube} classId={classId} setName={detailItem.setName} groupName={detailItem.groupName} formula={detailItem.algs[0]} scramble={detailItem.scramble} stateSource="scramble" solvedSetup={detail?.kind === "question" && !detailItem.scramble} interactive imageSvg={detailImage} maxWidth={200} maxHeight={200} /> : <p className="fp-meta">{t("algs.practice.noImage")}</p>}
+            <h3>{t("algs.practice.answer")}</h3>{detail?.kind === "question"
+              ? <p className="fp-alg"><FormulaWithAuf parts={detail.prepared.parts} /></p>
+              : detailItem.algs.map((alg, index) => <p className="fp-alg" key={index}>{alg}</p>)}
             <div className="fp-actions"><PracticeProficiency value={proficiencies[detailItem.formulaKey] ?? "average"} onChange={(level) => proficiency(detailItem.formulaKey, level)} />{detailRecord && <Button variant="outline" onClick={() => confirmDelete(detailRecord, "detail")}>{t("algs.practice.delete")}</Button>}</div>
           </section>}
           {view === "confirm" && <section className="fp-confirm" aria-busy={actionBusy}>

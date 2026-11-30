@@ -25,6 +25,8 @@ import {
   getDiagramDimensions,
 } from "../utils/diagramDisplay";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
+import FormulaWithAuf from "./FormulaWithAuf";
+import { splitInitialAuf, type InitialAufParts } from "../utils/initialAuf";
 
 interface Props {
   cube: string;
@@ -39,6 +41,8 @@ interface Props {
   onDiagramSizeChange: (n: number) => void;
   hideFormulaDiagram: boolean;
   onHideFormulaDiagramChange: (b: boolean) => void;
+  removeInitialAuf?: boolean;
+  onRemoveInitialAufChange: (b: boolean) => void;
   showVisualCubeSwitch: boolean;
   useVisualCube: boolean;
   onUseVisualCubeChange: (b: boolean) => void;
@@ -61,7 +65,7 @@ function SettingsPreview({
 }: {
   formulaFontSize: number;
   formulaFontFamily: FormulaFontFamilyId;
-  previewFormula: string;
+  previewFormula: InitialAufParts;
   previewName: string;
 }) {
   const fontCss = getFormulaFontFamilyCSSValue(formulaFontFamily);
@@ -88,7 +92,7 @@ function SettingsPreview({
         fontWeight="semibold"
         wordBreak="break-all"
       >
-        {previewFormula}
+        <FormulaWithAuf parts={previewFormula} />
       </Text>
     </Box>
   );
@@ -107,6 +111,8 @@ export default function AlgsPageSettingsPanel({
   onDiagramSizeChange,
   hideFormulaDiagram,
   onHideFormulaDiagramChange,
+  removeInitialAuf = true,
+  onRemoveInitialAufChange,
   useVisualCube,
   showHideAltFormulas,
   hideAltFormulas,
@@ -123,6 +129,7 @@ export default function AlgsPageSettingsPanel({
     previewFormula?.trim() ||
     t("algs.config.previewFormulaZh");
   const sampleName = previewName?.trim() ?? "";
+  const sampleParts = splitInitialAuf(cube, classId, sampleFormula, removeInitialAuf);
   const diagramDims = getDiagramDimensions(diagramSize, "square");
   const canPreviewDiagram =
     !hideFormulaDiagram &&
@@ -156,7 +163,7 @@ export default function AlgsPageSettingsPanel({
         <SettingsPreview
           formulaFontSize={formulaFontSize}
           formulaFontFamily={formulaFontFamily}
-          previewFormula={sampleFormula}
+          previewFormula={sampleParts}
           previewName={sampleName}
         />
       </Field.Root>
@@ -185,6 +192,22 @@ export default function AlgsPageSettingsPanel({
           </Slider.Control>
         </Slider.Root>
       </Field.Root>
+
+      <Switch.Root
+        width="100%"
+        size="sm"
+        colorPalette="brand"
+        checked={removeInitialAuf}
+        onCheckedChange={(e) => onRemoveInitialAufChange(e.checked)}
+      >
+        <Switch.HiddenInput />
+        <Switch.Label fontSize="sm" flex={1} cursor="pointer">
+          {extra(locale, "puzzleExtra.removeInitialAuf")}
+        </Switch.Label>
+        <Switch.Control cursor="pointer">
+          <Switch.Thumb />
+        </Switch.Control>
+      </Switch.Root>
 
       <Switch.Root
         width="100%"
@@ -254,7 +277,7 @@ export default function AlgsPageSettingsPanel({
                 groupName={previewGroupName}
                 imageSvg={previewImageSvg}
                 scramble={previewScramble}
-                formula={sampleFormula}
+                formula={previewFormula?.trim() ? sampleParts.formula : ""}
                 useVisualCube={useVisualCube}
                 maxWidth={diagramDims.maxWidth}
                 maxHeight={diagramDims.maxHeight}
@@ -317,7 +340,7 @@ export default function AlgsPageSettingsPanel({
         <SettingsPreview
           formulaFontSize={formulaFontSize}
           formulaFontFamily={formulaFontFamily}
-          previewFormula={sampleFormula}
+          previewFormula={sampleParts}
           previewName={sampleName}
         />
       </Field.Root>

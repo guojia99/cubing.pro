@@ -17,6 +17,7 @@ export interface AlgsCubeDiagramProps {
   useVisualCube?: boolean;
   interactive?: boolean;
   stateSource?: "formula" | "scramble";
+  solvedSetup?: boolean;
   maxWidth?: number;
   maxHeight?: number;
   className?: string;
@@ -37,6 +38,7 @@ export default function AlgsCubeDiagram({
   formula = "",
   interactive = false,
   stateSource = "formula",
+  solvedSetup,
   maxWidth,
   maxHeight,
   className,
@@ -50,7 +52,7 @@ export default function AlgsCubeDiagram({
   return (
     <Box className={className} style={style} width="full" minW={0}>
       <PuzzleDiagram cube={cube} classId={classId} setName={setName} groupName={groupName}
-        formula={formula} scramble={scramble} maxWidth={w} maxHeight={h} interactive={interactive} stateSource={stateSource}
+        formula={formula} scramble={scramble} maxWidth={w} maxHeight={h} interactive={interactive} stateSource={stateSource} solvedSetup={solvedSetup}
         fallback={imageSvg ? <SvgRenderer svg={imageSvg} maxWidth={w} maxHeight={h} /> : undefined}
         hideSetupDetails={hideSetupDetails} onPrepared={onPrepared} />
     </Box>

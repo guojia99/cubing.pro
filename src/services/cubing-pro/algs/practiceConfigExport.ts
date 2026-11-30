@@ -2,6 +2,7 @@ import { exportHistory, importHistory, normalizeHistory } from './formulaPractic
 import { ClientMessageError, clientErrorMessage } from '../clientError';
 import { readStoredLocale } from '@/i18n';
 import { translateShared } from '@/i18n/messages/shared';
+import { REMOVE_INITIAL_AUF_KEY } from '@/views/Algs/utils/storage';
 import {
   DEFAULT_PUZZLE_PREFERENCES,
   PUZZLE_PREFERENCES_KEY,
@@ -33,6 +34,7 @@ export interface PracticeConfigExport {
   customAlgs?: Record<string, unknown>;
   /** Optional in version 2; older backups leave current preferences untouched. */
   puzzlePreferences?: PuzzlePreferences;
+  removeInitialAuf?: boolean;
 }
 
 function parseValue(raw: string): unknown {
@@ -73,6 +75,7 @@ export async function exportPracticeConfig(): Promise<PracticeConfigExport> {
     puzzlePreferences: preferences === null
       ? DEFAULT_PUZZLE_PREFERENCES
       : normalizePuzzlePreferences(parseValue(preferences)),
+    removeInitialAuf: localStorage.getItem(REMOVE_INITIAL_AUF_KEY) !== '0',
   };
 }
 
@@ -104,6 +107,9 @@ export async function importPracticeConfig(jsonStr: string, locale: string = rea
     if (data.dailyRandomPick !== undefined) writes.set(KEY_DAILY_PICK, JSON.stringify(data.dailyRandomPick));
     if (data.version === 2 && data.puzzlePreferences !== undefined) {
       writes.set(PUZZLE_PREFERENCES_KEY, JSON.stringify(normalizePuzzlePreferences(data.puzzlePreferences)));
+    }
+    if (data.version === 2 && typeof data.removeInitialAuf === 'boolean') {
+      writes.set(REMOVE_INITIAL_AUF_KEY, data.removeInitialAuf ? '1' : '0');
     }
     if (data.customFormulas !== undefined) {
       entries(data.customFormulas);

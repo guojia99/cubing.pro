@@ -9,6 +9,21 @@ const FONT_SIZE_KEY = 'algs_formula_font_size';
 const DEFAULT_FONT_SIZE = 14;
 const DIAGRAM_SIZE_KEY = 'algs_diagram_max_size';
 const HIDE_DIAGRAM_KEY = 'algs_hide_formula_diagram';
+export const REMOVE_INITIAL_AUF_KEY = 'algs_remove_initial_auf';
+
+export function getRemoveInitialAuf(): boolean {
+  try {
+    return localStorage.getItem(REMOVE_INITIAL_AUF_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setRemoveInitialAuf(enabled: boolean): void {
+  try {
+    localStorage.setItem(REMOVE_INITIAL_AUF_KEY, enabled ? '1' : '0');
+  } catch {}
+}
 
 export function getFormulaFontSize(): number {
   try {

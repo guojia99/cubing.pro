@@ -4,9 +4,7 @@
   min-width: 0;
 }
 .algs-library .chakra-card__root,
-.algs-detail-workbench .algs-detail-header,
-.algs-detail-workbench .algs-detail-group,
-.algs-detail-workbench .algs-detail-navigation {
+.algs-detail-workbench .algs-detail-group {
   border-radius: var(--radius-card, 1rem);
   background: var(--card);
   border-color: var(--border-default);
@@ -21,15 +19,12 @@
 .algs-library button, .algs-detail-workbench button, .algs-dialog button, .algs-detail-drawer button { border-radius: 10px; }
 .algs-library select, .algs-detail-workbench input, .algs-dialog :is(input, textarea, select) { border-radius: 10px; }
 .algs-detail-workbench { gap: 16px; }
-.algs-detail-workbench .algs-detail-header { padding: 20px; }
-.algs-detail-workbench .algs-detail-heading { flex-wrap: wrap; }
-.algs-detail-workbench .algs-detail-toolbar { padding: 10px; background: var(--card); border: 1px solid var(--border-default); border-radius: 12px; }
 .algs-detail-workbench .algs-detail-group { scroll-margin-top: calc(var(--header-height, 4rem) + 20px); }
 .algs-detail-workbench .algs-formula-card { border-radius: var(--radius-card, 1rem); border-color: var(--border-default); background: var(--card); transition: border-color 150ms, box-shadow 150ms; }
 .algs-detail-workbench .algs-formula-card:hover { border-color: var(--accent); box-shadow: var(--shadow-card); transform: none; }
 .algs-detail-workbench .algs-formula-card-formula { border-radius: 8px; }
 .algs-practice-tools-panel { border-radius: var(--radius-card, 1rem); background: var(--card); box-shadow: var(--shadow-card); }
-.algs-detail-tools .algs-practice-tool-cell, .algs-practice-tool-cell { border-radius: 12px; padding: 12px; background: var(--background); }
+.algs-practice-tool-cell { border-radius: 12px; padding: 12px; background: var(--background); }
 .algs-practice-tool-cell--practice { background: var(--accent-soft); }
 .algs-filter-panel .algs-filter-section { padding-block: 10px; border-bottom: 1px solid var(--border-default); }
 .algs-filter-panel .algs-filter-section:last-child { border-bottom: 0; }
@@ -56,13 +51,8 @@
 .batch-custom-formula-modal { max-height: calc(100dvh - 24px); }
 .batch-custom-formula-modal .batch-custom-column { padding: 12px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--background); min-width: 0; }
 .batch-custom-formula-modal .batch-custom-add-row > input { min-width: 0; }
-@container algs-page (min-width: 880px) {
-  .algs-detail-workbench .algs-detail-navigation { top: calc(var(--header-height, 4rem) + 16px); max-height: calc(100dvh - var(--header-height, 4rem) - 32px); }
-}
 @media (max-width: 640px) {
   .algs-library .chakra-card__header { padding: 16px 16px 12px; }
-  .algs-detail-workbench .algs-detail-header { padding: 14px; }
-  .algs-detail-header > :last-child { width: 100%; }
   .algs-library :is(input, textarea, select), .algs-dialog :is(input, textarea, select) { font-size: 16px; }
   .algs-dialog { max-width: calc(100vw - 20px); max-height: calc(100dvh - 24px); }
 }

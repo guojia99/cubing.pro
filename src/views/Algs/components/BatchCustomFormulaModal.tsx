@@ -20,11 +20,13 @@ import { toaster } from "@/components/ui/toaster";
 import { getCustomAlgs, saveCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
 import type { FormulaItem } from "../types";
 import { buildAlgsKey } from "../utils/storage";
+import { splitInitialAuf } from "../utils/initialAuf";
 import {
   getFormulaFontFamilyCSSValue,
   type FormulaFontFamilyId,
 } from "../utils/formulaFontFamily";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
+import FormulaWithAuf from "./FormulaWithAuf";
 import "./batchCustomFormulaModal.css";
 
 type Step = "selectSets" | "fill";
@@ -36,6 +38,7 @@ export interface BatchCustomFormulaModalProps {
   classId: string;
   flatAlgs: FormulaItem[];
   useVisualCube?: boolean;
+  removeInitialAuf?: boolean;
   formulaFontFamily?: FormulaFontFamilyId;
 }
 
@@ -51,6 +54,7 @@ export default function BatchCustomFormulaModal({
   classId,
   flatAlgs,
   useVisualCube = true,
+  removeInitialAuf = true,
   formulaFontFamily,
 }: BatchCustomFormulaModalProps) {
   useReleaseOverlayOnUnmount();
@@ -279,7 +283,7 @@ export default function BatchCustomFormulaModal({
     const { alg, setName, groupName } = currentItem;
     const progressPercent =
       queue.length > 0 ? Math.round(((currentIdx + 1) / queue.length) * 100) : 0;
-    const defaultScramble = currentItem.alg.scrambles?.[0] ?? "";
+    const selectedScramble = alg.scrambles?.[previewLibraryIdx] ?? alg.scrambles?.[0] ?? "";
     const selectedLibraryFormula =
       currentItem.alg.algs[previewLibraryIdx] ?? currentItem.alg.algs[0] ?? "";
 
@@ -301,8 +305,8 @@ export default function BatchCustomFormulaModal({
             setName={setName}
             groupName={groupName}
             imageSvg={alg.image}
-            scramble={defaultScramble}
-            formula={selectedLibraryFormula}
+            scramble={selectedScramble}
+            formula={splitInitialAuf(cube, classId, selectedLibraryFormula, removeInitialAuf).formula}
             interactive
             useVisualCube={useVisualCube}
             maxWidth={260}
@@ -332,7 +336,7 @@ export default function BatchCustomFormulaModal({
                     }
                   }}
                 >
-                  {formula}
+                  <FormulaWithAuf parts={splitInitialAuf(cube, classId, formula, removeInitialAuf)} />
                 </div>
               ))}
             </div>
@@ -369,7 +373,7 @@ export default function BatchCustomFormulaModal({
                     className="batch-custom-formula-item batch-custom-formula-item--custom"
                     style={{ fontFamily: formulaFontCss }}
                   >
-                    <span style={{ flex: 1 }}>{formula}</span>
+                    <span style={{ flex: 1 }}><FormulaWithAuf parts={splitInitialAuf(cube, classId, formula, removeInitialAuf)} /></span>
                     {deleteConfirmIdx === idx ? (
                       <HStack gap={1}>
                         <Button

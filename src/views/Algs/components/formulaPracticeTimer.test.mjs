@@ -270,6 +270,19 @@ test('same configuration resumes cursor/session, all identity inputs create a fr
   assert.equal(sessions.length, identities.length + 1);
 });
 
+test('formula practice stores the exact prepared scramble and active answer used for the question', async () => {
+  const { timer, writes } = fixture();
+  await timer.configure(snapshot({ removeStartingAuf: true }));
+  const prepared = { scramble: "F' R2", algs: ["(R R) F"] };
+  assert.equal(timer.arm('keyboard', prepared), true);
+  timer.release('keyboard');
+  timer.stop();
+  await flush();
+  assert.equal(writes[0].input.scramble, prepared.scramble);
+  assert.deepEqual(writes[0].input.algs, prepared.algs);
+  assert.equal(timer.arm('keyboard', null), false, 'a stale preparation cannot arm the timer');
+});
+
 test('session display and writes share a detached question snapshot', async () => {
   const { timer, writes, sessions } = fixture();
   const input = snapshot();

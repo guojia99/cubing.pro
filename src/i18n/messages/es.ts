@@ -15,6 +15,7 @@ const es = {
   "algs.practice.sessionError": "No se pudo crear una sesión. Por favor, inténtelo de nuevo.",
   "algs.practice.dataError": "No se pudo cargar el historial. La temporización y el guardado aún funcionan. Reintente cargar.",
   "algs.practice.actionError": "La operación no terminó. Por favor, inténtelo de nuevo.",
+  "algs.practice.preferencesNotSaved": "La práctica comenzó, pero no se pudieron guardar estas selecciones o ajustes.",
   "algs.practice.pendingClose": "Termine de guardar este resultado antes de cerrar o cambiar la configuración.",
   "algs.practice.runningClose": "La temporización está en progreso. Detenga para guardar o interrumpa antes de cerrar.",
   "algs.practice.config": "Configuración de práctica",

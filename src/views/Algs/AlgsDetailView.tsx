@@ -17,17 +17,20 @@ import {
   GridItem,
   Heading,
   HStack,
+  IconButton,
   Input,
   Separator,
   SimpleGrid,
   Skeleton,
   Spinner,
+  Tabs,
   Text,
   VStack,
 } from "@chakra-ui/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { LuArrowLeft, LuArrowUp, LuListFilter, LuSettings } from "react-icons/lu";
 
 import { useI18n } from "@/contexts/I18nProvider";
 import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
@@ -47,11 +50,9 @@ import { SetDiscussionButton, DiscussionButton, ForumScope } from "./forum/Forum
 import AlgsFormulaCard from "./components/AlgsFormulaCard";
 import AlgsFormulaCardWide from "./components/AlgsFormulaCardWide";
 import AlgsFilterPanel from "./components/AlgsFilterPanel";
-import AlgsFloatButtons from "./components/AlgsFloatButtons";
 import AlgsPageSettingsPanel from "./components/AlgsPageSettingsPanel";
 import AlgsModal from "./components/AlgsModal";
 import AlgsPracticeToolsPanel from "./components/AlgsPracticeToolsPanel";
-import AlgsResizablePanels from "./components/AlgsResizablePanels";
 import FormulaRandomPickModal from "./components/FormulaRandomPickModal";
 import FormulaPracticeModal from "./components/FormulaPracticeModal";
 import BatchCustomFormulaModal from "./components/BatchCustomFormulaModal";
@@ -73,6 +74,8 @@ import {
   setDiagramSize as persistDiagramSize,
   getHideFormulaDiagram,
   setHideFormulaDiagram as persistHideFormulaDiagram,
+  getRemoveInitialAuf,
+  setRemoveInitialAuf as persistRemoveInitialAuf,
   getAlgsSelection,
   buildAlgsKey,
 } from "./utils/storage";
@@ -117,15 +120,18 @@ export function AlgsDetailView({ cube, classId }: Props) {
   const [selectedSets, setSelectedSets] = useState<string[]>([]);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [hiddenFormulaKeys, setHiddenKeys] = useState<string[]>([]);
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentWidth, setContentWidth] = useState(0);
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [refreshVersion, setRefreshVersion] = useState(0);
 
-  const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState("appearance");
+  const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const afterSettingsClose = useRef<(() => void) | null>(null);
   const [formulaFontSize, setFontSizeState] = useState(() => getFormulaFontSize());
+  const [removeInitialAuf, setRemoveInitialAuf] = useState(getRemoveInitialAuf);
   const [formulaFontFamily, setFontFamilyState] = useState<FormulaFontFamilyId>(() => getFormulaFontFamily());
   const [useVisualCube, setVisualCubeState] = useState(() => getUseVisualCubeRenderer());
   const [columnsPerRow, setColumnsState] = useState(() => getColumnsPerRow(cube, classId));
@@ -168,6 +174,11 @@ export function AlgsDetailView({ cube, classId }: Props) {
   const handleChanged = useCallback(() => {
     setRefreshVersion((version) => version + 1);
     setUnskilledRefreshKey((version) => version + 1);
+  }, []);
+
+  const handleRemoveInitialAuf = useCallback((enabled: boolean) => {
+    persistRemoveInitialAuf(enabled);
+    setRemoveInitialAuf(enabled);
   }, []);
 
   useReleaseOverlayOnUnmount();
@@ -493,6 +504,17 @@ export function AlgsDetailView({ cube, classId }: Props) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  const openSettings = (tab: "appearance" | "filter", trigger: HTMLButtonElement) => {
+    settingsTriggerRef.current = trigger;
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
+  const closeSettingsThen = (action: () => void) => {
+    afterSettingsClose.current = action;
+    setSettingsOpen(false);
+  };
+
   const handleOpenModalByIndex = useCallback(
     (index: number) => {
       setModalState({ items: allModalItems, index });
@@ -592,6 +614,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                       useVisualCube={useVisualCube}
                       diagramSize={diagramSize}
                       hideFormulaDiagram={hideFormulaDiagram}
+                      removeInitialAuf={removeInitialAuf}
                       hideAltFormulas={hideAltFormulas}
                       refreshVersion={refreshVersion}
                       onOpenModal={() =>
@@ -619,6 +642,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                     useVisualCube={useVisualCube}
                     diagramSize={diagramSize}
                     hideFormulaDiagram={hideFormulaDiagram}
+                    removeInitialAuf={removeInitialAuf}
                     refreshVersion={refreshVersion}
                     onClick={() =>
                       handleOpenModal(
@@ -636,7 +660,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
       </Card.Root>
       </Fragment>
     );
-  }), [data, displayedGroups, columnsPerRow, cube, classId, formulaFontSize, formulaFontFamily, useVisualCube, diagramSize, hideFormulaDiagram, hideAltFormulas, refreshVersion, handleOpenModal]);
+  }), [data, displayedGroups, columnsPerRow, cube, classId, formulaFontSize, formulaFontFamily, useVisualCube, diagramSize, hideFormulaDiagram, hideAltFormulas, removeInitialAuf, refreshVersion, handleOpenModal]);
 
   const showVisualCubeSwitch = isVisualCubeCube(cube);
   const showHideAltFormulas = columnsPerRow === 1;
@@ -693,14 +717,21 @@ export function AlgsDetailView({ cube, classId }: Props) {
       cube={cube}
       classId={classId}
       flatAlgs={allModalItems}
+      removeInitialAuf={removeInitialAuf}
       showRandomPick={allModalItems.length >= 8}
       formulaRandomRefreshKey={formulaRandomRefreshKey}
       unskilledRefreshKey={unskilledRefreshKey}
-      onOpenRandom={() => { setFormulaRandomModalMode("random"); setFormulaRandomModalOpen(true); }}
-      onOpenHistory={() => { setFormulaRandomModalMode("history"); setFormulaRandomModalOpen(true); }}
-      onPickFormula={handleOpenModalByIndex}
-      onOpenFormulaPractice={() => setFormulaPracticeOpen(true)}
-      onOpenBatchCustom={() => setBatchCustomOpen(true)}
+      onOpenRandom={() => closeSettingsThen(() => {
+        setFormulaRandomModalMode("random");
+        setFormulaRandomModalOpen(true);
+      })}
+      onOpenHistory={() => closeSettingsThen(() => {
+        setFormulaRandomModalMode("history");
+        setFormulaRandomModalOpen(true);
+      })}
+      onPickFormula={(index) => closeSettingsThen(() => handleOpenModalByIndex(index))}
+      onOpenFormulaPractice={() => closeSettingsThen(() => setFormulaPracticeOpen(true))}
+      onOpenBatchCustom={() => closeSettingsThen(() => setBatchCustomOpen(true))}
     />
   );
 
@@ -716,102 +747,42 @@ export function AlgsDetailView({ cube, classId }: Props) {
         </HStack>
       )}
       <Box className="algs-detail-workbench" style={cardLayout}>
-        <Flex
-          className="algs-detail-header"
-          justify="space-between"
-          align="center"
-          flexWrap="wrap"
-          gap={3}
-        >
-          <HStack className="algs-detail-heading" flexWrap="wrap" gap={2} flex={1} minW={0} align="center">
-            <Button
-              variant="ghost"
-              size="sm"
-              colorPalette="brand"
-              flexShrink={0}
-              asChild
-            >
-              <Link href="/algs">
-                ← {t("algs.backToList")}
+        <header className="algs-detail-header">
+          <HStack flexWrap="wrap" gap={2} minW={0} align="center">
+            <IconButton variant="ghost" size="sm" flexShrink={0} asChild>
+              <Link href="/algs" aria-label={t("algs.backToList")} title={t("algs.backToList")}>
+                <LuArrowLeft aria-hidden="true" />
               </Link>
-            </Button>
-            <Separator orientation="vertical" h="24px" />
+            </IconButton>
             <Heading as="h1" fontSize={{ base: "md", md: "lg" }} lineHeight="short" overflowWrap="anywhere">
               {data.name}
             </Heading>
-            <Badge colorPalette="brand" fontSize="11px" lineHeight="20px" h="22px" flexShrink={0}>
-              {cube}
-            </Badge>
             {data.sets.length === 1 && <HStack id={data.sets[0].setId ? `set-${data.sets[0].setId}` : undefined} scrollMarginTop="24" flexWrap="wrap" gap={2}>
               {data.sets[0].name !== data.name && <Text fontWeight="medium">{data.sets[0].name}</Text>}
               <SetDiscussionButton id={data.sets[0].setId} name={data.sets[0].name} />
             </HStack>}
           </HStack>
-
-          <HStack gap={2} flexWrap="wrap" minW={0}>
-            <Text fontSize="xs" color="fg.muted">
-              {totalFormulas} {t("algs.detail.statFormulas")}
-            </Text>
-            <Separator orientation="vertical" h="16px" />
-            <Button
-              size="xs"
-              variant="outline"
-              colorPalette="brand"
-              onClick={() => setStatModalOpen(true)}
-            >
-              {t("algs.practice.stats")}
-            </Button>
-            <Button size="sm" fontSize="xs" colorPalette="brand" disabled={!allModalItems.length} onClick={() => setFormulaPracticeOpen(true)}>
-              {t("algs.formulaPractice.start")}
-            </Button>
-          </HStack>
-        </Flex>
-
-        <Box as="section" className="algs-detail-tools" aria-label={t("algs.detail.practiceTools")}>
-          {toolsPanel}
-        </Box>
-
-        <AlgsResizablePanels navigation={<Box as="aside" id="algs-filter-pane" className="algs-detail-navigation">
-          <Heading as="h2" fontSize="xs" mb={2}>{t("algs.detail.filterPanel")}</Heading>
-          <Text fontSize="11px" color="fg.muted" mb={3}>
-            {extra(locale, "puzzleExtra.practiceScope")}
-          </Text>
-              <AlgsFilterPanel
-                data={data}
-                selectedSets={selectedSets}
-                selectedGroups={selectedGroups}
-                hiddenFormulaKeys={hiddenFormulaKeys}
-                onSetToggle={handleSetToggle}
-                onGroupToggle={handleGroupToggle}
-                onFormulaToggle={handleFormulaToggle}
-                onSetSelectAll={handleSetSelectAll}
-                onSetDeselectAll={handleSetDeselectAll}
-                onGroupSelectAll={handleGroupSelectAll}
-                onGroupDeselectAll={handleGroupDeselectAll}
-                onFormulaSelectAll={handleFormulaSelectAll}
-                onFormulaDeselectAll={handleFormulaDeselectAll}
-              />
-          <nav aria-label={t("algs.detail.group")} className="algs-detail-group-links">
-            {displayedGroups.map((group) => (
-              <a key={`${group.setId ?? group.setColorIndex}::${group.groupId ?? group.groupName}`} href={`#algs-group-${encodeURIComponent(buildGroupKey(group.setName, group.groupName))}`}>
-                <span>{group.setName} · {group.groupName}</span><span>{group.algs.length}</span>
-              </a>
-            ))}
-          </nav>
-        </Box>}>
-
-        <VStack ref={contentRef} id="algs-formula-pane" className="algs-detail-content" align="stretch" gap={3} minW={0}>
           <Box className="algs-detail-toolbar">
             <Input type="search" size="sm" fontSize="xs" aria-label={extra(locale, "puzzleExtra.searchFormulas")}
               placeholder={extra(locale, "puzzleExtra.searchPlaceholder")}
               value={search} onChange={(event) => setSearch(event.target.value)} minW={0} bg="bg.elevated" />
-            <Button size="sm" fontSize="xs" className="algs-detail-mobile-filter" variant="outline" onClick={() => setFilterDrawerOpen(true)}>{t("algs.detail.filterPanel")}</Button>
-            <Button size="sm" fontSize="xs" variant="outline" onClick={() => setPageSettingsOpen(true)}>{t("algs.config")}</Button>
+            <Button size="sm" fontSize="xs" variant="outline" aria-haspopup="dialog" onClick={(event) => openSettings("filter", event.currentTarget)}>
+              <LuListFilter aria-hidden="true" />
+              {t("algs.detail.filterPanel")}
+            </Button>
+            <Button size="sm" fontSize="xs" colorPalette="brand" disabled={!allModalItems.length} onClick={() => setFormulaPracticeOpen(true)}>
+              {t("algs.formulaPractice.title")}
+            </Button>
+            <IconButton size="sm" variant="outline" aria-haspopup="dialog" aria-label={t("algs.config")} title={t("algs.config")} onClick={(event) => openSettings("appearance", event.currentTarget)}>
+              <LuSettings aria-hidden="true" />
+            </IconButton>
           </Box>
-          <Flex gap={2} justify="space-between" flexWrap="wrap" fontSize="11px" color="fg.muted" aria-live="polite">
-            <Text>{displayedCount} / {totalFormulas} {t("algs.detail.statFormulas")}</Text>
-            <Text>{extra(locale, "puzzleExtra.searchHint")}</Text>
-          </Flex>
+        </header>
+
+        <VStack ref={contentRef} id="algs-formula-pane" className="algs-detail-content" align="stretch" gap={3} minW={0}>
+          <Text fontSize="xs" color="fg.muted" aria-live="polite">
+            {displayedCount} / {totalFormulas} {t("algs.detail.statFormulas")}
+          </Text>
 
         {displayedGroups.length === 0 && (
           <Box textAlign="center" py={12}>
@@ -844,24 +815,15 @@ export function AlgsDetailView({ cube, classId }: Props) {
         )}
 
         {formulaGroups}
+        {displayedGroups.length > 1 && (
+          <Button alignSelf="end" size="sm" variant="ghost" onClick={handleScrollTop}>
+            <LuArrowUp aria-hidden="true" />
+            {t("algs.detail.scrollTop")}
+          </Button>
+        )}
         </VStack>
-        </AlgsResizablePanels>
       </Box>
       </Box>
-
-      {!pageSettingsOpen && !filterDrawerOpen && (
-        <AlgsFloatButtons
-          onScrollTop={handleScrollTop}
-          onOpenFilter={() => setFilterDrawerOpen(true)}
-          onOpenPageSettings={() => setPageSettingsOpen(true)}
-          onOpenUsageInstructions={() => setUsageInstructionsOpen(true)}
-          onOpenFormulaPractice={
-            allModalItems.length > 0
-              ? () => setFormulaPracticeOpen(true)
-              : undefined
-          }
-        />
-      )}
 
       <FormulaRandomPickModal
         open={formulaRandomModalOpen}
@@ -870,6 +832,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
         cube={cube}
         classId={classId}
         flatAlgs={allModalItems}
+        removeInitialAuf={removeInitialAuf}
         onPickFormula={handleOpenModalByIndex}
         onPickSuccess={() => setFormulaRandomRefreshKey((k) => k + 1)}
       />
@@ -889,6 +852,8 @@ export function AlgsDetailView({ cube, classId }: Props) {
         cube={cube}
         classId={classId}
         flatAlgs={allModalItems}
+        removeInitialAuf={removeInitialAuf}
+        refreshVersion={refreshVersion}
       />
 
       <BatchCustomFormulaModal
@@ -897,94 +862,117 @@ export function AlgsDetailView({ cube, classId }: Props) {
         cube={cube}
         classId={classId}
         flatAlgs={allModalItems}
+        removeInitialAuf={removeInitialAuf}
         useVisualCube={useVisualCube}
         formulaFontFamily={formulaFontFamily}
       />
 
       <Drawer.Root
-        open={filterDrawerOpen}
-        onOpenChange={(e) => {
-          if (!e.open) setFilterDrawerOpen(false);
+        open={settingsOpen}
+        onOpenChange={({ open }) => setSettingsOpen(open)}
+        onExitComplete={() => {
+          const action = afterSettingsClose.current;
+          afterSettingsClose.current = null;
+          action?.();
         }}
+        finalFocusEl={() => settingsTriggerRef.current}
         placement="end"
+        lazyMount
       >
         <Drawer.Backdrop />
         <Drawer.Positioner>
-          <Drawer.Content className="algs-detail-drawer" maxW={{ base: "100vw", md: "480px" }}>
+          <Drawer.Content className="algs-detail-drawer" w={{ base: "100%", md: "480px" }} maxW="100vw">
             <Drawer.Header>
-              <Drawer.Title>
-                {t("algs.detail.filterPanel")}
-              </Drawer.Title>
+              <Drawer.Title>{t("algs.config")}</Drawer.Title>
               <Drawer.CloseTrigger asChild>
                 <CloseButton size="sm" color="signal.destructive" borderRadius="4px" />
               </Drawer.CloseTrigger>
             </Drawer.Header>
             <Drawer.Body overflowY="auto" minH={0}>
-              <AlgsFilterPanel
-                data={data}
-                selectedSets={selectedSets}
-                selectedGroups={selectedGroups}
-                hiddenFormulaKeys={hiddenFormulaKeys}
-                onSetToggle={handleSetToggle}
-                onGroupToggle={handleGroupToggle}
-                onFormulaToggle={handleFormulaToggle}
-                onSetSelectAll={handleSetSelectAll}
-                onSetDeselectAll={handleSetDeselectAll}
-                onGroupSelectAll={handleGroupSelectAll}
-                onGroupDeselectAll={handleGroupDeselectAll}
-                onFormulaSelectAll={handleFormulaSelectAll}
-                onFormulaDeselectAll={handleFormulaDeselectAll}
-              />
-            </Drawer.Body>
-          </Drawer.Content>
-        </Drawer.Positioner>
-      </Drawer.Root>
-
-      <Drawer.Root
-        open={pageSettingsOpen}
-        onOpenChange={(e) => {
-          if (!e.open) setPageSettingsOpen(false);
-        }}
-        placement="end"
-      >
-        <Drawer.Backdrop />
-        <Drawer.Positioner>
-          <Drawer.Content className="algs-detail-drawer" maxW={{ base: "100vw", md: "480px" }}>
-            <Drawer.Header>
-              <Drawer.Title>
-                {t("algs.config")}
-              </Drawer.Title>
-              <Drawer.CloseTrigger asChild>
-                <CloseButton size="sm" color="signal.destructive" borderRadius="4px" />
-              </Drawer.CloseTrigger>
-            </Drawer.Header>
-            <Drawer.Body overflowY="auto" minH={0}>
-              <AlgsPageSettingsPanel
-                cube={cube}
-                classId={classId}
-                formulaFontSize={formulaFontSize}
-                onFormulaFontSizeChange={handleFontSizeChange}
-                formulaFontFamily={formulaFontFamily}
-                onFormulaFontFamilyChange={handleFontFamilyChange}
-                columnsPerRow={columnsPerRow}
-                onColumnsPerRowChange={handleColumnsChange}
-                diagramSize={diagramSize}
-                onDiagramSizeChange={handleDiagramSizeChange}
-                hideFormulaDiagram={hideFormulaDiagram}
-                onHideFormulaDiagramChange={handleHideFormulaDiagramChange}
-                showVisualCubeSwitch={showVisualCubeSwitch}
-                useVisualCube={useVisualCube}
-                onUseVisualCubeChange={handleVisualCubeChange}
-                showHideAltFormulas={showHideAltFormulas}
-                hideAltFormulas={hideAltFormulas}
-                onHideAltFormulasChange={handleHideAltFormulasChange}
-                previewFormula={settingsPreview.formula}
-                previewName={settingsPreview.name}
-                previewImageSvg={settingsPreview.imageSvg}
-                previewScramble={settingsPreview.scramble}
-                previewSetName={settingsPreview.setName}
-                previewGroupName={settingsPreview.groupName}
-              />
+              <Tabs.Root value={settingsTab} onValueChange={({ value }) => setSettingsTab(value)} size="sm" lazyMount>
+                <Tabs.List flexWrap="wrap">
+                  <Tabs.Trigger value="appearance">{t("appearance.title")}</Tabs.Trigger>
+                  <Tabs.Trigger value="filter">{t("algs.detail.filterPanel")}</Tabs.Trigger>
+                  <Tabs.Trigger value="tools">{t("algs.detail.practiceTools")}</Tabs.Trigger>
+                </Tabs.List>
+                <Tabs.Content value="filter">
+                  <Text fontSize="xs" color="fg.muted" mb={2}>{extra(locale, "puzzleExtra.practiceScope")}</Text>
+                  <AlgsFilterPanel
+                    data={data}
+                    selectedSets={selectedSets}
+                    selectedGroups={selectedGroups}
+                    hiddenFormulaKeys={hiddenFormulaKeys}
+                    onSetToggle={handleSetToggle}
+                    onGroupToggle={handleGroupToggle}
+                    onFormulaToggle={handleFormulaToggle}
+                    onSetSelectAll={handleSetSelectAll}
+                    onSetDeselectAll={handleSetDeselectAll}
+                    onGroupSelectAll={handleGroupSelectAll}
+                    onGroupDeselectAll={handleGroupDeselectAll}
+                    onFormulaSelectAll={handleFormulaSelectAll}
+                    onFormulaDeselectAll={handleFormulaDeselectAll}
+                  />
+                  {displayedGroups.length > 1 && (
+                    <nav aria-label={t("algs.detail.group")} className="algs-detail-group-links">
+                      {displayedGroups.map((group) => {
+                        const anchor = `algs-group-${encodeURIComponent(buildGroupKey(group.setName, group.groupName))}`;
+                        return (
+                          <a key={anchor} href={`#${anchor}`} onClick={(event) => {
+                            event.preventDefault();
+                            closeSettingsThen(() => {
+                              window.history.replaceState(window.history.state, "", `#${anchor}`);
+                              document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+                            });
+                          }}>
+                            <span>{group.setName} · {group.groupName}</span><span>{group.algs.length}</span>
+                          </a>
+                        );
+                      })}
+                    </nav>
+                  )}
+                </Tabs.Content>
+                <Tabs.Content value="appearance">
+                  <AlgsPageSettingsPanel
+                    cube={cube}
+                    classId={classId}
+                    formulaFontSize={formulaFontSize}
+                    onFormulaFontSizeChange={handleFontSizeChange}
+                    formulaFontFamily={formulaFontFamily}
+                    onFormulaFontFamilyChange={handleFontFamilyChange}
+                    columnsPerRow={columnsPerRow}
+                    onColumnsPerRowChange={handleColumnsChange}
+                    diagramSize={diagramSize}
+                    onDiagramSizeChange={handleDiagramSizeChange}
+                    hideFormulaDiagram={hideFormulaDiagram}
+                    onHideFormulaDiagramChange={handleHideFormulaDiagramChange}
+                    removeInitialAuf={removeInitialAuf}
+                    onRemoveInitialAufChange={handleRemoveInitialAuf}
+                    showVisualCubeSwitch={showVisualCubeSwitch}
+                    useVisualCube={useVisualCube}
+                    onUseVisualCubeChange={handleVisualCubeChange}
+                    showHideAltFormulas={showHideAltFormulas}
+                    hideAltFormulas={hideAltFormulas}
+                    onHideAltFormulasChange={handleHideAltFormulasChange}
+                    previewFormula={settingsPreview.formula}
+                    previewName={settingsPreview.name}
+                    previewImageSvg={settingsPreview.imageSvg}
+                    previewScramble={settingsPreview.scramble}
+                    previewSetName={settingsPreview.setName}
+                    previewGroupName={settingsPreview.groupName}
+                  />
+                </Tabs.Content>
+                <Tabs.Content value="tools">
+                  {toolsPanel}
+                  <HStack flexWrap="wrap" mt={toolsPanel ? 3 : 0}>
+                    <Button size="sm" variant="outline" onClick={() => closeSettingsThen(() => setStatModalOpen(true))}>
+                      {t("algs.practice.stats")}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => closeSettingsThen(() => setUsageInstructionsOpen(true))}>
+                      {t("algs.usageInstructions.title")}
+                    </Button>
+                  </HStack>
+                </Tabs.Content>
+              </Tabs.Root>
             </Drawer.Body>
           </Drawer.Content>
         </Drawer.Positioner>
@@ -1239,6 +1227,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
         formulaFontFamily={formulaFontFamily}
         diagramSize={diagramSize}
         hideFormulaDiagram={hideFormulaDiagram}
+        removeInitialAuf={removeInitialAuf}
         onChanged={handleChanged}
       />
     </ForumScope>

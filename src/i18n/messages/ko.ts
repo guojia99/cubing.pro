@@ -15,6 +15,7 @@ const ko = {
   "algs.practice.sessionError": "세션을 생성할 수 없습니다. 다시 시도해 주세요.",
   "algs.practice.dataError": "기록을 로드할 수 없습니다. 타이밍과 저장 기능은 여전히 작동합니다. 로딩 재시도.",
   "algs.practice.actionError": "작전이 완료되지 않았습니다. 다시 시도해 주세요.",
+  "algs.practice.preferencesNotSaved": "연습을 시작했지만 이번 선택이나 설정을 저장하지 못했습니다.",
   "algs.practice.pendingClose": "이 결과 저장을 완료한 후 닫거나 구성을 변경하십시오.",
   "algs.practice.runningClose": "타이밍 조정 중입니다. 저장을 위해 멈추거나 닫기 전에 중단하세요.",
   "algs.practice.config": "연습 준비",

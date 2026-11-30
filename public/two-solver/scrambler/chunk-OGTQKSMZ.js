@@ -1,4 +1,4 @@
-import{a as R}from"./chunk-VELHBXZI.js";import{b as A,d as B,e as D}from"./chunk-Z2U3CK3K.js";import"./chunk-IXED3JHY.js";var U=null;async function h(){return U??=e()}async function e(){return R(await B.kpuzzle(),`SubgroupSizes 24 21 18 15 12 9 6
+import{a as R}from"./chunk-VELHBXZI.js";import{b as A,d as B,e as D}from"./chunk-EPJWYUDV.js";import"./chunk-IXED3JHY.js";var U=null;async function h(){return U??=e()}async function e(){return R(await B.kpuzzle(),`SubgroupSizes 24 21 18 15 12 9 6
 
 Alg F
 Alg F2

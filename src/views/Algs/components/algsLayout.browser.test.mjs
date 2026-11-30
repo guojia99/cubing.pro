@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
+import { Alg } from 'cubing/alg';
+import { cube3x3x3 } from 'cubing/puzzles';
 import { chromium } from 'playwright';
 
 // Run against a Next dev/start server: ALGS_TEST_URL=http://127.0.0.1:3000 npm run test:algs:layout
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const origin = process.env.ALGS_TEST_URL ?? 'http://127.0.0.1:3000';
+const formulaWithAuf = "U2 R U R' U' L L'";
 const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
 try {
   await page.route('**/public/formula-forum/counts?*', route => route.fulfill({ json: { data: { groups: {}, solutions: {} } } }));
-  await page.addInitScript(() => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  await page.addInitScript((formulaWithAuf) => {
     if (localStorage.getItem('algs-layout-seeded')) return;
+    const leadingCases = [[formulaWithAuf], ["R U R' U' F B", "D D D"], ["F2", "R R R", "B2"]];
     const cases = Array.from({ length: 19 }, (_, i) => ({
       name: i % 3 ? `Case ${i + 1}` : `Long subcase name ${i + 1} with detailed label`,
-      algs: Array.from({ length: 1 + i % 4 }, (_, j) => j === 0 ? Array.from({ length: i % 5 === 0 ? 28 : 3 }, () => "R U R' U'").join(' ') : "F R U R' U' F'"),
+      algs: leadingCases[i] ?? Array.from({ length: 1 + i % 4 }, (_, j) => j === 0 ? Array.from({ length: i % 5 === 0 ? 28 : 3 }, () => "R U R' U'").join(' ') : "F R U R' U' F'"),
       solutionIds: Array.from({ length: 1 + i % 4 }, (_, index) => (i * 4 + index + 1).toString(16).padStart(16, '0')),
       scrambles: ["R U R' U'"],
       image: `<svg xmlns="http://www.w3.org/2000/svg" width="${i % 2 ? 90 : 180}" height="90"><rect width="90" height="90" fill="#22a8cb"/></svg>`,
@@ -23,13 +29,32 @@ try {
       { name: 'Group C', groupId: 'cccccccccccccccc', algs: cases.slice(18) },
     ] }] };
     localStorage.setItem('alg_class_cache_v3_333_PLL', JSON.stringify({ data, ts: Date.now() }));
+    localStorage.setItem('alg_cubemap_cache', JSON.stringify({ data: { CubeKeys: ['333'], ClassMap: { '333': [{ name: 'PLL' }] } }, ts: Date.now() }));
     localStorage.setItem('algs_use_visualcube_renderer', '0');
     localStorage.setItem('algs_columns_per_row_by_repo', JSON.stringify({ '333::PLL': 8 }));
     localStorage.setItem('algs_formula_font_size', '18');
     localStorage.setItem('algs-layout-seeded', '1');
-  });
-  await page.goto(`${process.env.ALGS_TEST_URL ?? 'http://127.0.0.1:3000'}/algs/333/PLL/`, { waitUntil: 'domcontentloaded' });
+  }, formulaWithAuf);
+  await page.goto(`${origin}/algs/333/PLL/`, { waitUntil: 'domcontentloaded' });
   await page.locator('.algs-formula-card').first().waitFor({ timeout: 60000 });
+
+  const formulaModal = page.locator('.algs-formula-detail-modal');
+  const copyFormula = formulaModal.locator('.algs-formula-detail-modal__preview').getByRole('button', { name: '复制公式', exact: true });
+  const scrambleText = formulaModal.getByText('打乱', { exact: true }).locator('..').locator(':scope > :last-child');
+  const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
+  async function verifyScramble(formula, shorterBy) {
+    await scrambleText.waitFor();
+    await scrambleText.getByRole('status').waitFor({ state: 'hidden' });
+    const scramble = new Alg(await scrambleText.innerText());
+    const solution = new Alg(formula);
+    assert.ok(solved.applyAlg(scramble).applyAlg(solution).isIdentical(solved), 'scramble must reproduce the selected formula state');
+    assert.ok([...scramble.experimentalLeafMoves()].length <= [...solution.experimentalLeafMoves()].length - shorterBy, 'scramble should be shorter than the inverse formula');
+  }
+
+  async function verifyCopiedFormula(formula) {
+    await copyFormula.click();
+    await page.waitForFunction(async (expected) => (await navigator.clipboard.readText()) === expected, formula);
+  }
 
   async function measure() {
     return page.evaluate(() => {
@@ -41,16 +66,9 @@ try {
       const heading = document.querySelector('.algs-detail-group-heading');
       return {
         grids, overflow: document.documentElement.scrollWidth > innerWidth + 1,
-        workbench: getComputedStyle(document.querySelector('.algs-detail-workbench')).gridTemplateColumns,
-        panelLayout: getComputedStyle(document.querySelector('.algs-detail-panels')).gridTemplateColumns,
-        toolsRect: rect(document.querySelector('.algs-detail-tools')),
-        navRect: rect(document.querySelector('.algs-detail-navigation')),
-        resizer: document.querySelector('.algs-detail-resizer'),
-        resizerRect: rect(document.querySelector('.algs-detail-resizer')),
         shell: rect(document.querySelector('.algs-detail-shell')),
         center: rect(document.querySelector('.algs-detail-content')),
-        nav: getComputedStyle(document.querySelector('.algs-detail-navigation')).display,
-        tools: getComputedStyle(document.querySelector('.algs-detail-tools')).display,
+        header: rect(document.querySelector('.algs-detail-header')),
         heading: [...heading.children].map(rect),
         formulaSize: getComputedStyle(document.querySelector('.algs-formula-card-formula')).fontSize,
         titleSize: getComputedStyle(document.querySelector('.algs-formula-card-title')).fontSize,
@@ -64,7 +82,7 @@ try {
     assert.equal(m.overflow, false, `page overflow at ${width}`);
     assert.equal(m.formulaSize, '18px', 'formula font setting must remain unchanged');
     assert.ok(parseFloat(m.titleSize) <= 12);
-    if (width >= 880) assert.ok(m.toolsRect.y < m.navRect.y, 'tools must be on the top row');
+    assert.ok(m.header.height <= (width >= 880 ? 80 : 148), `header is ${m.header.height}px tall at ${width}px`);
     const first = m.grids[0].cards[0];
     for (const grid of m.grids) {
       assert.equal(grid.gap, 8);
@@ -78,20 +96,74 @@ try {
     }
     const centers = m.heading.map((item) => item.y + item.height / 2);
     assert.ok(Math.max(...centers) - Math.min(...centers) < 1, 'tag and heading center lines differ');
-    assert.equal(m.tools, 'block');
-    if (m.shell.width >= 880) {
-      assert.ok(m.center.width >= 480, `center squeezed at ${width}`);
-      assert.ok(m.navRect.width >= 280, `left panel is too narrow at ${width}`);
-      assert.ok(Math.abs(m.resizerRect.x - m.navRect.right) < 1, 'divider must separate the two panels');
-    } else assert.equal(m.resizerRect.width, 0);
-    console.log(`PASS ${width}px: ${m.workbench}; ${m.grids[0].columns} columns, cards ${first.width.toFixed(1)} x ${first.height.toFixed(1)}, 8px gaps`);
+    assert.ok(Math.abs(m.center.width - m.shell.width) < 1, `formulas must fill available width at ${width}`);
+    console.log(`PASS ${width}px: ${m.grids[0].columns} columns, cards ${first.width.toFixed(1)} x ${first.height.toFixed(1)}, 8px gaps`);
   }
 
+  const stagedSearch = '**/two-solver/scrambler/search.js';
+  let releaseSearch;
+  const searchGate = new Promise(resolve => { releaseSearch = resolve; });
+  const delaySearch = async (route) => {
+    await searchGate;
+    await route.continue();
+  };
+  await page.route(stagedSearch, delaySearch);
+  try {
+    const requested = page.waitForRequest(stagedSearch);
+    await page.locator('.algs-formula-card').nth(1).click();
+    await requested;
+    await formulaModal.getByRole('button', { name: 'D D D', exact: true }).click();
+    await formulaModal.getByRole('button', { name: /下一个/ }).click();
+    await formulaModal.getByRole('button', { name: 'R R R', exact: true }).click();
+    releaseSearch();
+    await verifyScramble('R R R', 2);
+  } finally {
+    releaseSearch();
+    await page.unroute(stagedSearch, delaySearch);
+  }
+  await page.keyboard.press('Escape');
+  await formulaModal.waitFor({ state: 'hidden' });
+
+  await page.locator('.algs-formula-card').first().click();
+  await verifyScramble(formulaWithAuf.slice(3), 2);
+  await verifyCopiedFormula(formulaWithAuf.slice(3));
+  await page.keyboard.press('Escape');
+  await formulaModal.waitFor({ state: 'hidden' });
+
   await page.setViewportSize({ width: 390, height: 844 });
-  const toolRow = page.locator('.algs-detail-tools');
-  assert.equal(await toolRow.locator('.algs-practice-tools-grid').evaluate((el) => getComputedStyle(el).gridAutoFlow), 'column');
-  await toolRow.getByRole('button', { name: /公式练习/ }).first().click();
+  const header = page.locator('.algs-detail-header');
+  const config = header.getByRole('button', { name: '配置', exact: true });
+  const filter = header.getByRole('button', { name: '过滤', exact: true });
+  const drawer = page.getByRole('dialog', { name: '配置', exact: true });
+  assert.equal(await page.locator('.algs-practice-tools-panel:visible, .algs-filter-panel:visible').count(), 0);
+  await config.click();
+  await drawer.getByRole('tab', { name: '外观' }).waitFor();
+  assert.equal(await drawer.getByRole('tab', { name: '外观' }).getAttribute('aria-selected'), 'true');
+  const aufSwitch = drawer.getByRole('checkbox', { name: '移除公式起手 AUF', exact: true });
+  const firstFormula = page.locator('.algs-formula-card').first().locator('.algs-formula-card-formula');
+  assert.equal(await aufSwitch.isChecked(), true, 'initial AUF removal is enabled by default');
+  assert.equal(await firstFormula.locator('span > span').count(), 1, 'the removed leading AUF remains visible as a separate segment');
+  await aufSwitch.press('Space');
+  await page.waitForFunction(() => localStorage.getItem('algs_remove_initial_auf') === '0');
+  assert.equal(await firstFormula.locator('span > span').count(), 0, 'disabling AUF removal restores the original formula text');
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({ state: 'hidden' });
+  await page.locator('.algs-formula-card').first().click();
+  await verifyScramble(formulaWithAuf, 2);
+  await verifyCopiedFormula(formulaWithAuf);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('.algs-formula-card').first().waitFor();
+  await page.locator('.algs-detail-header').getByRole('button', { name: '配置', exact: true }).click();
+  const persistedAufSwitch = drawer.getByRole('checkbox', { name: '移除公式起手 AUF', exact: true });
+  await persistedAufSwitch.waitFor();
+  assert.equal(await persistedAufSwitch.isChecked(), false, 'AUF preference persists after reload');
+  await persistedAufSwitch.press('Space');
+  await page.waitForFunction(() => localStorage.getItem('algs_remove_initial_auf') === '1');
+  await drawer.getByRole('tab', { name: '练习工具' }).click();
+  await drawer.locator('.algs-practice-tools-panel').waitFor();
+  await drawer.getByRole('button', { name: /公式练习/ }).first().click();
   await page.locator('.fp-dialog').waitFor();
+  await drawer.waitFor({ state: 'hidden' });
   const close = page.locator('.fp-close');
   assert.equal(await close.innerText(), '');
   assert.equal(await close.getAttribute('aria-label'), '关闭练习器');
@@ -99,29 +171,17 @@ try {
   await page.locator('.fp-dialog').waitFor({ state: 'hidden' });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  const separator = page.getByRole('separator', { name: '调整筛选与公式区域宽度' });
-  await page.waitForFunction(() => {
-    const pane = document.querySelector('.algs-detail-navigation');
-    const divider = document.querySelector('.algs-detail-resizer');
-    return pane.getBoundingClientRect().width >= 280 && Math.abs(pane.getBoundingClientRect().width - Number(divider.getAttribute('aria-valuenow'))) < 1;
-  });
-  const paneBefore = await page.locator('.algs-detail-navigation').boundingBox();
-  const dividerBefore = await separator.boundingBox();
-  await page.mouse.move(dividerBefore.x + dividerBefore.width / 2, 420);
-  await page.mouse.down();
-  await page.mouse.move(dividerBefore.x + 64, 420, { steps: 8 });
-  await page.mouse.up();
-  const paneAfter = await page.locator('.algs-detail-navigation').boundingBox();
-  assert.ok(paneAfter.width >= paneBefore.width + 56, `drag should widen the navigation panel (${paneBefore.width} -> ${paneAfter.width}, aria=${await separator.getAttribute('aria-valuenow')})`);
-  assert.equal(await separator.getAttribute('aria-valuenow'), String(Math.round(paneAfter.width)));
-  await page.waitForFunction((width) => Math.abs(Number(localStorage.getItem('algs_filter_panel_width')) - width) < 1, paneAfter.width);
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('.algs-formula-card').first().waitFor();
-  assert.ok((await page.locator('.algs-detail-navigation').boundingBox()).width >= paneBefore.width + 56, 'resized panel width should persist');
-  await separator.focus();
-  const keyboardWidth = Number(await separator.getAttribute('aria-valuenow'));
-  await page.keyboard.press('ArrowRight');
-  assert.equal(Number(await separator.getAttribute('aria-valuenow')), keyboardWidth + 16, 'divider should support keyboard resizing');
+  await filter.click();
+  const filterTab = drawer.getByRole('tab', { name: '过滤' });
+  assert.equal(await filterTab.getAttribute('aria-selected'), 'true');
+  const groupA = drawer.getByRole('button', { name: 'Group A', exact: true });
+  await groupA.click();
+  await page.waitForFunction(() => document.querySelectorAll('.algs-formula-card').length === 8);
+  await groupA.click();
+  await drawer.getByRole('link', { name: /Main · Group B/ }).click();
+  await drawer.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => window.scrollY > 0);
+  assert.equal(await filter.evaluate((element) => element === document.activeElement), true);
 
   await page.getByRole('searchbox').fill('Case 2');
   await page.waitForFunction(() => document.querySelectorAll('.algs-formula-card').length === 1);
@@ -170,8 +230,20 @@ try {
     await page.locator('.algs-formula-detail-modal').waitFor();
     await page.keyboard.press('Escape');
   }
+
+  await page.goto(`${origin}/algs/`, { waitUntil: 'domcontentloaded' });
+  const overview = page.locator('.algs-library');
+  await overview.getByRole('button', { name: 'PLL', exact: true }).waitFor();
+  assert.equal(await overview.getByRole('button', { name: '导入配置', exact: true }).count(), 0);
+  await overview.getByRole('button', { name: '配置', exact: true }).click();
+  await drawer.getByRole('button', { name: '导入配置', exact: true }).waitFor();
+  await drawer.getByRole('button', { name: '导出配置', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({ state: 'hidden' });
+  await overview.getByRole('button', { name: '今天我要练什么', exact: true }).click();
+  await page.getByRole('dialog', { name: '今天我要练什么', exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS top tools row, pointer and keyboard resizing, persisted panel width, preserved formula font, single-result search, wide/no-image uniform sizes, details entry and no runtime errors');
+  console.log('PASS compact full-width layout, configuration tabs, filter interactions and group navigation, practice launch, uniform card sizes, search, formula details, and library configuration');
 } finally {
   await browser.close();
 }

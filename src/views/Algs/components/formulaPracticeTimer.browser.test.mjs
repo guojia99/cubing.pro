@@ -38,6 +38,7 @@ const bundle = await esbuild.build({
       sch:'#ffdd00,#00a651,#e53935,#ffffff,#2266ff,#ff8800'});
     window.practiceTest = {creates: [], appends: [], pages: [], summaries: [], failAppend: false, delayAppend: false, failSummary: false, failCreate: false, failDelete: false, failClear: false};
     const algs = Array.from({length: 4}, (_, i) => ({setName: 'Set', groupName: 'Group', alg: {name: 'Case '+(i+1), scrambles: ["R U R'", "F U F'"], algs: ["R U R' U'"], image: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect x="8" y="8" width="44" height="44" fill="#22a8cb"/></svg>'}}));
+    window.practiceBaseAlgs = algs;
     const filterData = {name: 'PLL', sets: [{name: 'Set', groups: [{name: 'Group', algs: algs.map(item => item.alg)}]}]};
     function ControlsHost() {
       const [open, setOpen] = useState(false);
@@ -157,13 +158,21 @@ async function assertWindowPracticeDialog(page) {
     return {x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
       viewportWidth: innerWidth, viewportHeight: innerHeight,
       maxHeight: getComputedStyle(element).maxHeight,
+      fullscreen: document.fullscreenElement === document.documentElement,
+      fullscreenClass: element.classList.contains('fp-fullscreen'),
       overflow: element.scrollWidth > element.clientWidth || body.scrollWidth > body.clientWidth,
       pageOverflow: document.documentElement.scrollWidth > innerWidth};
   });
-  assert.ok(Math.abs(metrics.x) <= 1 && Math.abs(metrics.y) <= 1, `dialog starts at viewport origin: ${JSON.stringify(metrics)}`);
-  assert.ok(Math.abs(metrics.width - metrics.viewportWidth) <= 1, `dialog fills viewport width: ${JSON.stringify(metrics)}`);
-  assert.ok(Math.abs(metrics.height - metrics.viewportHeight) <= 1, `dialog fills 100dvh: ${JSON.stringify(metrics)}`);
-  assert.equal(metrics.maxHeight, `${metrics.viewportHeight}px`, 'dialog maximum height follows the viewport');
+  if (metrics.fullscreen || metrics.viewportWidth <= 767) {
+    assert.ok(Math.abs(metrics.x) <= 1 && Math.abs(metrics.y) <= 1, `fullscreen dialog starts at viewport origin: ${JSON.stringify(metrics)}`);
+    assert.ok(Math.abs(metrics.width - metrics.viewportWidth) <= 1, `fullscreen dialog fills viewport width: ${JSON.stringify(metrics)}`);
+    assert.ok(Math.abs(metrics.height - metrics.viewportHeight) <= 1, `fullscreen dialog fills 100dvh: ${JSON.stringify(metrics)}`);
+  } else {
+    assert.equal(metrics.fullscreenClass, false);
+    assert.ok(metrics.width <= 1060 && metrics.width < metrics.viewportWidth - 40, `desktop dialog keeps a readable width: ${JSON.stringify(metrics)}`);
+    assert.ok(Math.abs(metrics.x - (metrics.viewportWidth - metrics.width) / 2) <= 2, `desktop dialog is centered: ${JSON.stringify(metrics)}`);
+    assert.ok(metrics.height < metrics.viewportHeight - 24, `desktop dialog leaves space around it: ${JSON.stringify(metrics)}`);
+  }
   assert.equal(metrics.overflow, false, 'dialog and scroll body have no horizontal overflow');
   assert.equal(metrics.pageOverflow, false, 'practice does not widen the document');
 }
@@ -369,7 +378,18 @@ try {
   assert.equal(await configRange.inputValue(), '6', 'configuration range receives its own keyboard input');
   assert.equal(await interaction.evaluate(() => window.practiceTest.creates.length), 0);
   await assertInteractionSaves();
+  await interaction.evaluate(() => {
+    window.practiceOriginalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('algs:formula_practice_selection:')) {
+        throw new DOMException('Simulated localStorage quota failure', 'QuotaExceededError');
+      }
+      return window.practiceOriginalSetItem.call(this, key, value);
+    };
+  });
   await interactionDialog.getByRole('button', {name: '开始练习', exact: true}).click(); await interactionPhase('ready');
+  await interactionDialog.getByRole('status').filter({hasText: '练习已开始，但本次选择或配置未能保存。'}).waitFor();
+  await interaction.evaluate(() => { Storage.prototype.setItem = window.practiceOriginalSetItem; });
   await solveFromRestoredFocus();
   const reminder = interaction.locator('.fp-reminder');
   await reminder.getByRole('button', {name: '熟练', exact: true}).click();
@@ -516,7 +536,10 @@ try {
   await assertIconClose(page, dialog.getByRole('button', { name: '关闭练习器', exact: true }));
   const timer = page.locator('.fp-timer');
   const phase = async (name) => {
-    try { await poll(`timer phase ${name}`, () => page.evaluate(name => document.querySelector('.fp-timer')?.classList.contains('fp-timer-' + name) === true, name), {timeout: 8000}); }
+    try { await poll(`timer phase ${name}`, () => page.evaluate(name => {
+      const timer = document.querySelector('.fp-timer');
+      return timer?.classList.contains('fp-timer-' + name) && (name !== 'ready' || timer.getAttribute('aria-disabled') === 'false');
+    }, name), {timeout: 8000}); }
     catch (error) { console.error('PHASE FAILURE', name, await page.evaluate(() => ({ text: document.querySelector('[role=dialog]')?.textContent, active: document.activeElement?.outerHTML, timer: document.querySelector('.fp-timer')?.outerHTML })), errors); throw error; }
   };
   const start = async () => { await timer.focus(); await page.keyboard.down('Space'); await phase('armed'); await page.keyboard.up('Space'); await phase('running'); };
@@ -758,13 +781,13 @@ try {
   assert.equal(await page.locator('.fp-answer-content .puzzle-diagram').count(), 0, 'answer shows formulas only');
   await dialog.getByRole('button', { name: '隐藏答案', exact: true }).click();
   assert.equal(await page.locator('.fp-answer-content').count(), 0);
-  await page.evaluate(() => window.setPracticeProps({ flatAlgs: [{ setName: 'Set', groupName: 'Group', alg: { name: 'Case 1', scrambles: ['NEW QUESTION'], algs: ['NEW ANSWER'], image: '' } }] }));
+  await page.evaluate(() => window.setPracticeProps({ flatAlgs: [{ setName: 'Set', groupName: 'Group', alg: { name: 'Case 1', scrambles: ["L'"], algs: ["U (R R) F"], image: '' } }] }));
   await page.locator('.fp-config').waitFor();
   await dialog.getByRole('button', { name: '开始练习', exact: true }).click(); await phase('ready');
-  assert.equal(await page.locator('.fp-scramble').textContent(), 'NEW QUESTION');
+  assert.equal(await page.locator('.fp-scramble').textContent(), "F' R2");
   await start(); await stop();
-  assert.equal(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].scramble), 'NEW QUESTION');
-  assert.deepEqual(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].algs), ['NEW ANSWER']);
+  assert.equal(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].scramble), "F' R2");
+  assert.deepEqual(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].algs), ["(R R) F"]);
   await page.evaluate(() => window.setPracticeLocale('en-US'));
   await dialog.getByRole('button', { name: 'Show answer', exact: true }).waitFor();
   assert.equal(await dialog.getByRole('button', { name: 'Close practice', exact: true }).count(), 1);
@@ -787,13 +810,37 @@ try {
     assert.equal(metrics.outside, false, `dialog outside viewport at ${width}`);
     assert.ok(metrics.height <= metrics.screen + 1, `dialog height at ${width}`);
   }
+  await page.evaluate(() => window.setPracticeProps({
+    open: false,
+    flatAlgs: Array.from({length: 170}, (_, index) => ({
+      setName: 'CS',
+      groupName: index < 100 ? '1 Slice' : '2 Slices',
+      alg: {name: `Case ${index + 1}`, algs: ['R U R'], scrambles: [], image: ''},
+    })),
+  }));
+  await dialog.waitFor({state: 'hidden'});
+  await page.getByRole('button', {name: 'Reopen', exact: true}).click();
+  await page.locator('.fp-config').waitFor();
+  const fixedSelection = page.locator('.fp-set-list');
+  const selectionMetrics = await fixedSelection.evaluate(element => ({
+    height: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    maxHeight: Number.parseFloat(getComputedStyle(element).maxHeight),
+    dialogHeight: element.closest('.fp-dialog').getBoundingClientRect().height,
+    viewportHeight: innerHeight,
+  }));
+  assert.ok(selectionMetrics.scrollHeight > selectionMetrics.height, 'long formula selection scrolls inside its own region');
+  assert.ok(selectionMetrics.height <= selectionMetrics.maxHeight + 1, 'formula selection keeps its fixed maximum height');
+  assert.ok(selectionMetrics.dialogHeight < selectionMetrics.viewportHeight - 24, 'configuration remains inside the centered dialog');
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({width, height: 320});
     await assertWindowPracticeDialog(page);
-    await dialog.getByRole('button', {name: '练习配置', exact: true}).click();
+    if (await page.locator('.fp-config').count() === 0) {
+      await dialog.getByRole('button', {name: '练习配置', exact: true}).click();
+    }
     const body = page.locator('.fp-body');
     assert.equal(await body.evaluate(element => element.scrollHeight > element.clientHeight), true, `short-screen config scrolls at ${width}`);
-    const resume = dialog.getByRole('button', {name: '继续练习', exact: true});
+    const resume = dialog.getByRole('button', {name: /^(?:开始练习|继续练习)$/});
     await resume.scrollIntoViewIfNeeded();
     const accessibility = await resume.evaluate(element => {
       const body = element.closest('.fp-body'), bounds = element.getBoundingClientRect(), scrollBounds = body.getBoundingClientRect();
@@ -807,9 +854,16 @@ try {
     assert.equal(accessibility.closeVisible && accessibility.closeHit, true, `close stays visible and clickable after scrolling at ${width}`);
     await dialog.getByRole('button', {name: '关闭练习器', exact: true}).click();
     await dialog.waitFor({state: 'hidden'});
-    await page.getByRole('button', {name: 'Reopen', exact: true}).click(); await phase('ready');
+    await page.getByRole('button', {name: 'Reopen', exact: true}).click();
+    await page.locator('.fp-config').waitFor();
     await assertWindowPracticeDialog(page);
   }
+  await dialog.getByRole('button', {name: '关闭练习器', exact: true}).click();
+  await dialog.waitFor({state: 'hidden'});
+  await page.evaluate(() => window.setPracticeProps({flatAlgs: window.practiceBaseAlgs}));
+  await page.getByRole('button', {name: 'Reopen', exact: true}).click();
+  await page.locator('.fp-config').waitFor();
+  await dialog.getByRole('button', {name: /^(?:开始练习|继续练习)$/}).click(); await phase('ready');
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await dialog.getByRole('button', { name: '练习配置', exact: true }).click();
   for (const palette of ['haitian', 'qingdai', 'zheshi', 'zhulu', 'xiangye', 'qinglian', 'rulin', 'doukou']) {

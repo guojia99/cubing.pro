@@ -27,6 +27,7 @@ export interface PuzzleDiagramProps {
   maxHeight?: number;
   interactive?: boolean;
   stateSource?: "formula" | "scramble";
+  solvedSetup?: boolean;
   fallback?: React.ReactNode;
   /** Hide the built-in "diagram setup" disclosure (the host renders its own). */
   hideSetupDetails?: boolean;
@@ -77,7 +78,7 @@ function isolateSVGIDs(svg: Element): void {
 export default function PuzzleDiagram({
   cube, classId, setName, groupName, formula = "", scramble = "",
   maxWidth = 180, maxHeight = 180, interactive = false, stateSource = "formula", fallback,
-  hideSetupDetails = false, onPrepared,
+  hideSetupDetails = false, onPrepared, solvedSetup = false,
 }: PuzzleDiagramProps) {
   const { locale } = useI18n();
   const preferences = usePuzzlePreferences();
@@ -87,7 +88,7 @@ export default function PuzzleDiagram({
   const host = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const key = JSON.stringify([cube, classId, setName, groupName, formula, scramble, stateSource, preferences.bottom, preferences.front, netView]);
+  const key = JSON.stringify([cube, classId, setName, groupName, formula, scramble, stateSource, solvedSetup, preferences.bottom, preferences.front, netView]);
   const prepared = result?.key === key ? result.prepared : undefined;
   const error = result?.key === key ? result.unsupported ? extra(locale, "puzzleExtra.unsupported") : result.error : undefined;
   const twoLayer = prepared?.puzzle === "2x2x2";
@@ -122,7 +123,7 @@ export default function PuzzleDiagram({
         return null;
       }
       const loader = puzzleLoader(puzzle);
-      const identity = puzzle === "square1" && /CS Solved/i.test(groupName) && !formula.trim() && !scramble.trim();
+      const identity = solvedSetup || (puzzle === "square1" && /CS Solved/i.test(groupName) && !formula.trim() && !scramble.trim());
       const state = await preparePuzzle(puzzle, formula, scramble, stateSource, identity);
       const requested = resolveStickering(classId, setName, groupName);
       const stickerings = await loader.stickerings?.();

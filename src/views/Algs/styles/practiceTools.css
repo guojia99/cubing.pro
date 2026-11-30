@@ -5,17 +5,6 @@
   gap: 8px;
   align-items: stretch;
 }
-.algs-detail-tools .algs-practice-tools-grid {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: 192px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-}
-.algs-detail-tools .algs-practice-tool-cell { min-height: 132px; scroll-snap-align: start; border-radius: 6px; }
 .algs-practice-tool-cell {
   display: flex;
   flex-direction: column;
@@ -76,10 +65,6 @@ button.algs-practice-tool-cell:focus-visible,
 .algs-practice-tool-random-preview:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: 3px; }
 @media (max-width: 575px) {
   .algs-practice-tools-panel .algs-practice-tools-grid { grid-template-columns: minmax(0, 1fr); }
-  .algs-detail-tools .algs-practice-tools-grid { grid-template-columns: none; }
-}
-@container algs-page (min-width: 880px) {
-  .algs-detail-tools .algs-practice-tools-grid { grid-auto-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .algs-practice-tool-cell { transition: none; }

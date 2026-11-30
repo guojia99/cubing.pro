@@ -4,6 +4,8 @@ import {
   Box,
   Button,
   Card,
+  CloseButton,
+  Drawer,
   Flex,
   Grid,
   Heading,
@@ -24,6 +26,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { LuSettings, LuShuffle } from "react-icons/lu";
 
 import { UserCloudKvPanel } from "@/components/UserData/UserCloudKvPanel";
 import { toaster } from "@/components/ui/toaster";
@@ -51,8 +54,6 @@ import { RecentDiscussions } from "./forum/ForumLists";
 import { readForumLoginResume } from "./forum/forumResume";
 import AlgsCubeDiagram from "./components/AlgsCubeDiagram";
 import RandomPickModal from "./components/RandomPickModal";
-import { RANDOM_PICK_ICON_SVG } from "./utils/randomPickIcon";
-import SvgRenderer from "./components/SvgRenderer";
 import { ALGS_COLORS } from "./utils/constants";
 import { groupTwoByTwoCategories } from "./utils/twoByTwoCategories";
 
@@ -144,13 +145,9 @@ function AlgsSetCard({
 function ToolMiniCard({
   title,
   children,
-  onClick,
-  interactive,
 }: {
   title: string;
   children: ReactNode;
-  onClick?: () => void;
-  interactive?: boolean;
 }) {
   return (
     <Card.Root
@@ -159,22 +156,6 @@ function ToolMiniCard({
       borderColor={ALGS_COLORS.cardBorder}
       borderWidth="1px"
       h="full"
-      cursor={interactive ? "pointer" : undefined}
-      className={interactive ? "algs-card-float" : undefined}
-      _hover={
-        interactive
-          ? {
-              transform: "translateY(-4px)",
-              boxShadow: "lg",
-              borderColor: ALGS_COLORS.cardHoverBorder,
-            }
-          : undefined
-      }
-      transition="all 0.2s ease"
-      onClick={onClick}
-      role={interactive ? "button" : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      onKeyDown={interactive ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick?.(); } } : undefined}
     >
       <Card.Body p="4" display="flex" flexDirection="column" gap="3" h="full">
         <Text fontWeight="semibold" fontSize="sm" color="fg">
@@ -191,11 +172,13 @@ function AlgorithmCatalog() {
   const router = useRouter();
   const { currentUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const configTriggerRef = useRef<HTMLButtonElement>(null);
   const loggedIn = !!currentUser?.id;
 
   const [data, setData] = useState<AlgCubeMap | null>(null);
   const [error, setError] = useState(false);
   const [filterCube, setFilterCube] = useState("");
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [randomPickModalOpen, setRandomPickModalOpen] = useState(false);
 
   useEffect(() => {
@@ -285,7 +268,7 @@ function AlgorithmCatalog() {
 
   return (
     <VStack align="stretch" gap="6">
-      <Flex align="center" gap="3" flexWrap="wrap">
+      <Flex align="center" justify="space-between" gap="3" flexWrap="wrap">
         <NativeSelect.Root maxW={{ base: "full", md: "220px" }} size="sm">
           <NativeSelect.Field
             value={filterCube}
@@ -299,6 +282,18 @@ function AlgorithmCatalog() {
             ))}
           </NativeSelect.Field>
         </NativeSelect.Root>
+        {data && (
+          <Flex gap={2} flexWrap="wrap">
+            <Button size="sm" variant="outline" aria-haspopup="dialog" onClick={() => setRandomPickModalOpen(true)}>
+              <LuShuffle aria-hidden="true" />
+              {t("algs.randomPick.title")}
+            </Button>
+            <Button ref={configTriggerRef} size="sm" variant="outline" aria-haspopup="dialog" onClick={() => setToolsOpen(true)}>
+              <LuSettings aria-hidden="true" />
+              {t("algs.config")}
+            </Button>
+          </Flex>
+        )}
       </Flex>
 
       <input
@@ -324,99 +319,76 @@ function AlgorithmCatalog() {
 
       {data && (
         <>
-          <Card.Root
-            borderRadius="xl"
-            borderColor={ALGS_COLORS.cardBorder}
-            borderWidth="1px"
-            bg={ALGS_COLORS.sectionBg}
-          >
-            <Card.Header pb={2}>
-              <Heading size="md" color="fg">
-                {t("algs.list.toolsSection")}
-              </Heading>
-            </Card.Header>
-            <Card.Body pt={0}>
-              <Grid
-                templateColumns={{
-                  base: "1fr",
-                  sm: "repeat(2, 1fr)",
-                  lg: "repeat(3, 1fr)",
-                }}
-                gap="4"
-              >
-                <ToolMiniCard
-                  title={t("algs.randomPick.title")}
-                  interactive
-                  onClick={() => setRandomPickModalOpen(true)}
-                >
-                  <VStack gap="2" justify="center" minH="100px">
-                    <SvgRenderer
-                      svg={RANDOM_PICK_ICON_SVG}
-                      maxWidth={72}
-                      maxHeight={72}
-                    />
-                    <Text fontSize="xs" color="fg.muted" textAlign="center">
-                      {t("algs.randomPick.hintStart")}
-                    </Text>
-                  </VStack>
-                </ToolMiniCard>
+          <Drawer.Root open={toolsOpen} onOpenChange={({ open }) => setToolsOpen(open)} placement="end" lazyMount finalFocusEl={() => configTriggerRef.current}>
+            <Drawer.Backdrop />
+            <Drawer.Positioner>
+              <Drawer.Content className="algs-detail-drawer" w={{ base: "100%", md: "400px" }} maxW="100vw">
+                <Drawer.Header>
+                  <Drawer.Title>{t("algs.config")}</Drawer.Title>
+                  <Drawer.CloseTrigger asChild>
+                    <CloseButton size="sm" color="signal.destructive" />
+                  </Drawer.CloseTrigger>
+                </Drawer.Header>
+                <Drawer.Body overflowY="auto" minH={0}>
+                  <VStack align="stretch" gap="3">
+                    <ToolMiniCard title={t("algs.list.importExportTitle")}>
+                      <VStack gap="2" justify="center" h="full">
+                        <Text fontSize="xs" color="fg.muted" textAlign="center">
+                          {t("algs.list.importExportDesc")}
+                        </Text>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          colorPalette="brand"
+                          w="full"
+                          onClick={handleExport}
+                        >
+                          {t("algs.practiceConfig.export")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          colorPalette="brand"
+                          w="full"
+                          onClick={handleImportClick}
+                        >
+                          {t("algs.practiceConfig.import")}
+                        </Button>
+                      </VStack>
+                    </ToolMiniCard>
 
-                <ToolMiniCard title={t("algs.list.importExportTitle")}>
-                  <VStack gap="2" justify="center" h="full">
-                    <Text fontSize="xs" color="fg.muted" textAlign="center">
-                      {t("algs.list.importExportDesc")}
-                    </Text>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      colorPalette="brand"
-                      w="full"
-                      onClick={handleExport}
-                    >
-                      {t("algs.practiceConfig.export")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      colorPalette="brand"
-                      w="full"
-                      onClick={handleImportClick}
-                    >
-                      {t("algs.practiceConfig.import")}
-                    </Button>
+                    <ToolMiniCard title={t("algs.cloud.title")}>
+                      {loggedIn ? (
+                        <UserCloudKvPanel
+                          embedded
+                          kvKey={USER_KV_KEYS.algorithm_config}
+                          description={t("algs.cloud.desc")}
+                          uploadButtonText={t("algs.cloud.upload")}
+                          syncButtonText={t("algs.cloud.sync")}
+                          uploadOkText={t("algs.cloud.uploadOk")}
+                          syncOkText={t("algs.cloud.syncOk")}
+                          getPayloadForUpload={async () => {
+                            const raw = JSON.stringify(await exportPracticeConfig(), null, 2);
+                            assertPayloadWithinLimit(raw);
+                            return raw;
+                          }}
+                          applyCloudPayload={async (raw) => {
+                            const result = await importPracticeConfig(raw);
+                            if (!result.success) {
+                              throw new Error(result.message ?? "import failed");
+                            }
+                          }}
+                        />
+                      ) : (
+                        <Text fontSize="xs" color="fg.muted">
+                          {t("algs.cloud.loginHint")}
+                        </Text>
+                      )}
+                    </ToolMiniCard>
                   </VStack>
-                </ToolMiniCard>
-
-                <ToolMiniCard title={t("algs.cloud.title")}>
-                  {loggedIn ? (
-                    <UserCloudKvPanel
-                      embedded
-                      kvKey={USER_KV_KEYS.algorithm_config}
-                      description={t("algs.cloud.desc")}
-                      uploadButtonText={t("algs.cloud.upload")}
-                      syncButtonText={t("algs.cloud.sync")}
-                      uploadOkText={t("algs.cloud.uploadOk")}
-                      syncOkText={t("algs.cloud.syncOk")}
-                      getPayloadForUpload={async () => {
-                        const raw = JSON.stringify(await exportPracticeConfig(), null, 2);
-                        assertPayloadWithinLimit(raw);
-                        return raw;
-                      }}
-                      applyCloudPayload={async (raw) => {
-                        const result = await importPracticeConfig(raw);
-                        if (!result.success) {
-                          throw new Error(result.message ?? "import failed");
-                        }
-                      }}
-                    />
-                  ) : (
-                    <Text fontSize="xs" color="fg.muted">
-                      {t("algs.cloud.loginHint")}
-                    </Text>
-                  )}
-                </ToolMiniCard>
-              </Grid>
-            </Card.Body>
-          </Card.Root>
+                </Drawer.Body>
+              </Drawer.Content>
+            </Drawer.Positioner>
+          </Drawer.Root>
 
           {cubesWithItems.length === 0 ? (
             <Box textAlign="center" py="12">

@@ -12,6 +12,7 @@ await build({
   absWorkingDir: root,
   entryPoints: {
     scramble: path.join(packageRoot, "dist/lib/cubing/scramble/index.js"),
+    search: path.join(packageRoot, "dist/lib/cubing/search/index.js"),
     "search-worker-entry": path.join(packageRoot, "dist/lib/cubing/chunks/search-worker-entry.js"),
   },
   outdir, bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022",

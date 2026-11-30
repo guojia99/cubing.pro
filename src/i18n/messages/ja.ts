@@ -15,6 +15,7 @@ const ja = {
   "algs.practice.sessionError": "セッションを作成できませんでした。再試行してください。",
   "algs.practice.dataError": "履歴を読み込めませんでした。タイミングと保存はまだ機能します。読み込みを再試行してください。",
   "algs.practice.actionError": "操作が完了しませんでした。再試行してください。",
+  "algs.practice.preferencesNotSaved": "練習を開始しましたが、今回の選択または設定を保存できませんでした。",
   "algs.practice.pendingClose": "設定を閉じたり変更する前に、この結果を保存してください。",
   "algs.practice.runningClose": "タイミングが進行中です。停止して保存、または閉じる前に中断してください。",
   "algs.practice.config": "練習設定",
