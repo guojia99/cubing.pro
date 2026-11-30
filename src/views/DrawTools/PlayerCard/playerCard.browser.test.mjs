@@ -32,8 +32,9 @@ test("static player card: local photo, touch crop, preview fidelity and real PNG
     const uploads = [];
     const external = [];
     const fontRequests = [];
+    const latinUrl = `${origin}/fonts/player-card/slices/latin.woff2`;
     const commonUrl = `${origin}/fonts/player-card/slices/common.woff2`;
-    const highVariantUrl = `${origin}/fonts/player-card/slices/rare-17.woff2`;
+    const highVariantUrl = `${origin}/fonts/player-card/slices/rare-04.woff2`;
     const fontRequested = Promise.withResolvers();
     const fontRelease = Promise.withResolvers();
     const rareRelease = Promise.withResolvers();
@@ -45,7 +46,7 @@ test("static player card: local photo, touch crop, preview fidelity and real PNG
       if (new URL(request.url()).origin !== origin) { external.push(request.url()); return route.abort(); }
       if (new URL(request.url()).pathname.startsWith("/fonts/player-card/slices/")) {
         fontRequests.push(request.url());
-        fontRequested.resolve();
+        if (fontRequests.includes(latinUrl) && fontRequests.includes(commonUrl)) fontRequested.resolve();
         await (request.url() === highVariantUrl ? rareRelease : fontRelease).promise;
         if (failFont) return route.abort();
       }
@@ -156,7 +157,7 @@ test("static player card: local photo, touch crop, preview fidelity and real PNG
     const beforeName = await canvas.evaluate(el => el.toDataURL());
     await page.locator('#player-card-name').fill("小明/Blue");
     await fontRequested.promise;
-    assert.deepEqual(fontRequests, [commonUrl]);
+    assert.deepEqual(fontRequests.toSorted(), [commonUrl, latinUrl]);
     assert.equal(await downloadButton.isDisabled(), true, "Pending font blocks export");
     assert.equal(await canvas.evaluate(el => el.toDataURL()), beforeName, "No fallback nickname painted while the font is pending");
     await page.locator('#player-card-name').fill("");
@@ -208,7 +209,7 @@ test("static player card: local photo, touch crop, preview fidelity and real PNG
     });
     await page.locator('#player-card-name').fill("林知夏");
     assert.equal(await downloadButton.isEnabled(), true, "Another common name is ready immediately");
-    assert.deepEqual(fontRequests, [commonUrl], "Common names reuse a single request");
+    assert.deepEqual(fontRequests.toSorted(), [commonUrl, latinUrl], "Common names reuse the mixed nickname's slices");
     const shortBounds = await nicknameBounds();
     // Keep a prominent short name without requiring a particular font's ink width.
     assert.ok(shortBounds.inkWidth / 1080 >= 0.50 && shortBounds.inkWidth / 1080 <= 0.69,
@@ -223,8 +224,8 @@ test("static player card: local photo, touch crop, preview fidelity and real PNG
         await page.locator('#player-card-name').fill(name);
         rareRelease.resolve();
         await page.waitForFunction(() => ![...document.querySelectorAll("button")].find(button => button.textContent === "Download PNG · 1080 × 1080").disabled);
-        assert.deepEqual(fontRequests, [commonUrl, highVariantUrl], "Only 髙 needs another slice; unmapped glyphs use fallback");
-        assert.equal(await page.evaluate(() => [...document.fonts].filter(face => face.family.includes("Player Card The Peak Font Plus") && face.status === "loaded").length), 2);
+        assert.deepEqual(fontRequests.toSorted(), [commonUrl, latinUrl, highVariantUrl], "Only 髙 needs another slice; unmapped glyphs use fallback");
+        assert.equal(await page.evaluate(() => [...document.fonts].filter(face => face.family.includes("Player Card The Peak Font Plus") && face.status === "loaded").length), 3);
       }
       const bounds = await nicknameBounds();
       assert.ok(bounds.inkHeight >= minHeight, `Nickname ink has the intended size: ${name}`);
@@ -241,14 +242,14 @@ test("static player card: local photo, touch crop, preview fidelity and real PNG
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No overflow at ${width}px`);
       assert.equal(await canvas.evaluate(el => el.toDataURL()), emptyName, "Viewport does not change output");
     }
-    assert.deepEqual(fontRequests, [commonUrl, highVariantUrl], "Each matched static same-origin slice is requested once with no nickname data");
+    assert.deepEqual(fontRequests.toSorted(), [commonUrl, latinUrl, highVariantUrl], "Each matched static same-origin slice is requested once with no nickname data");
     // A fresh document exercises a real font load failure and local fallback export.
     failFont = true;
     await page.reload();
     await photo.setInputFiles({ name: "quadrants.png", mimeType: "image/png", buffer: Buffer.from(fixture, "base64") });
     await page.locator('#player-card-name').fill("小明/Blue");
     await page.waitForFunction(() => ![...document.querySelectorAll("button")].find(button => button.textContent === "Download PNG · 1080 × 1080").disabled);
-    assert.deepEqual(fontRequests, [commonUrl, highVariantUrl, commonUrl]);
+    assert.deepEqual(fontRequests.toSorted(), [commonUrl, commonUrl, latinUrl, latinUrl, highVariantUrl]);
     assert.equal(await page.evaluate(() => [...document.fonts].some(face => face.family.includes("Player Card The Peak Font Plus"))), false);
     const fallbackBounds = await nicknameBounds();
     assert.ok(fallbackBounds.inkHeight >= 80 && fallbackBounds.left >= 60 && fallbackBounds.right <= 1020 && fallbackBounds.top >= 740 && fallbackBounds.bottom <= 1045, "Fallback inks also fit");

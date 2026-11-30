@@ -10,11 +10,14 @@ credits Aa Kwan for the original handwriting and describes the integration
 of derivative releases in Plus.
 
 The WOFF2 subsets in slices/ are distributed under the same SIL OFL 1.1
-(OFL.txt). Together they cover all 16,739 mapped Unicode code points of
-the full WOFF2 conversion, with no overlap. common.woff2 covers mapped
-ASCII, Latin and punctuation ranges, GB2312 Level-1 characters, 炜 and 隽.
-The rest are sorted by code point and packed into rare-NN.woff2 files
-(up to 1,000 code points and 400,000 bytes each). Only slices matching a
+(OFL.txt). Before subsetting, simple TrueType outlines are snapped to a
+5-unit grid (step=5, 1,000 units per em) and redundant points are removed.
+The six slices cover all 16,739 mapped Unicode code points without overlap:
+latin.woff2 covers ASCII U+0020–007E, Latin U+00A0–024F, General Punctuation,
+CJK Symbols and Punctuation, and Halfwidth and Fullwidth Forms. common.woff2
+covers the remaining GB2312 Level-1 characters plus 炜 and 隽. rare-01.woff2
+through rare-04.woff2 cover the rest in four roughly equal buckets ordered
+by code point. Only slices matching a
 nickname are fetched. Uncovered characters use the platform's fallback fonts.
 
 Rebuild from the frontend repository root (Python 3.13, fontTools 4.68.0,
