@@ -8,12 +8,16 @@ import { ExportPathMarker } from "@/components/routing/ExportPathMarker";
 import { matchRoute } from "@/config/routes";
 import { getDefaultMetadata } from "@/lib/defaultMetadata";
 import { getAllCatchAllStaticParams } from "@/lib/staticExportPaths";
+import { FormulaModerationPage, FormulaRepliesPage } from "@/views/Algs/forum/ForumLists";
+import { FormulaDiscussionsPage, MyCommentsPage } from "@/views/Algs/forum/PersonalForumLists";
+import { NotificationsPage } from "@/views/Notifications/NotificationsPage";
 import { AlgsListView } from "@/views/Algs/AlgsListView";
 import { AlgsDetailView } from "@/views/Algs/AlgsDetailView";
 import { AdvertisementPageView } from "@/views/Advertisement/AdvertisementPageView";
 import { BuyCoffeePageView } from "@/views/BuyCoffee/BuyCoffeePageView";
 import { ExternalLinksPageView } from "@/views/ExternalLinks/ExternalLinksPageView";
 import { AdminAcknowledgmentsPageView } from "@/views/admin/AdminAcknowledgmentsPageView";
+import { AdminSiteAnnouncementPageView } from "@/views/admin/AdminSiteAnnouncementPageView";
 import { AdminAdvertisementsPageView } from "@/views/admin/AdminAdvertisementsPageView";
 import { AdminCompetitionGroupsPageView } from "@/views/admin/AdminCompetitionGroupsPageView";
 import { AdminDiyRankingPageView } from "@/views/admin/AdminDiyRankingPageView";
@@ -37,12 +41,6 @@ import { FloppyReductionView } from "@/views/FloppyReduction/FloppyReductionView
 import TwoSolverView from "@/views/TwoSolver/TwoSolverView";
 import { TeamMatchView } from "@/views/TeamMatch/TeamMatchView";
 import { ChangelogPageView } from "@/views/Changelog/ChangelogPageView";
-import { CocktailDetailView } from "@/views/Cocktails/CocktailDetailView";
-import { CocktailListView } from "@/views/Cocktails/CocktailListView";
-import { KitchenSkillDetailView } from "@/views/KitchenSkills/KitchenSkillDetailView";
-import { KitchenSkillListView } from "@/views/KitchenSkills/KitchenSkillListView";
-import { RecipeDetailView } from "@/views/Recipes/RecipeDetailView";
-import { RecipeListView } from "@/views/Recipes/RecipeListView";
 import { ProportionEstimationView } from "@/views/Wca/ProportionEstimation";
 import { WcaCompsView } from "@/views/Wca/WcaComps/WcaCompsView";
 import { WcaPlayersSearchView } from "@/views/Wca/WcaPlayersSearchView";
@@ -81,6 +79,16 @@ export async function generateMetadata({
 
 function CatchAllContent({ routeId, path }: { routeId: string; path: string[] }) {
   switch (routeId) {
+    case "admin-formula-comments":
+      return <FormulaModerationPage />;
+    case "user-formula-discussions":
+      return <FormulaDiscussionsPage />;
+    case "user-comments":
+      return <MyCommentsPage />;
+    case "user-notifications":
+      return <NotificationsPage />;
+    case "user-formula-replies":
+      return <FormulaRepliesPage />;
     case "algs-list":
       return <AlgsListView />;
     case "buy-coffee":
@@ -97,6 +105,8 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <OrganizersResultsPageView admin />;
     case "admin-acknowledgments":
       return <AdminAcknowledgmentsPageView />;
+    case "admin-site-announcement":
+      return <AdminSiteAnnouncementPageView />;
     case "admin-advertisements":
       return <AdminAdvertisementsPageView />;
     case "admin-other-links":
@@ -171,27 +181,6 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <GcPlayerView />;
     case "wca-player":
       return <WcaPlayerView />;
-    case "recipes":
-      return <RecipeListView />;
-    case "recipe-detail":
-      if (path.length >= 4) {
-        return <RecipeDetailView category={path[2]} id={path.slice(3).join("/")} />;
-      }
-      return null;
-    case "kitchen-skills":
-      return <KitchenSkillListView />;
-    case "kitchen-skill-detail":
-      if (path.length >= 4) {
-        return <KitchenSkillDetailView category={path[2]} id={path.slice(3).join("/")} />;
-      }
-      return null;
-    case "cocktails":
-      return <CocktailListView />;
-    case "cocktail-detail":
-      if (path.length >= 3) {
-        return <CocktailDetailView slug={path.slice(2).join("/")} />;
-      }
-      return null;
     case "algs-detail":
       if (path.length >= 3) {
         const cube = path[1];

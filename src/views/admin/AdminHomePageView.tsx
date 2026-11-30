@@ -60,10 +60,10 @@ export function AdminHomePageView() {
             disabled: true,
           },
           {
-            title: m("adminManagement.notices"),
-            description: m("adminManagement.noticesDesc"),
+            title: t("siteAnnouncement.title"),
+            description: t("siteAnnouncement.adminHint"),
             avatar: "📢",
-            disabled: true,
+            to: "/admin/site-announcement",
           },
           {
             title: m("adminManagement.comments"),
@@ -122,6 +122,12 @@ export function AdminHomePageView() {
       {
         title: m("adminManagement.resources"),
         children: [
+          {
+            title: t("forum.moderation"),
+            description: t("forum.moderationHint"),
+            to: "/admin/formula-comments",
+            avatar: "💬",
+          },
           {
             title: m("adminManagement.usersTitle"),
             description: m("adminManagement.usersDesc"),

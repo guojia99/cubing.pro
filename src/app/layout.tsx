@@ -26,7 +26,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: palettePrehydrateScript }} />
       </head>
       <body suppressHydrationWarning>
-        <Provider>{children}</Provider>
+        <Provider>
+          {children}
+        </Provider>
       </body>
     </html>
   );

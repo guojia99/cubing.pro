@@ -2,7 +2,7 @@
 
 import { Menu, Portal } from "@chakra-ui/react";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import { useAuth } from "@/contexts/AuthProvider";
 import { navMenuContentProps, navMenuItemProps } from "@/components/layout/navStyles";
@@ -53,6 +53,9 @@ export function UserMenu({ children }: { children: ReactNode }) {
   }
   items.push({ key: "user/kv-data", label: t("user.kvData") });
   items.push({ key: "_d1", label: "", divider: true });
+  items.push({ key: "user/formula-discussions", label: t("forum.myDiscussions") });
+  items.push({ key: "user/comments", label: t("forum.myComments") });
+  items.push({ key: "_discussions", label: "", divider: true });
 
   if (hasAuth(auth, Auth.AuthOrganizers)) {
     items.push({ key: "admin/organizers", label: t("user.organizers") });
@@ -68,7 +71,7 @@ export function UserMenu({ children }: { children: ReactNode }) {
   items.push({ key: "logout", label: t("user.logout") });
 
   return (
-    <Menu.Root positioning={{ placement: "bottom-end" }}>
+    <Menu.Root id="app-header-user" positioning={{ placement: "bottom-end" }}>
       <Menu.Trigger asChild>{children}</Menu.Trigger>
       <Portal>
         <Menu.Positioner>

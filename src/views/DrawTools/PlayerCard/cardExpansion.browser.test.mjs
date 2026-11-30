@@ -125,9 +125,10 @@ async function assertFullPhotoWorkbench(page) {
 }
 
 test('local classic and motion editing, playback and PNG download', {timeout:180000}, async () => {
-  const result = await build({ stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'esm',splitting:true,outdir:'out',entryNames:'app',chunkNames:'chunks/[name]-[hash]',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'auth-only',setup(b){
-    b.onResolve({filter:/contexts\/AuthProvider$/},()=>({path:'auth',namespace:'fixture'}));
-    b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export const useAuth = () => ({currentUser:null,loading:false});`,loader:'js'}));
+  const result = await build({ stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'esm',splitting:true,outdir:'out',entryNames:'app',chunkNames:'chunks/[name]-[hash]',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'app-shell-contexts',setup(b){
+    b.onResolve({filter:/contexts\/(AuthProvider|NotificationsProvider)$/},a=>({path:a.path.split('/').pop(),namespace:'fixture'}));
+    b.onLoad({filter:/^AuthProvider$/,namespace:'fixture'},()=>({contents:`export const useAuth = () => ({currentUser:null,loading:false});`,loader:'js'}));
+    b.onLoad({filter:/^NotificationsProvider$/,namespace:'fixture'},()=>({contents:`export const useNotifications = () => ({identity:'guest',ready:false,loggedIn:false,version:0,refresh(){},loadPage:async()=>({items:[],total:0,page:1,unread:0}),markRead:async()=>{}});`,loader:'js'}));
   }}] });
   const assets = new Map(result.outputFiles.map(f=>['/'+path.relative(path.join(root,'out'),f.path),f.contents]));
   let browser;
