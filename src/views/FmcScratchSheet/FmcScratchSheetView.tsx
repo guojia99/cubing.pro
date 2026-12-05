@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Heading } from "@chakra-ui/react";
-import { LuArrowUpRight, LuPrinter, LuRectangleHorizontal, LuRectangleVertical } from "react-icons/lu";
+import { LuArrowUpRight, LuFileDown, LuImageDown, LuPrinter, LuRectangleHorizontal, LuRectangleVertical } from "react-icons/lu";
 
 import { PageHeader, Surface } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -11,7 +11,7 @@ import { FmError, type FmErrorCode } from "@/services/333-fm";
 import { ScratchPreview, ScratchSheet } from "./ScratchSheet";
 import { SourcePicker } from "./SourcePicker";
 import { createScratchBatch, type ImportRequest, type ScratchBatch, type ScratchScramble } from "./scrambles";
-import { corners, orientations, defaultSheetSettings, loadSheetSettings, saveSheetSettings, sheetSizeLimits, type SheetSettings } from "./settings";
+import { corners, orientations, defaultSheetSettings, loadSheetSettings, notationLineOptions, saveSheetSettings, sheetSizeLimits, writingBoxOptions, type SheetSettings } from "./settings";
 import styles from "./FmcScratchSheet.module.css";
 
 const sizeFields = [
@@ -19,6 +19,28 @@ const sizeFields = [
   { key: "titleFontSize", labelKey: "fmc.titleFontSize", unit: "pt" },
   { key: "diagramWidth", labelKey: "fmc.diagramWidth", unit: "mm" },
 ] as const;
+
+type OutputAction = "print" | "png" | "pdf";
+
+function SizeSlider({ field, label, value, unit, onChange }: {
+  field: keyof typeof sheetSizeLimits;
+  label: string;
+  value: number;
+  unit: string;
+  onChange: (value: number) => void;
+}) {
+  const id = `fmc-${field}`;
+  return (
+    <div className={styles.sizeField}>
+      <div className={styles.sizeLabel}>
+        <label htmlFor={id}>{label}</label>
+        <output htmlFor={id}>{value} {unit}</output>
+      </div>
+      <input type="range" id={id} {...sheetSizeLimits[field]} value={value}
+        aria-valuetext={`${value} ${unit}`} onChange={event => onChange(Number(event.target.value))} />
+    </div>
+  );
+}
 
 function PaperSettings({ settings, onChange, disabled }: {
   settings: SheetSettings;
@@ -55,20 +77,45 @@ function PaperSettings({ settings, onChange, disabled }: {
         </div>
       </fieldset>
       <fieldset disabled={disabled} className={styles.sizeSettings}>
+        <legend className={styles.legend}>{t("fmc.pageAppearance")}</legend>
+        <SizeSlider field="margin" label={t("fmc.margin")} value={settings.margin} unit="mm"
+          onChange={margin => onChange({ ...settings, margin })} />
+        <label className={styles.checkOption}>
+          <input type="checkbox" checked={settings.inverted} onChange={event => onChange({ ...settings, inverted: event.target.checked })} />
+          {t("fmc.inverted")}
+        </label>
+      </fieldset>
+      <fieldset disabled={disabled}>
+        <legend className={styles.legend}>{t("fmc.writingBoxes")}</legend>
+        <div className={styles.writingBoxOptions}>
+          {writingBoxOptions.map(value => (
+            <label key={value} className={styles.option}>
+              <input type="radio" name="fmc-writing-boxes" value={value} checked={settings.writingBoxes === value} onChange={() => onChange({ ...settings, writingBoxes: value })} />
+              <span>{t(`fmc.writingBoxes.${value}`)}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset disabled={disabled}>
+        <legend className={styles.legend}>{t("fmc.notationLines")}</legend>
+        <div className={styles.paperOptions}>
+          {notationLineOptions.map(value => (
+            <label key={value} className={styles.option}>
+              <input type="radio" name="fmc-notation-lines" value={value} checked={settings.notationLines === value} onChange={() => onChange({ ...settings, notationLines: value })} />
+              <span>{t(`fmc.notationLines.${value}`)}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset disabled={disabled} className={styles.sizeSettings}>
         <legend className={styles.legend}>{t("fmc.contentSize")}</legend>
-        <label className={styles.boldOption}>
+        <label className={styles.checkOption}>
           <input type="checkbox" checked={settings.notationBold} onChange={event => onChange({ ...settings, notationBold: event.target.checked })} />
-          <span>{t("fmc.notationBold")}</span>
+          {t("fmc.notationBold")}
         </label>
         {sizeFields.map(({ key, labelKey, unit }) => (
-          <div key={key} className={styles.sizeField}>
-            <div className={styles.sizeLabel}>
-              <label htmlFor={`fmc-${key}`}>{t(labelKey)}</label>
-              <output htmlFor={`fmc-${key}`}>{settings[key]} {unit}</output>
-            </div>
-            <input type="range" id={`fmc-${key}`} {...sheetSizeLimits[key]} value={settings[key]}
-              aria-valuetext={`${settings[key]} ${unit}`} onChange={event => onChange({ ...settings, [key]: Number(event.target.value) })} />
-          </div>
+          <SizeSlider key={key} field={key} label={t(labelKey)} value={settings[key]} unit={unit}
+            onChange={value => onChange({ ...settings, [key]: value })} />
         ))}
       </fieldset>
       <p className={styles.hint}>{t("fmc.settingsHint")}</p>
@@ -100,8 +147,8 @@ export function FmcScratchSheetView() {
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<FmErrorCode | null>(null);
-  const [printing, setPrinting] = useState(false);
-  const [printError, setPrintError] = useState(false);
+  const [output, setOutput] = useState<OutputAction | null>(null);
+  const [outputError, setOutputError] = useState<OutputAction | null>(null);
   const pendingImport = useRef<AbortController | null>(null);
   const printRoot = useRef<HTMLDivElement>(null);
 
@@ -132,7 +179,7 @@ export function FmcScratchSheetView() {
       setBatch(next);
       setSelected(new Set(next.scrambles.map(({ id }) => id)));
       setActiveId(next.scrambles[0].id);
-      setPrintError(false);
+      setOutputError(null);
     } catch (error) {
       if (!controller.signal.aborted) setImportError(error instanceof FmError ? error.code : "diagramFailed");
     } finally {
@@ -150,37 +197,44 @@ export function FmcScratchSheetView() {
       else next.delete(id);
       return next;
     });
-    setPrintError(false);
-  }
-
-  async function print() {
-    const root = printRoot.current;
-    if (!root || printing || importing) return;
-    setPrinting(true);
-    setPrintError(false);
-    try {
-      const images = Array.from(root.querySelectorAll("img"));
-      await Promise.all([document.fonts.ready, ...images.map(image => image.decode())]);
-      if (root.isConnected) window.print();
-    } catch {
-      setPrintError(true);
-    } finally {
-      setPrinting(false);
-    }
+    setOutputError(null);
   }
 
   const sheets = batch?.scrambles.map(item => ({ ...item, title: sheetTitle(batch, item, tf) })) ?? [];
   const active = sheets.find(({ id }) => id === activeId);
-  const printSheets = sheets.filter(({ id }) => selected.has(id));
-  const allSelected = printSheets.length === sheets.length;
+  const selectedSheets = sheets.filter(({ id }) => selected.has(id));
+  const allSelected = selectedSheets.length === sheets.length;
+  const outputDisabled = selectedSheets.length === 0 || importing || output !== null;
+
+  async function produceOutput(action: OutputAction) {
+    const root = printRoot.current;
+    if (!root || !batch || outputDisabled) return;
+    setOutput(action);
+    setOutputError(null);
+    try {
+      const images = Array.from(root.querySelectorAll("img"));
+      await Promise.all([document.fonts.ready, ...images.map(image => image.decode())]);
+      if (!root.isConnected) return;
+      if (action === "print") {
+        window.print();
+      } else {
+        const { exportSheets } = await import("./exportSheets");
+        await exportSheets(action, root, selectedSheets, settings.orientation, batch.name);
+      }
+    } catch {
+      setOutputError(action);
+    } finally {
+      setOutput(null);
+    }
+  }
 
   return (
     <>
       <PageHeader title={t("shell.route.tool-fmc-scratch-sheet")} description={t("fmc.description")} />
       <div className={styles.workspace}>
         <div className={styles.controls}>
-          <SourcePicker importing={importing} error={importError} disabled={printing} onImport={importScrambles} onCancel={cancelImport} />
-          <PaperSettings settings={settings} onChange={setSettings} disabled={printing} />
+          <SourcePicker importing={importing} error={importError} disabled={output !== null} onImport={importScrambles} onCancel={cancelImport} />
+          <PaperSettings settings={settings} onChange={setSettings} disabled={output !== null} />
         </div>
 
         <Surface as="section" aria-labelledby="fmc-preview-heading" className={styles.previewPanel} overflow="hidden" p="0">
@@ -194,17 +248,25 @@ export function FmcScratchSheetView() {
                   </a>
                 )}
               </div>
-              <Button type="button" size="sm" colorPalette="accent" disabled={!printSheets.length || importing || printing} onClick={print}>
-                <LuPrinter aria-hidden="true" />{t("fmc.print")}
-              </Button>
+              <div className={styles.outputActions}>
+                <Button type="button" size="sm" variant="outline" colorPalette="accent" disabled={outputDisabled} loading={output === "png"} onClick={() => produceOutput("png")}>
+                  <LuImageDown aria-hidden="true" />{t("fmc.exportPng")}
+                </Button>
+                <Button type="button" size="sm" variant="outline" colorPalette="accent" disabled={outputDisabled} loading={output === "pdf"} onClick={() => produceOutput("pdf")}>
+                  <LuFileDown aria-hidden="true" />{t("fmc.exportPdf")}
+                </Button>
+                <Button type="button" size="sm" colorPalette="accent" disabled={outputDisabled} loading={output === "print"} onClick={() => produceOutput("print")}>
+                  <LuPrinter aria-hidden="true" />{t("fmc.print")}
+                </Button>
+              </div>
             </div>
             {batch && (
               <div className={styles.selection}>
                 <div className={styles.selectionInfo}>
-                  <p className={styles.hint} role="status">{tf("fmc.selected", { selected: printSheets.length, total: sheets.length })}</p>
-                  <Button type="button" size="xs" variant="ghost" disabled={printing} onClick={() => {
+                  <p className={styles.hint} role="status">{tf("fmc.selected", { selected: selectedSheets.length, total: sheets.length })}</p>
+                  <Button type="button" size="xs" variant="ghost" disabled={output !== null} onClick={() => {
                     setSelected(new Set(allSelected ? [] : sheets.map(({ id }) => id)));
-                    setPrintError(false);
+                    setOutputError(null);
                   }}>
                     {t(allSelected ? "fmc.clearSelection" : "fmc.selectAll")}
                   </Button>
@@ -212,9 +274,9 @@ export function FmcScratchSheetView() {
                 <div className={styles.scrambleOptions} role="group" aria-label={t("fmc.scrambleSelection")}>
                   {sheets.map(item => (
                     <div key={item.id} className={styles.scrambleOption} data-active={item.id === activeId}>
-                      <input type="checkbox" checked={selected.has(item.id)} disabled={printing} onChange={event => toggleScramble(item.id, event.target.checked)}
+                      <input type="checkbox" checked={selected.has(item.id)} disabled={output !== null} onChange={event => toggleScramble(item.id, event.target.checked)}
                         aria-label={tf("fmc.includeScramble", { number: item.number })} />
-                      <button type="button" disabled={printing} aria-pressed={item.id === activeId} onClick={() => setActiveId(item.id)}>
+                      <button type="button" disabled={output !== null} aria-pressed={item.id === activeId} onClick={() => setActiveId(item.id)}>
                         {tf("fmc.scrambleNumber", { number: item.number })}
                       </button>
                     </div>
@@ -222,14 +284,14 @@ export function FmcScratchSheetView() {
                 </div>
               </div>
             )}
-            {printError && <p role="alert" className={styles.error}>{t("fmc.error.printFailed")}</p>}
+            {outputError && <p role="alert" className={styles.error}>{t(outputError === "print" ? "fmc.error.printFailed" : "fmc.error.exportFailed")}</p>}
           </div>
           <ScratchPreview settings={settings} content={active} emptyLabel={t("fmc.emptyPreview")} />
         </Surface>
       </div>
-      {printSheets.length > 0 && createPortal(
-        <div id="fmc-print-root" className={styles.printRoot} ref={printRoot}>
-          {printSheets.map(item => <ScratchSheet key={item.id} settings={settings} content={item} />)}
+      {selectedSheets.length > 0 && createPortal(
+        <div id="fmc-print-root" className={styles.printRoot} data-orientation={settings.orientation} ref={printRoot}>
+          {selectedSheets.map(item => <ScratchSheet key={item.id} settings={settings} content={item} />)}
         </div>,
         document.body,
       )}

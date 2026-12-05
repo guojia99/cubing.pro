@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { PDFDocument } from "pdf-lib";
 
 // Run against a running Next app or its static export with FMC_SCRATCH_SHEET_URL.
 // Public API responses are fixtures. The page, worker, csTimer and print CSS run normally.
@@ -66,7 +67,9 @@ await page.route("https://api.333.fm/**", async route => {
 const preview = () => page.locator("[data-fmc-preview]");
 const printedSheets = () => page.locator("#fmc-print-root [data-fmc-sheet]");
 const importButton = () => page.getByRole("button", { name: "导入打乱", exact: true });
-const printButton = () => page.getByRole("button", { name: "打印 / 保存 PDF", exact: true });
+const printButton = () => page.getByRole("button", { name: "打印", exact: true });
+const pdfButton = () => page.getByRole("button", { name: "导出 PDF", exact: true });
+const imagesButton = () => page.getByRole("button", { name: "导出 PNG", exact: true });
 const settingsKey = "cubing-pro:fmc-scratch-sheet:v1";
 
 async function setSize(name, value, target = page) {
@@ -78,31 +81,42 @@ async function setSize(name, value, target = page) {
   assert.equal(await slider.inputValue(), String(value));
 }
 
-async function verifySheetLayout() {
+async function verifySheetLayout({ lines = 1, boxes = 0, inverted = false, margin } = {}) {
   const layouts = await page.locator("[data-fmc-sheet]").evaluateAll(sheets => sheets
     .filter(sheet => sheet.getBoundingClientRect().width > 0)
     .map(sheet => {
       const notation = sheet.querySelector("p");
-      const text = notation.querySelector("span");
       const diagram = sheet.querySelector("img");
       const title = sheet.querySelector("h3");
       const line = notation.getBoundingClientRect();
-      const textBounds = text.getBoundingClientRect();
+      const textLines = Array.from(notation.children, span => span.getBoundingClientRect());
+      const cells = Array.from(sheet.querySelectorAll("[data-fmc-writing-boxes] > span"), cell => cell.getBoundingClientRect());
       const alignment = sheet.dataset.corner.endsWith("right") ? "right" : "left";
       return {
         order: Array.from(sheet.querySelector("[data-fmc-sheet-content]").children, child => child.tagName),
-        singleLine: getComputedStyle(notation).whiteSpace === "nowrap",
-        fitsWidth: textBounds.width <= line.width + .1 && textBounds.left >= line.left - .1 && textBounds.right <= line.right + .1,
+        lineCount: textLines.length,
+        nowrap: getComputedStyle(notation).whiteSpace === "nowrap",
+        fitsWidth: textLines.every(text => text.left >= line.left - .1 && text.right <= line.right + .1),
         titleBelowDiagram: title.getBoundingClientRect().top >= diagram.getBoundingClientRect().bottom,
         notationAboveDiagram: line.bottom <= diagram.getBoundingClientRect().top,
         cornerAlignment: getComputedStyle(notation).textAlign === alignment && getComputedStyle(title).textAlign === alignment,
+        colors: [getComputedStyle(sheet).backgroundColor, getComputedStyle(notation).color],
+        margin: parseFloat(getComputedStyle(sheet).paddingLeft),
+        boxCount: cells.length,
+        squareBoxes: cells.every(cell => Math.abs(cell.width - cell.height) < .1),
+        splitBoxes: cells.length === 4 && cells[1].left > cells[0].right && cells[2].left <= cells[1].right + .1 && cells[3].left <= cells[2].right + .1,
+        connectedBoxes: cells.length === 3 && cells.slice(1).every((cell, index) => cell.left <= cells[index].right + .1),
       };
     }));
   assert.ok(layouts.length > 0);
-  for (const layout of layouts) {
+  for (const { margin: actualMargin, ...layout } of layouts) {
     assert.deepEqual(layout, {
-      order: ["P", "IMG", "H3"], singleLine: true, fitsWidth: true, titleBelowDiagram: true, notationAboveDiagram: true, cornerAlignment: true,
+      order: boxes ? ["P", "IMG", "H3", "DIV"] : ["P", "IMG", "H3"],
+      lineCount: lines, nowrap: true, fitsWidth: true, titleBelowDiagram: true, notationAboveDiagram: true, cornerAlignment: true,
+      colors: inverted ? ["rgb(0, 0, 0)", "rgb(255, 255, 255)"] : ["rgb(255, 255, 255)", "rgb(17, 17, 17)"],
+      boxCount: boxes, squareBoxes: true, splitBoxes: boxes === 4, connectedBoxes: boxes === 3,
     });
+    if (margin !== undefined) assert.ok(Math.abs(actualMargin - margin * 96 / 25.4) < .1);
   }
 }
 
@@ -140,13 +154,13 @@ async function verifyDiagrams() {
   }
 }
 
-async function exportPdf(name, count, orientation) {
+async function exportPdf(name, count, orientation, layout) {
   await page.emulateMedia({ media: "print" });
-  await verifySheetLayout();
+  await verifySheetLayout(layout);
   await page.evaluate(async () => {
     await Promise.all([document.fonts.ready, ...Array.from(document.querySelectorAll("#fmc-print-root img"), image => image.decode())]);
   });
-  const pdf = await page.pdf({ path: join(artifacts, `${name}.pdf`), preferCSSPageSize: true, printBackground: true });
+  const pdf = await page.pdf({ path: join(artifacts, `${name}.pdf`), format: "A4", preferCSSPageSize: true, printBackground: true });
   const source = pdf.toString("latin1");
   assert.equal((source.match(/\/Type\s*\/Page\b/g) ?? []).length, count, name);
   const boxes = [...source.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)];
@@ -158,6 +172,36 @@ async function exportPdf(name, count, orientation) {
   await page.emulateMedia({ media: "screen" });
 }
 
+async function downloadFiles(button, count = 1) {
+  const files = [];
+  await Promise.all([
+    page.waitForEvent("download", file => {
+      files.push(file);
+      return files.length === count;
+    }),
+    button.click(),
+  ]);
+  return Promise.all(files.map(async file => {
+    const filename = file.suggestedFilename();
+    const path = join(artifacts, filename);
+    await file.saveAs(path);
+    return { filename, bytes: await readFile(path) };
+  }));
+}
+
+async function verifyPngDownloads(numbers) {
+  const files = await downloadFiles(imagesButton(), numbers.length);
+  assert.deepEqual(files.map(file => file.filename).sort(), numbers.map(number => `${number}-2018GUOZ01练习14-${number}.png`));
+  for (const file of files) checkPng(file.bytes, "portrait");
+}
+
+function checkPng(bytes, orientation) {
+  const png = Buffer.from(bytes);
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  const expected = orientation === "portrait" ? [2480, 3508] : [3508, 2480];
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], expected);
+}
+
 try {
   assert.equal((await page.goto(url, { waitUntil: "networkidle" })).status(), 200);
   await check("static route loads with landscape and top-left defaults", async () => {
@@ -165,10 +209,16 @@ try {
     assert.equal(await page.getByRole("radio", { name: "横向", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("radio", { name: "左上", exact: true }).isChecked(), true);
     assert.equal(await printButton().isDisabled(), true);
+    assert.equal(await pdfButton().isDisabled(), true);
+    assert.equal(await imagesButton().isDisabled(), true);
     assert.equal(await page.getByRole("slider", { name: "打乱字号", exact: true }).inputValue(), "10.5");
     assert.equal(await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).isChecked(), false);
     assert.equal(await page.getByRole("slider", { name: "名称字号", exact: true }).inputValue(), "10");
     assert.equal(await page.getByRole("slider", { name: "打乱图宽度", exact: true }).inputValue(), "42");
+    assert.equal(await page.getByRole("slider", { name: "页边距", exact: true }).inputValue(), "6");
+    assert.equal(await page.getByRole("radio", { name: "1 行", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("radio", { name: "无", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).isChecked(), false);
   });
 
   await check("the tools menu links to the scratch-sheet page", async () => {
@@ -235,7 +285,7 @@ try {
     await page.getByRole("radio", { name: "右下", exact: true }).check();
     await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).check();
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), settingsKey);
-    assert.deepEqual(saved, { orientation: "portrait", corner: "bottom-right", notationFontSize: 13.5, notationBold: true, titleFontSize: 9, diagramWidth: 51 });
+    assert.deepEqual(saved, { orientation: "portrait", corner: "bottom-right", notationFontSize: 13.5, notationBold: true, titleFontSize: 9, diagramWidth: 51, margin: 6, inverted: false, writingBoxes: 0, notationLines: 1 });
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await page.getByRole("radio", { name: "竖向", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("radio", { name: "右下", exact: true }).isChecked(), true);
@@ -267,24 +317,109 @@ try {
           const content = sheet.querySelector("[data-fmc-sheet-content]").getBoundingClientRect();
           return { left: content.left - paper.left, right: paper.right - content.right, top: content.top - paper.top, bottom: paper.bottom - content.bottom };
         });
-        assert.ok(Math.abs(edges[corner.endsWith("right") ? "right" : "left"] - 10 * 96 / 25.4) < .1);
-        assert.ok(Math.abs(edges[corner.startsWith("bottom") ? "bottom" : "top"] - 10 * 96 / 25.4) < .1);
+        assert.ok(Math.abs(edges[corner.endsWith("right") ? "right" : "left"] - 6 * 96 / 25.4) < .1);
+        assert.ok(Math.abs(edges[corner.startsWith("bottom") ? "bottom" : "top"] - 6 * 96 / 25.4) < .1);
         await exportPdf(`${orientation}-${corner}-3`, 3, orientation);
         await page.emulateMedia({ media: "screen" });
       }
     }
   });
 
+  await check("an empty box after the sheets does not add a blank page", async () => {
+    // A trailing empty block can leave a named page and start a page in the printer's default orientation.
+    const trailingBox = await page.addStyleTag({
+      content: '@media print { body::after { content: ""; display: block; } }',
+    });
+    try {
+      for (const [orientation, label] of [["landscape", "横向"], ["portrait", "竖向"]]) {
+        await page.getByRole("radio", { name: label, exact: true }).check();
+        await exportPdf(`${orientation}-no-trailing-page`, 3, orientation);
+      }
+    } finally {
+      await trailingBox.evaluate(style => style.remove());
+    }
+  });
+
+  await check("printer margins leave exactly one page per selected scramble in both orientations", async () => {
+    const margins = await page.addStyleTag({
+      content: "@page fmc-landscape { margin: 6mm; } @page fmc-portrait { margin: 6mm; }",
+    });
+    await setSize("打乱字号", 18);
+    await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).check();
+    for (const [orientation, label] of [["landscape", "横向"], ["portrait", "竖向"]]) {
+      await page.getByRole("radio", { name: label, exact: true }).check();
+      await exportPdf(`${orientation}-printer-margins`, 3, orientation);
+    }
+    await margins.evaluate(style => style.remove());
+    await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).uncheck();
+    await setSize("打乱字号", 10.5);
+  });
+
+  await check("layout options persist and work for every selected sheet in print and downloads", async () => {
+    await page.getByRole("radio", { name: "3 格", exact: true }).check();
+    await verifySheetLayout({ boxes: 3 });
+    await page.getByRole("radio", { name: "4 格", exact: true }).check();
+    await page.getByRole("radio", { name: "2 行", exact: true }).check();
+    await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).check();
+    await setSize("页边距", 4);
+    await setSize("打乱字号", 18);
+    const layout = { lines: 2, boxes: 4, inverted: true, margin: 4 };
+    await verifySheetLayout(layout);
+    assert.equal((await preview().locator("[data-fmc-notation] span").allTextContents()).join(" "), scrambles[0]);
+    await page.screenshot({ path: join(artifacts, "inverted-preview.png"), fullPage: true });
+    await exportPdf("portrait-inverted-print", 3, "portrait", layout);
+
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await page.getByRole("radio", { name: "4 格", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("radio", { name: "2 行", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("slider", { name: "页边距", exact: true }).inputValue(), "4");
+    await importLink("https://333.fm/practice/2018GUOZ01/14", "2018GUOZ01练习14-1");
+    await verifySheetLayout(layout);
+
+    await verifyPngDownloads([1, 2, 3]);
+    await page.getByRole("checkbox", { name: "选中打乱 2", exact: true }).uncheck();
+    await verifyPngDownloads([1, 3]);
+    const [pdfFile] = await downloadFiles(pdfButton());
+    assert.match(pdfFile.filename, /\.pdf$/);
+    const pdf = await PDFDocument.load(pdfFile.bytes);
+    assert.equal(pdf.getPageCount(), 2);
+    for (const sheet of pdf.getPages()) {
+      assert.ok(Math.abs(sheet.getWidth() - 210 * 72 / 25.4) < .01);
+      assert.ok(Math.abs(sheet.getHeight() - 297 * 72 / 25.4) < .01);
+    }
+
+    await page.getByRole("radio", { name: "横向", exact: true }).check();
+    await page.getByRole("radio", { name: "左上", exact: true }).check();
+    await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).uncheck();
+    await page.getByRole("radio", { name: "3 格", exact: true }).check();
+    await setSize("页边距", 0);
+    await page.getByRole("checkbox", { name: "选中打乱 1", exact: true }).uncheck();
+    const [png] = await downloadFiles(imagesButton());
+    assert.equal(png.filename, "FMC-2018GUOZ01练习14-3.png");
+    checkPng(png.bytes, "landscape");
+
+    await page.getByRole("radio", { name: "竖向", exact: true }).check();
+    await page.getByRole("radio", { name: "右下", exact: true }).check();
+    await page.getByRole("radio", { name: "1 行", exact: true }).check();
+    await page.getByRole("radio", { name: "无", exact: true }).check();
+    await setSize("页边距", 6);
+    await setSize("打乱字号", 10.5);
+    await page.getByRole("button", { name: "全选", exact: true }).click();
+  });
+
   await check("batch selection preserves numbers and supports zero, one and two pages", async () => {
-    await page.getByRole("checkbox", { name: "打印打乱 2", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "选中打乱 2", exact: true }).uncheck();
     assert.deepEqual(await printedSheets().locator("h3").allTextContents(), ["2018GUOZ01练习14-1", "2018GUOZ01练习14-3"]);
     await exportPdf("portrait-subset-1-3", 2, "portrait");
     await page.getByRole("button", { name: "打乱 3", exact: true }).click();
     await waitTitle("2018GUOZ01练习14-3");
-    await page.getByRole("checkbox", { name: "打印打乱 1", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "选中打乱 1", exact: true }).uncheck();
     await exportPdf("portrait-single-3", 1, "portrait");
-    await page.getByRole("checkbox", { name: "打印打乱 3", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "选中打乱 3", exact: true }).uncheck();
     assert.equal(await printButton().isDisabled(), true);
+    assert.equal(await pdfButton().isDisabled(), true);
+    assert.equal(await imagesButton().isDisabled(), true);
     assert.equal(await printedSheets().count(), 0);
     await page.getByRole("button", { name: "全选", exact: true }).click();
     assert.equal(await printedSheets().count(), 3);

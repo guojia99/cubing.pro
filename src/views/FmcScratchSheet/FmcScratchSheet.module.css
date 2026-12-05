@@ -160,7 +160,7 @@
   gap: .75rem;
 }
 
-.boldOption {
+.checkOption {
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -169,14 +169,20 @@
   cursor: pointer;
 }
 
-.boldOption input {
+.checkOption input {
   inline-size: 1rem;
   block-size: 1rem;
   accent-color: var(--accent);
 }
 
-.boldOption:has(input:disabled) {
+.checkOption:has(input:disabled) {
   cursor: default;
+}
+
+.writingBoxOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
 }
 
 .sizeLabel {
@@ -257,6 +263,7 @@
 
 .previewTop,
 .previewInfo,
+.outputActions,
 .selectionInfo,
 .scrambleOptions {
   display: flex;
@@ -267,6 +274,10 @@
 
 .previewTop {
   justify-content: space-between;
+}
+
+.outputActions {
+  gap: .5rem;
 }
 
 .sourceLink {
@@ -352,6 +363,12 @@
   max-width: 30rem;
 }
 
+.previewFrame[data-inverted="true"],
+.sheet[data-inverted="true"] {
+  color: white;
+  background: black;
+}
+
 .previewFrame > .sheet {
   position: absolute;
   inset: 0 auto auto 0;
@@ -382,7 +399,9 @@
   align-items: flex-start;
   justify-content: flex-start;
   overflow: hidden;
-  padding: 10mm;
+  width: var(--fmc-paper-width);
+  height: var(--fmc-paper-height);
+  padding: var(--fmc-paper-margin);
   text-align: left;
   color: #111;
   background: #fff;
@@ -401,6 +420,7 @@
 
 .sheetContent {
   width: 100%;
+  container-type: inline-size;
 }
 
 .sheetTitle {
@@ -416,6 +436,7 @@
 .sheetNotation {
   margin: 0 0 2.5mm;
   font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: min(var(--fmc-notation-font-size), calc((100cqw - 1px) * var(--fmc-notation-width-ratio, 1)));
   font-weight: var(--fmc-notation-font-weight);
   line-height: 1.36;
   text-align: inherit;
@@ -423,7 +444,8 @@
 }
 
 .sheetNotation span {
-  display: inline-block;
+  display: block;
+  width: max-content;
 }
 
 .sheetDiagram {
@@ -432,8 +454,29 @@
   height: auto;
 }
 
-.sheet[data-corner$="right"] .sheetDiagram {
-  margin-left: auto;
+.sheet[data-corner$="right"] :is(.sheetNotation span, .sheetDiagram, .writingBoxes) {
+  margin-inline-start: auto;
+}
+
+.writingBoxes {
+  display: flex;
+  width: max-content;
+  margin-block-start: 2.5mm;
+}
+
+.writingBoxes span {
+  flex: none;
+  width: 9mm;
+  height: 9mm;
+  border: .3mm solid currentColor;
+}
+
+.writingBoxes span + span {
+  margin-inline-start: -.3mm;
+}
+
+.writingBoxes[data-fmc-writing-boxes="4"] span:nth-child(2) {
+  margin-inline-start: 2mm;
 }
 
 .printRoot {
@@ -479,23 +522,27 @@
     display: none !important;
   }
 
+  /* Use the same named page for the entire document, including its trailing boxes. */
+  :global(html):has(> body > .printRoot[data-orientation="landscape"]) {
+    page: fmc-landscape;
+  }
+
+  :global(html):has(> body > .printRoot[data-orientation="portrait"]) {
+    page: fmc-portrait;
+  }
+
   .printRoot {
     display: block;
   }
 
   .printRoot > .sheet {
+    width: 100%;
+    /* Leave room for the printer's rounding at the page boundary. */
+    height: calc(100vh - 1px);
     break-inside: avoid;
   }
 
-  .printRoot > .sheet:not(:last-child) {
-    break-after: page;
-  }
-
-  .printRoot > .sheet[data-orientation="landscape"] {
-    page: fmc-landscape;
-  }
-
-  .printRoot > .sheet[data-orientation="portrait"] {
-    page: fmc-portrait;
+  .printRoot > .sheet + .sheet {
+    break-before: page;
   }
 }

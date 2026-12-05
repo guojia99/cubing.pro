@@ -1,11 +1,24 @@
 export const orientations = ["landscape", "portrait"] as const;
 export const corners = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+export const notationLineOptions = [1, 2] as const;
+export const writingBoxOptions = [0, 3, 4] as const;
 export type Orientation = (typeof orientations)[number];
 export type Corner = (typeof corners)[number];
+export type NotationLines = (typeof notationLineOptions)[number];
+export type WritingBoxes = (typeof writingBoxOptions)[number];
+
+export const a4 = {
+  landscape: { width: 297, height: 210 },
+  portrait: { width: 210, height: 297 },
+} as const;
 
 export type SheetSettings = {
   orientation: Orientation;
   corner: Corner;
+  margin: number;
+  inverted: boolean;
+  writingBoxes: WritingBoxes;
+  notationLines: NotationLines;
   notationFontSize: number;
   notationBold: boolean;
   titleFontSize: number;
@@ -16,6 +29,10 @@ export const SHEET_SETTINGS_KEY = "cubing-pro:fmc-scratch-sheet:v1";
 export const defaultSheetSettings: SheetSettings = {
   orientation: "landscape",
   corner: "top-left",
+  margin: 6,
+  inverted: false,
+  writingBoxes: 0,
+  notationLines: 1,
   notationFontSize: 10.5,
   notationBold: false,
   titleFontSize: 10,
@@ -23,6 +40,7 @@ export const defaultSheetSettings: SheetSettings = {
 };
 
 export const sheetSizeLimits = {
+  margin: { min: 0, max: 25, step: 1 },
   notationFontSize: { min: 7, max: 18, step: 0.5 },
   titleFontSize: { min: 6, max: 20, step: 0.5 },
   diagramWidth: { min: 24, max: 70, step: 1 },
@@ -40,6 +58,10 @@ export function normalizeSheetSettings(value: unknown): SheetSettings {
   return {
     orientation: orientations.find(value => value === stored.orientation) ?? defaultSheetSettings.orientation,
     corner: corners.find(value => value === stored.corner) ?? defaultSheetSettings.corner,
+    margin: sizeInRange(stored.margin, sheetSizeLimits.margin, defaultSheetSettings.margin),
+    inverted: typeof stored.inverted === "boolean" ? stored.inverted : defaultSheetSettings.inverted,
+    writingBoxes: writingBoxOptions.find(value => value === stored.writingBoxes) ?? defaultSheetSettings.writingBoxes,
+    notationLines: notationLineOptions.find(value => value === stored.notationLines) ?? defaultSheetSettings.notationLines,
     notationFontSize: sizeInRange(stored.notationFontSize, sheetSizeLimits.notationFontSize, defaultSheetSettings.notationFontSize),
     notationBold: typeof stored.notationBold === "boolean" ? stored.notationBold : defaultSheetSettings.notationBold,
     titleFontSize: sizeInRange(stored.titleFontSize, sheetSizeLimits.titleFontSize, defaultSheetSettings.titleFontSize),

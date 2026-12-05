@@ -1,19 +1,31 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { LuFileText } from "react-icons/lu";
-import type { SheetSettings } from "./settings";
+import { a4, type NotationLines, type SheetSettings } from "./settings";
 import styles from "./FmcScratchSheet.module.css";
-
-const a4 = {
-  landscape: { width: 297, height: 210 },
-  portrait: { width: 210, height: 297 },
-};
 
 export type SheetContent = { title: string; scramble: string; image: string };
 type SheetProps = { settings: SheetSettings; content: SheetContent };
 
+function scrambleLines(scramble: string, count: NotationLines): string[] {
+  if (count === 1) return [scramble.replace(/\s+/g, " ")];
+  const moves = scramble.split(/\s+/);
+  if (moves.length < 2) return moves;
+  const midpoint = (moves.join(" ").length + 1) / 2;
+  let split = 1;
+  let firstLineLength = moves[0].length + 1;
+  while (split < moves.length - 1) {
+    const nextLength = firstLineLength + moves[split].length + 1;
+    if (Math.abs(nextLength - midpoint) > Math.abs(firstLineLength - midpoint)) break;
+    firstLineLength = nextLength;
+    split++;
+  }
+  return [moves.slice(0, split).join(" "), moves.slice(split).join(" ")];
+}
+
 export function ScratchSheet({ settings, content }: SheetProps) {
-  const { orientation, corner, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
+  const { orientation, corner, margin, inverted, writingBoxes, notationLines, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
   const { width, height } = a4[orientation];
+  const lines = useMemo(() => scrambleLines(content.scramble, notationLines), [content.scramble, notationLines]);
   const notation = useRef<HTMLParagraphElement>(null);
 
   useLayoutEffect(() => {
@@ -23,35 +35,43 @@ export function ScratchSheet({ settings, content }: SheetProps) {
     let disposed = false;
     const fitNotation = () => {
       if (disposed) return;
-      line.style.fontSize = `${notationFontSize}pt`;
+      const fontSize = notationFontSize * 96 / 72;
       const font = getComputedStyle(line);
-      context.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-      const availableWidth = (width - 20) * 96 / 25.4;
-      const textWidth = context.measureText(content.scramble).width;
-      const scale = Math.min(1, (availableWidth - 1) / textWidth);
-      line.style.fontSize = `${notationFontSize * scale}pt`;
+      context.font = `${font.fontWeight} ${fontSize}px ${font.fontFamily}`;
+      const textWidth = Math.max(...lines.map(text => context.measureText(text).width));
+      if (textWidth > 0) line.style.setProperty("--fmc-notation-width-ratio", String(fontSize / textWidth));
     };
     fitNotation();
     void document.fonts.ready.then(fitNotation);
     return () => { disposed = true; };
-  }, [width, notationFontSize, notationBold, content.scramble]);
+  }, [notationFontSize, notationBold, lines]);
 
   const sheetStyle = {
-    width: `${width}mm`, height: `${height}mm`,
+    "--fmc-paper-width": `${width}mm`,
+    "--fmc-paper-height": `${height}mm`,
+    "--fmc-paper-margin": `${margin}mm`,
+    "--fmc-notation-font-size": `${notationFontSize}pt`,
     "--fmc-notation-font-weight": notationBold ? 700 : 400,
     "--fmc-title-font-size": `${titleFontSize}pt`,
     "--fmc-diagram-width": `${diagramWidth}mm`,
   } as CSSProperties;
 
   return (
-    <article className={styles.sheet} data-fmc-sheet data-orientation={orientation} data-corner={corner}
+    <article className={styles.sheet} data-fmc-sheet data-orientation={orientation} data-corner={corner} data-inverted={inverted}
       style={sheetStyle}>
       <div className={styles.sheetContent} data-fmc-sheet-content>
-        <p className={styles.sheetNotation} ref={notation}><span>{content.scramble}</span></p>
+        <p className={styles.sheetNotation} data-fmc-notation ref={notation}>
+          {lines.map((line, index) => <span key={index}>{line}</span>)}
+        </p>
         {/* The worker returns an in-memory SVG with the stickers in their scrambled positions. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.sheetDiagram} src={content.image} alt="" width={396} height={296} />
         <h3 className={styles.sheetTitle}>{content.title}</h3>
+        {writingBoxes > 0 && (
+          <div className={styles.writingBoxes} data-fmc-writing-boxes={writingBoxes} aria-hidden="true">
+            {Array.from({ length: writingBoxes }, (_, index) => <span key={index} />)}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -78,7 +98,7 @@ export function ScratchPreview({ settings, content, emptyLabel }: Omit<SheetProp
 
   return (
     <div className={styles.previewStage}>
-      <div className={styles.previewFrame} data-fmc-preview data-orientation={settings.orientation} ref={frame} style={frameStyle}>
+      <div className={styles.previewFrame} data-fmc-preview data-orientation={settings.orientation} data-inverted={settings.inverted} ref={frame} style={frameStyle}>
         {content ? <ScratchSheet settings={settings} content={content} /> : (
           <div className={styles.previewEmpty}>
             <LuFileText aria-hidden="true" />
