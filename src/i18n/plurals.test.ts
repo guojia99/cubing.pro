@@ -69,6 +69,8 @@ adminManagement.deleteSponsor adminManagement.softDeleteConfirm adminManagement.
 adminManagement.userCubeIdTitle adminManagement.userQqTitle adminManagement.userWcaTitle
 adminManagement.permissionsTitle adminManagement.mergeUserTitle adminManagement.organizerName
 finishing.organizerOption forum.replyTo forum.setScope
+fmc.upcoming fmc.selected fmc.includeScramble fmc.scrambleNumber
+fmc.title.practice fmc.title.numbered fmc.title.random
 `.trim().split(/\s+/);
 
 test("audit covers every parameterized key in the complete root catalogs", () => {

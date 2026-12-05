@@ -66,6 +66,7 @@ const routeNames = {
   "draw-fto": ["FTO 绘图", "FTO drawing", "FTO 描画", "FTO 繪圖", "FTO 그리기", "Dessin FTO", "Dibujo de FTO"],
   "tool-fr": ["FR练习器", "FR trainer", "FR トレーナー", "FR 練習器", "FR 연습 도구", "Entraînement FR", "Entrenador FR"],
   "tool-two-solver": ["二阶求解器", "2×2 solver", "2×2 ソルバー", "二階求解器", "2×2 솔버", "Solveur 2×2", "Solucionador 2×2"],
+  "tool-fmc-scratch-sheet": ["最少步草稿纸", "FMC scratch sheets", "最少手数の下書き用紙", "最少步草稿紙", "최소 회전 연습지", "Feuilles de brouillon FMC", "Hojas de borrador FMC"],
   test: ["测试", "Test", "テスト", "測試", "테스트", "Test", "Prueba"],
   "wca-comps": ["WCA 赛事", "WCA competitions", "WCA 大会", "WCA 賽事", "WCA 대회", "Compétitions WCA", "Competiciones WCA"],
   "wca-player": ["WCA 选手", "WCA competitor", "WCA 選手", "WCA 選手", "WCA 선수", "Compétiteur WCA", "Competidor WCA"],

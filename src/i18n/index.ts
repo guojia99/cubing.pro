@@ -1,4 +1,5 @@
 import { playerCardCatalogs, type PlayerCardMessageKey } from "./messages/player-card";
+import { fmcCatalogs } from "./messages/fmc-scratch-sheet";
 import enUS from "@/i18n/messages/en-US";
 import zhCN, { type MessageKey as LegacyMessageKey } from "@/i18n/messages/zh-CN";
 import ja from "@/i18n/messages/ja";
@@ -31,13 +32,13 @@ export type { Locale } from "./locales";
 
 const languageNames = { "lang.ja": "日本語", "lang.yue": "廣東話", "lang.ko": "한국어", "lang.fr": "Français", "lang.es": "Español" };
 const additions = {
-  "zh-CN": { ...adminExtra.adminExtraZhCN, ...tutorial.tutorialExtraZhCN, ...shell.shellZhCN, ...competitionExtra.competitionExtraZhCN, ...competitionPublic.competitionPublicZhCN, ...domain.domainZhCN, ...wcaPuzzle.wcaPuzzleExtraZhCN, ...management.adminManagementZhCN },
-  "en-US": { ...adminExtra.adminExtraEnUS, ...tutorial.tutorialExtraEnUS, ...shell.shellEnUS, ...competitionExtra.competitionExtraEnUS, ...competitionPublic.competitionPublicEnUS, ...domain.domainEnUS, ...wcaPuzzle.wcaPuzzleExtraEnUS, ...management.adminManagementEnUS },
-  ja: { ...adminExtra.adminExtraJa, ...tutorial.tutorialExtraJa, ...shell.shellJa, ...competitionExtra.competitionExtraJa, ...competitionPublic.competitionPublicJa, ...domain.domainJa, ...wcaPuzzle.wcaPuzzleExtraJa, ...management.adminManagementJa },
-  "yue-Hant-HK": { ...adminExtra.adminExtraYue, ...tutorial.tutorialExtraYue, ...shell.shellYue, ...competitionExtra.competitionExtraYue, ...competitionPublic.competitionPublicYue, ...domain.domainYue, ...wcaPuzzle.wcaPuzzleExtraYue, ...management.adminManagementYue },
-  ko: { ...adminExtra.adminExtraKo, ...tutorial.tutorialExtraKo, ...shell.shellKo, ...competitionExtra.competitionExtraKo, ...competitionPublic.competitionPublicKo, ...domain.domainKo, ...wcaPuzzle.wcaPuzzleExtraKo, ...management.adminManagementKo },
-  fr: { ...adminExtra.adminExtraFr, ...tutorial.tutorialExtraFr, ...shell.shellFr, ...competitionExtra.competitionExtraFr, ...competitionPublic.competitionPublicFr, ...domain.domainFr, ...wcaPuzzle.wcaPuzzleExtraFr, ...management.adminManagementFr },
-  es: { ...adminExtra.adminExtraEs, ...tutorial.tutorialExtraEs, ...shell.shellEs, ...competitionExtra.competitionExtraEs, ...competitionPublic.competitionPublicEs, ...domain.domainEs, ...wcaPuzzle.wcaPuzzleExtraEs, ...management.adminManagementEs },
+  "zh-CN": { ...adminExtra.adminExtraZhCN, ...tutorial.tutorialExtraZhCN, ...shell.shellZhCN, ...competitionExtra.competitionExtraZhCN, ...competitionPublic.competitionPublicZhCN, ...domain.domainZhCN, ...wcaPuzzle.wcaPuzzleExtraZhCN, ...management.adminManagementZhCN, ...fmcCatalogs["zh-CN"] },
+  "en-US": { ...adminExtra.adminExtraEnUS, ...tutorial.tutorialExtraEnUS, ...shell.shellEnUS, ...competitionExtra.competitionExtraEnUS, ...competitionPublic.competitionPublicEnUS, ...domain.domainEnUS, ...wcaPuzzle.wcaPuzzleExtraEnUS, ...management.adminManagementEnUS, ...fmcCatalogs["en-US"] },
+  ja: { ...adminExtra.adminExtraJa, ...tutorial.tutorialExtraJa, ...shell.shellJa, ...competitionExtra.competitionExtraJa, ...competitionPublic.competitionPublicJa, ...domain.domainJa, ...wcaPuzzle.wcaPuzzleExtraJa, ...management.adminManagementJa, ...fmcCatalogs.ja },
+  "yue-Hant-HK": { ...adminExtra.adminExtraYue, ...tutorial.tutorialExtraYue, ...shell.shellYue, ...competitionExtra.competitionExtraYue, ...competitionPublic.competitionPublicYue, ...domain.domainYue, ...wcaPuzzle.wcaPuzzleExtraYue, ...management.adminManagementYue, ...fmcCatalogs["yue-Hant-HK"] },
+  ko: { ...adminExtra.adminExtraKo, ...tutorial.tutorialExtraKo, ...shell.shellKo, ...competitionExtra.competitionExtraKo, ...competitionPublic.competitionPublicKo, ...domain.domainKo, ...wcaPuzzle.wcaPuzzleExtraKo, ...management.adminManagementKo, ...fmcCatalogs.ko },
+  fr: { ...adminExtra.adminExtraFr, ...tutorial.tutorialExtraFr, ...shell.shellFr, ...competitionExtra.competitionExtraFr, ...competitionPublic.competitionPublicFr, ...domain.domainFr, ...wcaPuzzle.wcaPuzzleExtraFr, ...management.adminManagementFr, ...fmcCatalogs.fr },
+  es: { ...adminExtra.adminExtraEs, ...tutorial.tutorialExtraEs, ...shell.shellEs, ...competitionExtra.competitionExtraEs, ...competitionPublic.competitionPublicEs, ...domain.domainEs, ...wcaPuzzle.wcaPuzzleExtraEs, ...management.adminManagementEs, ...fmcCatalogs.es },
 };
 export type MessageKey = PlayerCardMessageKey | LegacyMessageKey | keyof typeof languageNames | keyof typeof team.teamMatchZhCN | keyof typeof competition.competitionAdminZhCN | keyof typeof puzzle.puzzleExtraZhCN | keyof typeof site.siteContentZhCN | keyof typeof shared.sharedZhCN | keyof typeof additions["zh-CN"] | keyof typeof finishing.finishingZhCN | advertisements.AdvertisementMessageKey | SiteAnnouncementMessageKey | ForumMessageKey | NotificationMessageKey;
 

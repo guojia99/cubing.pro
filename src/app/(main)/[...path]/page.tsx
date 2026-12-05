@@ -38,6 +38,7 @@ import { PyDrawView } from "@/views/DrawTools/PyDrawView";
 import { SkDrawView } from "@/views/DrawTools/SkDrawView";
 import { SQ1DrawView } from "@/views/DrawTools/SQ1DrawView";
 import { FloppyReductionView } from "@/views/FloppyReduction/FloppyReductionView";
+import { FmcScratchSheetView } from "@/views/FmcScratchSheet/FmcScratchSheetView";
 import TwoSolverView from "@/views/TwoSolver/TwoSolverView";
 import { TeamMatchView } from "@/views/TeamMatch/TeamMatchView";
 import { ChangelogPageView } from "@/views/Changelog/ChangelogPageView";
@@ -151,6 +152,8 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <FloppyReductionView />;
     case "tool-two-solver":
       return <TwoSolverView />;
+    case "tool-fmc-scratch-sheet":
+      return <FmcScratchSheetView />;
     case "tool-team-match":
       return <TeamMatchView />;
     case "changelog":
