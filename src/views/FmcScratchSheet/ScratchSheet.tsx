@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { LuFileText } from "react-icons/lu";
 import { a4, type NotationLines, type SheetSettings } from "./settings";
+import { pixelsPerMm, slipPageCounts, slipSeparatorMm } from "./slipLayout";
 import styles from "./FmcScratchSheet.module.css";
 
 export type SheetContent = { title: string; scramble: string; image: string };
@@ -23,10 +24,12 @@ function scrambleLines(scramble: string, count: NotationLines): string[] {
 }
 
 export function ScratchSheet({ settings, content }: SheetProps) {
-  const { orientation, corner, margin, inverted, writingBoxes, notationLines, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
+  const { mode, orientation, corner, margin, inverted, writingBoxes, notationLines, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
   const { width, height } = a4[orientation];
   const lines = useMemo(() => scrambleLines(content.scramble, notationLines), [content.scramble, notationLines]);
   const notation = useRef<HTMLParagraphElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const [slipWidth, setSlipWidth] = useState<number>(width);
 
   useLayoutEffect(() => {
     const line = notation.current;
@@ -40,14 +43,21 @@ export function ScratchSheet({ settings, content }: SheetProps) {
       context.font = `${font.fontWeight} ${fontSize}px ${font.fontFamily}`;
       const textWidth = Math.max(...lines.map(text => context.measureText(text).width));
       if (textWidth > 0) line.style.setProperty("--fmc-notation-width-ratio", String(fontSize / textWidth));
+      if (mode === "slip" && title.current) {
+        context.font = getComputedStyle(title.current).font;
+        const titleWidth = context.measureText(content.title).width;
+        const boxesWidth = writingBoxes * 9 + (writingBoxes === 4 ? 2 : 0);
+        const contentWidth = Math.max(textWidth + 1, titleWidth + 1, diagramWidth * pixelsPerMm, boxesWidth * pixelsPerMm);
+        setSlipWidth(Math.min(width, contentWidth / pixelsPerMm + margin * 2));
+      }
     };
     fitNotation();
     void document.fonts.ready.then(fitNotation);
     return () => { disposed = true; };
-  }, [notationFontSize, notationBold, lines]);
+  }, [mode, width, margin, notationFontSize, notationBold, lines, content.title, titleFontSize, diagramWidth, writingBoxes]);
 
   const sheetStyle = {
-    "--fmc-paper-width": `${width}mm`,
+    "--fmc-paper-width": `${mode === "slip" ? slipWidth : width}mm`,
     "--fmc-paper-height": `${height}mm`,
     "--fmc-paper-margin": `${margin}mm`,
     "--fmc-notation-font-size": `${notationFontSize}pt`,
@@ -57,7 +67,7 @@ export function ScratchSheet({ settings, content }: SheetProps) {
   } as CSSProperties;
 
   return (
-    <article className={styles.sheet} data-fmc-sheet data-orientation={orientation} data-corner={corner} data-inverted={inverted}
+    <article className={styles.sheet} data-fmc-sheet data-mode={mode} data-orientation={orientation} data-corner={corner} data-inverted={inverted}
       style={sheetStyle}>
       <div className={styles.sheetContent} data-fmc-sheet-content>
         <p className={styles.sheetNotation} data-fmc-notation ref={notation}>
@@ -66,7 +76,7 @@ export function ScratchSheet({ settings, content }: SheetProps) {
         {/* The worker returns an in-memory SVG with the stickers in their scrambled positions. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.sheetDiagram} src={content.image} alt="" width={396} height={296} />
-        <h3 className={styles.sheetTitle}>{content.title}</h3>
+        <h3 className={styles.sheetTitle} ref={title}>{content.title}</h3>
         {writingBoxes > 0 && (
           <div className={styles.writingBoxes} data-fmc-writing-boxes={writingBoxes} aria-hidden="true">
             {Array.from({ length: writingBoxes }, (_, index) => <span key={index} />)}
@@ -83,22 +93,37 @@ export function ScratchPreview({ settings, content, emptyLabel }: Omit<SheetProp
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [frameWidth, setFrameWidth] = useState(0);
+  const [sheetSize, setSheetSize] = useState<{ width: number; height: number }>();
   const { width, height } = a4[settings.orientation];
-  useEffect(() => {
+  const hasContent = Boolean(content);
+  useLayoutEffect(() => {
     if (!frame.current) return;
-    const observer = new ResizeObserver(([entry]) => setFrameWidth(entry.contentRect.width));
+    const sheet = frame.current.querySelector<HTMLElement>("[data-fmc-sheet]");
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === frame.current) setFrameWidth(entry.contentRect.width);
+        else {
+          const size = entry.borderBoxSize[0];
+          setSheetSize({ width: size.inlineSize, height: size.blockSize });
+        }
+      }
+    });
     observer.observe(frame.current);
+    if (sheet) observer.observe(sheet);
+    else setSheetSize(undefined);
     return () => observer.disconnect();
-  }, []);
+  }, [hasContent]);
 
+  const previewWidth = sheetSize?.width ?? width * pixelsPerMm;
+  const previewHeight = sheetSize?.height ?? (settings.mode === "slip" ? 60 : height) * pixelsPerMm;
   const frameStyle = {
-    aspectRatio: `${width} / ${height}`,
-    "--fmc-preview-scale": frameWidth / (width * 96 / 25.4),
+    aspectRatio: `${previewWidth} / ${previewHeight}`,
+    "--fmc-preview-scale": frameWidth / previewWidth,
   } as CSSProperties;
 
   return (
     <div className={styles.previewStage}>
-      <div className={styles.previewFrame} data-fmc-preview data-orientation={settings.orientation} data-inverted={settings.inverted} ref={frame} style={frameStyle}>
+      <div className={styles.previewFrame} data-fmc-preview data-mode={settings.mode} data-orientation={settings.orientation} data-inverted={settings.inverted} ref={frame} style={frameStyle}>
         {content ? <ScratchSheet settings={settings} content={content} /> : (
           <div className={styles.previewEmpty}>
             <LuFileText aria-hidden="true" />
@@ -106,6 +131,59 @@ export function ScratchPreview({ settings, content, emptyLabel }: Omit<SheetProp
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+export function ScratchOutput({ settings, sheets, rootRef }: {
+  settings: SheetSettings;
+  sheets: readonly (SheetContent & { id: number })[];
+  rootRef: RefObject<HTMLDivElement | null>;
+}) {
+  const [pageCounts, setPageCounts] = useState<number[]>([]);
+  const { width, height } = a4[settings.orientation];
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || settings.mode !== "slip") return;
+    const elements = Array.from(root.querySelectorAll<HTMLElement>("[data-fmc-sheet]"));
+    const paginate = () => {
+      const heights = elements.map(element => element.getBoundingClientRect().height);
+      const next = slipPageCounts(heights, height * pixelsPerMm - 1, slipSeparatorMm * pixelsPerMm);
+      setPageCounts(previous => previous.length === next.length && previous.every((count, index) => count === next[index])
+        ? previous : next);
+    };
+    const observer = new ResizeObserver(paginate);
+    elements.forEach(element => observer.observe(element));
+    paginate();
+    return () => observer.disconnect();
+  }, [settings.mode, height, sheets, rootRef, pageCounts]);
+
+  const paginatedCount = pageCounts.reduce((sum, count) => sum + count, 0);
+  const slipCounts = paginatedCount === sheets.length ? pageCounts : [sheets.length];
+  const counts = settings.mode === "slip" ? slipCounts : sheets.map(() => 1);
+  let start = 0;
+  const pages = counts.map(count => {
+    const page = sheets.slice(start, start + count);
+    start += count;
+    return page;
+  });
+  const pageStyle = {
+    "--fmc-paper-width": `${width}mm`,
+    "--fmc-paper-height": `${height}mm`,
+    "--fmc-cut-gap": `${slipSeparatorMm}mm`,
+  } as CSSProperties;
+  return (
+    <div id="fmc-print-root" className={styles.printRoot} data-mode={settings.mode} data-orientation={settings.orientation} ref={rootRef} aria-hidden="true">
+      {pages.map((page, index) => (
+        <div key={index} className={styles.printPage} data-fmc-page data-mode={settings.mode} data-corner={settings.corner} data-inverted={settings.inverted} style={pageStyle}>
+          {page.map((sheet, index) => (
+            <Fragment key={sheet.id}>
+              {index > 0 && <div className={styles.cutLine} data-fmc-cut-line />}
+              <ScratchSheet settings={settings} content={sheet} />
+            </Fragment>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

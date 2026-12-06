@@ -364,7 +364,8 @@
 }
 
 .previewFrame[data-inverted="true"],
-.sheet[data-inverted="true"] {
+.sheet[data-inverted="true"],
+.printPage[data-inverted="true"] {
   color: white;
   background: black;
 }
@@ -396,6 +397,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  flex: none;
   align-items: flex-start;
   justify-content: flex-start;
   overflow: hidden;
@@ -407,6 +409,10 @@
   background: #fff;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+}
+
+.sheet[data-mode="slip"] {
+  height: auto;
 }
 
 .sheet[data-corner$="right"] {
@@ -480,7 +486,52 @@
 }
 
 .printRoot {
-  display: none;
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  width: max-content;
+  pointer-events: none;
+}
+
+.printPage {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: var(--fmc-paper-width);
+  height: var(--fmc-paper-height);
+  overflow: hidden;
+  background: white;
+  color: #111;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.printPage[data-corner$="right"] {
+  align-items: flex-end;
+}
+
+.printPage[data-corner^="bottom"] {
+  justify-content: flex-end;
+}
+
+.printPage[data-mode="a4"] > .sheet {
+  width: 100%;
+  height: 100%;
+}
+
+.cutLine {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 100%;
+  height: var(--fmc-cut-gap);
+}
+
+.cutLine::before {
+  content: "";
+  width: 100%;
+  border-top: .2mm dashed currentColor;
 }
 
 @media (max-width: 56rem) {
@@ -533,16 +584,18 @@
 
   .printRoot {
     display: block;
+    position: static;
+    width: 100%;
   }
 
-  .printRoot > .sheet {
+  .printRoot > .printPage {
     width: 100%;
     /* Leave room for the printer's rounding at the page boundary. */
     height: calc(100vh - 1px);
     break-inside: avoid;
   }
 
-  .printRoot > .sheet + .sheet {
+  .printRoot > .printPage + .printPage {
     break-before: page;
   }
 }

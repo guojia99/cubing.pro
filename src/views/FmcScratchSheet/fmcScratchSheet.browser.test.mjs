@@ -66,6 +66,7 @@ await page.route("https://api.333.fm/**", async route => {
 
 const preview = () => page.locator("[data-fmc-preview]");
 const printedSheets = () => page.locator("#fmc-print-root [data-fmc-sheet]");
+const printedPages = () => page.locator("#fmc-print-root [data-fmc-page]");
 const importButton = () => page.getByRole("button", { name: "导入打乱", exact: true });
 const printButton = () => page.getByRole("button", { name: "打印", exact: true });
 const pdfButton = () => page.getByRole("button", { name: "导出 PDF", exact: true });
@@ -206,6 +207,7 @@ try {
   assert.equal((await page.goto(url, { waitUntil: "networkidle" })).status(), 200);
   await check("static route loads with landscape and top-left defaults", async () => {
     assert.equal(await page.getByRole("heading", { level: 1 }).innerText(), "最少步草稿纸");
+    assert.equal(await page.getByRole("radio", { name: "A4 草稿纸", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("radio", { name: "横向", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("radio", { name: "左上", exact: true }).isChecked(), true);
     assert.equal(await printButton().isDisabled(), true);
@@ -285,7 +287,7 @@ try {
     await page.getByRole("radio", { name: "右下", exact: true }).check();
     await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).check();
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), settingsKey);
-    assert.deepEqual(saved, { orientation: "portrait", corner: "bottom-right", notationFontSize: 13.5, notationBold: true, titleFontSize: 9, diagramWidth: 51, margin: 6, inverted: false, writingBoxes: 0, notationLines: 1 });
+    assert.deepEqual(saved, { mode: "a4", orientation: "portrait", corner: "bottom-right", notationFontSize: 13.5, notationBold: true, titleFontSize: 9, diagramWidth: 51, margin: 6, inverted: false, writingBoxes: 0, notationLines: 1 });
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await page.getByRole("radio", { name: "竖向", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("radio", { name: "右下", exact: true }).isChecked(), true);
@@ -428,6 +430,104 @@ try {
     await page.getByRole("button", { name: "全选", exact: true }).click();
   });
 
+  await check("compact slips crop the preview and individual PNGs while batching print and PDF with cutting lines", async () => {
+    await page.getByRole("radio", { name: "小纸条", exact: true }).check();
+    await page.getByRole("radio", { name: "左上", exact: true }).check();
+    await page.getByRole("button", { name: "打乱 1", exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll("#fmc-print-root [data-fmc-page]").length === 1
+      && document.querySelectorAll("#fmc-print-root [data-fmc-cut-line]").length === 2);
+    await page.waitForFunction(() => {
+      const preview = document.querySelector("[data-fmc-preview]")?.getBoundingClientRect();
+      const sheet = document.querySelector("#fmc-print-root [data-fmc-sheet]")?.getBoundingClientRect();
+      return preview && sheet && Math.abs(preview.height / preview.width - sheet.height / sheet.width) < .01;
+    });
+    await verifySheetLayout({ margin: 6 });
+    const sizes = await printedSheets().evaluateAll(sheets => sheets.map(sheet => {
+      const { width, height } = sheet.getBoundingClientRect();
+      return { width, height };
+    }));
+    for (const size of sizes) {
+      assert.ok(size.width <= 210 * 96 / 25.4 && size.height < 70 * 96 / 25.4);
+    }
+    const previewSize = await preview().boundingBox();
+    assert.ok(Math.abs(previewSize.height / previewSize.width - sizes[0].height / sizes[0].width) < .01);
+    const cuttingLines = await page.locator("#fmc-print-root [data-fmc-cut-line]").evaluateAll(lines => lines.map(line => getComputedStyle(line, "::before").borderTopStyle));
+    assert.deepEqual(cuttingLines, ["dashed", "dashed"]);
+    await preview().screenshot({ path: join(artifacts, "compact-slip-preview.png") });
+    await exportPdf("compact-batch-print", 1, "portrait");
+    const files = await downloadFiles(imagesButton(), 3);
+    assert.deepEqual(files.map(file => file.filename).sort(), [1, 2, 3].map(number => `${number}-2018GUOZ01练习14-${number}.png`));
+    for (const file of files) {
+      const size = sizes[Number(file.filename[0]) - 1];
+      assert.deepEqual([file.bytes.readUInt32BE(16), file.bytes.readUInt32BE(20)],
+        [Math.round(size.width * 300 / 96), Math.round(size.height * 300 / 96)]);
+    }
+    const [batchPdf] = await downloadFiles(pdfButton());
+    await writeFile(join(artifacts, "compact-batch-export.pdf"), batchPdf.bytes);
+    const pdf = await PDFDocument.load(batchPdf.bytes);
+    assert.equal(pdf.getPageCount(), 1);
+    assert.ok(Math.abs(pdf.getPage(0).getWidth() - 210 * 72 / 25.4) < .01);
+    assert.ok(Math.abs(pdf.getPage(0).getHeight() - 297 * 72 / 25.4) < .01);
+
+    await page.getByRole("checkbox", { name: "选中打乱 2", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "选中打乱 1", exact: true }).uncheck();
+    assert.equal(await page.locator("#fmc-print-root [data-fmc-cut-line]").count(), 0);
+    const [singlePdf] = await downloadFiles(pdfButton());
+    const single = await PDFDocument.load(singlePdf.bytes);
+    assert.equal(single.getPageCount(), 1);
+    assert.ok(Math.abs(single.getPage(0).getWidth() - sizes[2].width * 72 / 96) < .01);
+    assert.ok(Math.abs(single.getPage(0).getHeight() - sizes[2].height * 72 / 96) < .01);
+    const [png] = await downloadFiles(imagesButton());
+    assert.equal(png.filename, "FMC-2018GUOZ01练习14-3.png");
+    assert.equal(png.bytes.readUInt32BE(20), Math.round(sizes[2].height * 300 / 96));
+
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await page.getByRole("radio", { name: "小纸条", exact: true }).isChecked(), true);
+    await importLink("https://333.fm/practice/2018GUOZ01/14", "2018GUOZ01练习14-1");
+    await page.waitForFunction(() => document.querySelectorAll("#fmc-print-root [data-fmc-cut-line]").length === 2);
+  });
+
+  await check("large inverted slips paginate whole rows without trailing blank pages or separators at page boundaries", async () => {
+    await page.getByRole("radio", { name: "横向", exact: true }).check();
+    await page.getByRole("radio", { name: "右下", exact: true }).check();
+    await page.getByRole("radio", { name: "4 格", exact: true }).check();
+    await page.getByRole("radio", { name: "2 行", exact: true }).check();
+    await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).check();
+    await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).check();
+    await setSize("页边距", 25);
+    await setSize("打乱字号", 18);
+    await setSize("名称字号", 20);
+    await setSize("打乱图宽度", 70);
+    await page.waitForFunction(() => document.querySelectorAll("#fmc-print-root [data-fmc-page]").length === 3);
+    assert.equal(await page.locator("#fmc-print-root [data-fmc-cut-line]").count(), 0);
+    const layout = { lines: 2, boxes: 4, inverted: true, margin: 25 };
+    await exportPdf("compact-large-landscape", 3, "landscape", layout);
+
+    await page.getByRole("radio", { name: "竖向", exact: true }).check();
+    await page.waitForFunction(() => document.querySelectorAll("#fmc-print-root [data-fmc-page]").length === 2);
+    assert.deepEqual(await printedPages().evaluateAll(pages => pages.map(page => page.querySelectorAll("[data-fmc-sheet]").length)), [2, 1]);
+    assert.equal(await page.locator("#fmc-print-root [data-fmc-cut-line]").count(), 1);
+    const overflow = await printedPages().evaluateAll(pages => pages.some(page => Array.from(page.querySelectorAll("[data-fmc-sheet]"))
+      .some(sheet => sheet.getBoundingClientRect().top < page.getBoundingClientRect().top - .1
+        || sheet.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom + .1)));
+    assert.equal(overflow, false);
+    await exportPdf("compact-large-portrait", 2, "portrait", layout);
+    const [file] = await downloadFiles(pdfButton());
+    await writeFile(join(artifacts, "compact-large-export.pdf"), file.bytes);
+    assert.equal((await PDFDocument.load(file.bytes)).getPageCount(), 2);
+
+    await page.getByRole("radio", { name: "A4 草稿纸", exact: true }).check();
+    await page.getByRole("radio", { name: "无", exact: true }).check();
+    await page.getByRole("radio", { name: "1 行", exact: true }).check();
+    await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).uncheck();
+    await setSize("页边距", 6);
+    await setSize("打乱字号", 10.5);
+    await setSize("名称字号", 10);
+    await setSize("打乱图宽度", 42);
+    await exportPdf("a4-after-compact", 3, "portrait");
+  });
+
   await check("printing waits for image decoding and recovers from preparation failure", async () => {
     await page.evaluate(() => {
       const originalDecode = HTMLImageElement.prototype.decode;
@@ -543,6 +643,7 @@ try {
       "zh-CN": "最少步草稿纸", "en-US": "FMC scratch sheets", ja: "最少手数の下書き用紙",
       "yue-Hant-HK": "最少步草稿紙", ko: "최소 회전 연습지", fr: "Feuilles de brouillon FMC", es: "Hojas de borrador FMC",
     };
+    await page.getByRole("radio", { name: "小纸条", exact: true }).check();
     await page.setViewportSize({ width: 375, height: 812 });
     for (const [locale, title] of Object.entries(headings)) {
       await page.evaluate(locale => {

@@ -8,10 +8,10 @@ import { LuArrowUpRight, LuFileDown, LuImageDown, LuPrinter, LuRectangleHorizont
 import { PageHeader, Surface } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
 import { FmError, type FmErrorCode } from "@/services/333-fm";
-import { ScratchPreview, ScratchSheet } from "./ScratchSheet";
+import { ScratchOutput, ScratchPreview } from "./ScratchSheet";
 import { SourcePicker } from "./SourcePicker";
 import { createScratchBatch, type ImportRequest, type ScratchBatch, type ScratchScramble } from "./scrambles";
-import { corners, orientations, defaultSheetSettings, loadSheetSettings, notationLineOptions, saveSheetSettings, sheetSizeLimits, writingBoxOptions, type SheetSettings } from "./settings";
+import { corners, orientations, defaultSheetSettings, loadSheetSettings, notationLineOptions, saveSheetSettings, sheetModes, sheetSizeLimits, writingBoxOptions, type SheetSettings } from "./settings";
 import styles from "./FmcScratchSheet.module.css";
 
 const sizeFields = [
@@ -51,6 +51,18 @@ function PaperSettings({ settings, onChange, disabled }: {
   return (
     <Surface as="section" aria-labelledby="fmc-settings-heading" className={styles.panel}>
       <Heading as="h2" size="md" id="fmc-settings-heading">{t("fmc.paperSettings")}</Heading>
+      <fieldset disabled={disabled}>
+        <legend className={styles.legend}>{t("fmc.sheetMode")}</legend>
+        <div className={styles.paperOptions}>
+          {sheetModes.map(value => (
+            <label key={value} className={styles.option}>
+              <input type="radio" name="fmc-sheet-mode" value={value} checked={settings.mode === value} onChange={() => onChange({ ...settings, mode: value })} />
+              <span>{t(`fmc.sheetMode.${value}`)}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {settings.mode === "slip" && <p className={styles.hint}>{t("fmc.slipHint")}</p>}
       <fieldset disabled={disabled}>
         <legend className={styles.legend}>{t("fmc.orientation")}</legend>
         <div className={styles.paperOptions}>
@@ -214,6 +226,8 @@ export function FmcScratchSheetView() {
     try {
       const images = Array.from(root.querySelectorAll("img"));
       await Promise.all([document.fonts.ready, ...images.map(image => image.decode())]);
+      // Allow font measurements and slip pagination to settle before capturing or printing.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (!root.isConnected) return;
       if (action === "print") {
         window.print();
@@ -290,9 +304,7 @@ export function FmcScratchSheetView() {
         </Surface>
       </div>
       {selectedSheets.length > 0 && createPortal(
-        <div id="fmc-print-root" className={styles.printRoot} data-orientation={settings.orientation} ref={printRoot}>
-          {selectedSheets.map(item => <ScratchSheet key={item.id} settings={settings} content={item} />)}
-        </div>,
+        <ScratchOutput settings={settings} sheets={selectedSheets} rootRef={printRoot} />,
         document.body,
       )}
     </>

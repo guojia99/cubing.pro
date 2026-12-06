@@ -1,7 +1,9 @@
+export const sheetModes = ["a4", "slip"] as const;
 export const orientations = ["landscape", "portrait"] as const;
 export const corners = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
 export const notationLineOptions = [1, 2] as const;
 export const writingBoxOptions = [0, 3, 4] as const;
+export type SheetMode = (typeof sheetModes)[number];
 export type Orientation = (typeof orientations)[number];
 export type Corner = (typeof corners)[number];
 export type NotationLines = (typeof notationLineOptions)[number];
@@ -13,6 +15,7 @@ export const a4 = {
 } as const;
 
 export type SheetSettings = {
+  mode: SheetMode;
   orientation: Orientation;
   corner: Corner;
   margin: number;
@@ -27,6 +30,7 @@ export type SheetSettings = {
 
 export const SHEET_SETTINGS_KEY = "cubing-pro:fmc-scratch-sheet:v1";
 export const defaultSheetSettings: SheetSettings = {
+  mode: "a4",
   orientation: "landscape",
   corner: "top-left",
   margin: 6,
@@ -56,6 +60,7 @@ export function normalizeSheetSettings(value: unknown): SheetSettings {
   if (!value || typeof value !== "object") return { ...defaultSheetSettings };
   const stored = value as Partial<SheetSettings>;
   return {
+    mode: sheetModes.find(value => value === stored.mode) ?? defaultSheetSettings.mode,
     orientation: orientations.find(value => value === stored.orientation) ?? defaultSheetSettings.orientation,
     corner: corners.find(value => value === stored.corner) ?? defaultSheetSettings.corner,
     margin: sizeInRange(stored.margin, sheetSizeLimits.margin, defaultSheetSettings.margin),

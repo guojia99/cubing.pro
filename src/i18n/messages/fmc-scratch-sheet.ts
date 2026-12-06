@@ -2,7 +2,7 @@ import type { Locale } from "../locales";
 
 // Column order: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
-  "fmc.description": ["无需登录，可从 333.fm 导入打乱或用 csTimer 随机生成。每条打乱占一张 A4 草稿纸。", "Import scrambles from 333.fm without signing in, or generate one with csTimer. Each scramble gets its own A4 sheet.", "ログインせずに 333.fm からスクランブルを取り込むか、csTimer で生成できます。スクランブルごとに A4 用紙を 1 枚使います。", "唔使登入，可以由 333.fm 匯入打亂，或者用 csTimer 隨機生成。每條打亂用一張 A4 草稿紙。", "로그인 없이 333.fm에서 스크램블을 가져오거나 csTimer로 생성하세요. 스크램블마다 A4 용지 한 장을 사용합니다.", "Importez des mélanges de 333.fm sans connexion ou générez-en un avec csTimer. Chaque mélange occupe une feuille A4.", "Importa mezclas de 333.fm sin iniciar sesión o genera una con csTimer. Cada mezcla ocupa una hoja A4."],
+  "fmc.description": ["无需登录，可从 333.fm 导入打乱或用 csTimer 随机生成。支持 A4 草稿纸和小纸条。", "Import scrambles from 333.fm without signing in, or generate one with csTimer. Choose A4 scratch sheets or compact slips.", "ログインせずに 333.fm からスクランブルを取り込むか、csTimer で生成できます。A4 用紙とコンパクトなスクランブル用紙に対応しています。", "唔使登入，可以由 333.fm 匯入打亂，或者用 csTimer 隨機生成。支援 A4 草稿紙同小紙條。", "로그인 없이 333.fm에서 스크램블을 가져오거나 csTimer로 생성하세요. A4 연습지와 작은 스크램블 쪽지를 지원합니다.", "Importez des mélanges de 333.fm sans connexion ou générez-en un avec csTimer. Choisissez des feuilles A4 ou des fiches compactes.", "Importa mezclas de 333.fm sin iniciar sesión o genera una con csTimer. Elige hojas A4 o tiras compactas."],
   "fmc.source": ["打乱来源", "Scramble source", "スクランブルの取得元", "打亂來源", "스크램블 출처", "Source des mélanges", "Origen de las mezclas"],
   "fmc.mode.link": ["粘贴链接", "Paste link", "リンク", "貼上連結", "링크 붙여넣기", "Coller un lien", "Pegar enlace"],
   "fmc.mode.practice": ["练习本", "Practice", "練習ノート", "練習簿", "연습장", "Entraînement", "Práctica"],
@@ -30,7 +30,11 @@ const messages = {
   "fmc.emptyList": ["没有找到可选的项目。", "No entries found.", "選べる項目が見つかりません。", "搵唔到可揀嘅項目。", "선택할 항목이 없습니다.", "Aucune entrée trouvée.", "No se encontraron opciones."],
   "fmc.retry": ["重试", "Retry", "再試行", "再試", "다시 시도", "Réessayer", "Reintentar"],
   "fmc.upcoming": ["{name}（未开始）", "{name} (upcoming)", "{name}（開催前）", "{name}（未開始）", "{name} (시작 전)", "{name} (à venir)", "{name} (próximamente)"],
-  "fmc.paperSettings": ["A4 纸张设置", "A4 paper settings", "A4 用紙の設定", "A4 紙張設定", "A4 용지 설정", "Réglages du papier A4", "Ajustes del papel A4"],
+  "fmc.paperSettings": ["纸张设置", "Paper settings", "用紙の設定", "紙張設定", "용지 설정", "Réglages du papier", "Ajustes del papel"],
+  "fmc.sheetMode": ["纸张模式", "Sheet mode", "用紙モード", "紙張模式", "용지 모드", "Format de feuille", "Modo de hoja"],
+  "fmc.sheetMode.a4": ["A4 草稿纸", "A4 scratch sheet", "A4 下書き用紙", "A4 草稿紙", "A4 연습지", "Brouillon A4", "Hoja de borrador A4"],
+  "fmc.sheetMode.slip": ["小纸条", "Compact slip", "コンパクト用紙", "小紙條", "작은 쪽지", "Fiche compacte", "Tira compacta"],
+  "fmc.slipHint": ["小纸条按内容自动裁切。批量打印和 PDF 在 A4 上排列，纸条之间带裁切虚线。", "Slips fit their content. Batch printing and PDFs arrange slips on A4 pages with dashed cutting lines.", "用紙のサイズは内容に合わせて調整されます。一括印刷と PDF は A4 に配置され、用紙の間に切り取り用の破線が付きます。", "小紙條會按內容自動裁切。批量列印同 PDF 會排喺 A4 紙上，紙條之間有裁切虛線。", "쪽지는 내용에 맞게 크기가 조절됩니다. 일괄 인쇄와 PDF는 A4에 쪽지를 배치하고 사이에 절취선을 표시합니다.", "Les fiches s’adaptent au contenu. L’impression et les PDF par lots les disposent sur des pages A4 avec des pointillés de découpe.", "Las tiras se ajustan al contenido. La impresión y los PDF por lotes las distribuyen en páginas A4 con líneas de corte discontinuas."],
   "fmc.orientation": ["纸张方向", "Orientation", "用紙の向き", "紙張方向", "용지 방향", "Orientation", "Orientación"],
   "fmc.orientation.landscape": ["横向", "Landscape", "横向き", "橫向", "가로", "Paysage", "Horizontal"],
   "fmc.orientation.portrait": ["竖向", "Portrait", "縦向き", "直向", "세로", "Portrait", "Vertical"],
