@@ -28,6 +28,7 @@ algs.randomPick.countdown algs.practiceConfig.importFailed home.thanks.expand
 advertisement.notFoundDesc changelog.frontendCount changelog.backendCount
 fr.steps.triggerHint fr.error.parse fr.practice.liveInvalid wca.player.pageTitle
 wca.playerDetails.avatarAlt wca.litCities.fullscreenTitle wca.results.noEventResults
+wca.customRanking.progress wca.customRanking.rankedCount
 wca.milestone.overseasDestinationTag wca.milestone.desc.nth_competition
 wca.milestone.desc.improvement_both wca.milestone.desc.improvement_single
 wca.milestone.desc.improvement_avg wca.milestone.desc.bld_single

@@ -22,20 +22,32 @@ export function LocalizedMetadata() {
     const route = matchRoute(browserPath === "/" ? "/welcome" : browserPath);
     const routeKey = route ? getShellRouteKey(route.id) : undefined;
     const title = translateShell(locale, routeKey ?? "shell.notFound.title");
-
-    if (!route || !PAGE_OWNED_TITLES.has(route.id)) {
-      document.title = `${title} · Cubing Pro`;
-    }
-
-    let description = document.head.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (!description) {
-      description = document.createElement("meta");
-      description.name = "description";
-      document.head.appendChild(description);
-    }
-    description.content = route
+    const tabTitle = `${title} · Cubing Pro`;
+    const description = route
       ? translateShell(locale, "shell.metadata.description").replace("{title}", () => title)
       : translateShell(locale, "shell.notFound.description");
+    const ownsTitle = route && PAGE_OWNED_TITLES.has(route.id);
+
+    function syncMetadata() {
+      if (window.location.pathname !== browserPath) return;
+      if (!ownsTitle && document.head.querySelector("title") && document.title !== tabTitle) {
+        document.title = tabTitle;
+      }
+      for (const element of document.head.querySelectorAll<HTMLMetaElement>('meta[name="description"]')) {
+        if (element.content !== description) element.content = description;
+      }
+    }
+
+    // Next may insert or replace the route metadata after the locale has loaded.
+    const observer = new MutationObserver(syncMetadata);
+    observer.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ["content"],
+    });
+    syncMetadata();
+    return () => observer.disconnect();
   }, [locale, pathname]);
 
   return null;

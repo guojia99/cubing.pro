@@ -46,6 +46,7 @@ import { ProportionEstimationView } from "@/views/Wca/ProportionEstimation";
 import { WcaCompsView } from "@/views/Wca/WcaComps/WcaCompsView";
 import { WcaPlayersSearchView } from "@/views/Wca/WcaPlayersSearchView";
 import { WcaStatisticsView } from "@/views/Wca/Statistics";
+import { WcaCustomRankingView } from "@/views/Wca/CustomRanking/WcaCustomRankingView";
 import { GcCompetitionsView } from "@/views/GroupCompetitions/Competitions/GcCompetitionsView";
 import { GcEventsView } from "@/views/GroupCompetitions/Events/GcEventsView";
 import { GcPktimerView } from "@/views/GroupCompetitions/Pktimer/GcPktimerView";
@@ -164,6 +165,8 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <WcaPlayersSearchView />;
     case "wca-statistics":
       return <WcaStatisticsView />;
+    case "wca-custom-ranking":
+      return <WcaCustomRankingView />;
     case "wca-proportion-estimation":
       return <ProportionEstimationView />;
     case "gc-events":

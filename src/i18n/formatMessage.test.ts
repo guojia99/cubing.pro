@@ -42,7 +42,7 @@ test("formatMessage selects grammar before one-pass literal interpolation", () =
 
 test("real root tf formats all registered plural keys with 1 and 2 while plain t stays raw", () => {
   const keys = [...Object.keys(pluralMessages), ...Object.keys(pluralFragments)] as MessageKey[];
-  assert.equal(new Set(keys).size, 118);
+  assert.equal(new Set(keys).size, 119);
   for (const { key: locale } of SUPPORTED_LOCALES) {
     for (const key of keys) {
       const source = catalogs[locale][key];

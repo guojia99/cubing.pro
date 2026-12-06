@@ -73,6 +73,7 @@ const routeNames = {
   "wca-players": ["选手搜索", "Competitor search", "選手検索", "選手搜尋", "선수 검색", "Recherche de compétiteurs", "Buscar competidores"],
   "wca-proportion-estimation": ["比例拟合", "Proportion estimation", "比率推定", "比例估算", "비율 추정", "Estimation des proportions", "Estimación de proporciones"],
   "wca-statistics": ["WCA 统计", "WCA statistics", "WCA 統計", "WCA 統計", "WCA 통계", "Statistiques WCA", "Estadísticas WCA"],
+  "wca-custom-ranking": ["自定义最佳成绩榜单", "Custom personal best rankings", "自己ベストのカスタムランキング", "自訂最佳成績排行榜", "사용자 지정 개인 최고 기록 순위", "Classement personnalisé des records personnels", "Clasificación personalizada de marcas personales"],
   "competition-detail": ["赛事详情", "Competition details", "大会詳細", "賽事詳情", "대회 상세", "Détails de la compétition", "Detalles de la competición"],
   "player-detail": ["站内选手", "Community competitor", "コミュニティ選手", "站內選手", "커뮤니티 선수", "Compétiteur de la communauté", "Competidor de la comunidad"],
   "gc-static": ["排行", "Rankings", "ランキング", "排行榜", "순위", "Classements", "Clasificaciones"],

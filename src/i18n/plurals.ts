@@ -36,6 +36,7 @@ export const pluralMessages = {
   "algs.batchCustom.pendingCount": ["count", ["{count} formula to fill this session", "{count} formulas to fill this session"], ["{count} formule pour remplir cette session", "{count} formules pour remplir cette session"], ["{count} fórmula para llenar en esta sesión", "{count} fórmulas para llenar en esta sesión"]],
   "home.thanks.count": ["count", ["{count} supporter", "{count} supporters"], ["{count} supporter", "{count} supporters"], ["Seguidor de {count}", "Seguidores de {count}"]],
   "wca.comps.resultCount": ["count", ["{count} competition", "{count} competitions"], ["Compétition {count}", "Compétitions {count}"], ["Competencia {count}", "Competencias {count}"]],
+  "wca.customRanking.detected": ["count", ["Found {count} WCA ID", "Found {count} WCA IDs"], ["{count} identifiant WCA trouvé", "{count} identifiants WCA trouvés"], ["Se detectó {count} ID de la WCA", "Se detectaron {count} ID de la WCA"]],
   "wca.comps.filteredByEvents": ["count", ["Filtered by {count} event", "Filtered by {count} events"], ["Filtré par {count} épreuve", "Filtré par {count} épreuves"], ["Filtrado por {count} evento", "Filtrado por {count} eventos"]],
   "wca.comps.days": ["count", ["{count} day", "{count} days"], ["Jour {count}", "Jours {count}"], ["Día {count}", "Días {count}"]],
   "wca.results.prStreakCount": ["count", ["{count} comp", "{count} comps"], ["Compétition {count}", "Compétitions {count}"], ["Competición {count}", "Competiciones {count}"]],

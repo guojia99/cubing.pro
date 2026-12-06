@@ -438,6 +438,7 @@ interface Records {
 
 export interface WcaProfilePerson {
   person: Person;
+  personal_records: PersonalRecords;
 }
 export interface CompGeo {
   iso2: string;

@@ -51,7 +51,7 @@ export function get333MBFResult(inValue: number): {
   seconds: number;
   formattedTime: string;
 } {
-  const str = inValue.toString().padStart(7, '0'); // 确保至少7位
+  const str = inValue.toString().padStart(9, '0');
   const diff = parseInt(str.substring(0, 2), 10); // DD
   const timePart = str.substring(2, 7); // TTTTT
   const missed = parseInt(str.substring(7), 10); // MM
@@ -71,7 +71,7 @@ export function get333MBFResult(inValue: number): {
 }
 
 /**
- * 解析 333mbo 成绩（与 333mbf 同格式，但 99999 表示未知时间，用于排序比较）
+ * 解析 333mbo 成绩，包括历史记录中的 1 SS AA TTTTT 编码。
  */
 export function get333MBOResult(inValue: number): {
   solved: number;
@@ -79,20 +79,13 @@ export function get333MBOResult(inValue: number): {
   seconds: number;
   formattedTime: string;
 } {
-  const str = inValue.toString().padStart(7, '0');
-  const diff = parseInt(str.substring(0, 2), 10);
-  const timePart = str.substring(2, 7);
-  const missed = parseInt(str.substring(7) || '0', 10);
-
-  let seconds: number;
-  if (timePart === '99999') {
-    seconds = 99999; // 333mbo 中 99999 表示未知时间
-  } else {
-    seconds = parseInt(timePart, 10);
-  }
-
-  const solved = 99 - diff + missed;
-  const attempted = solved + missed;
+  const str = inValue.toString().padStart(9, '0');
+  const legacy = str.length === 10;
+  const difference = 99 - Number(legacy ? str.slice(1, 3) : str.slice(0, 2));
+  const missed = legacy ? 0 : Number(str.slice(7));
+  const solved = difference + missed;
+  const attempted = legacy ? Number(str.slice(3, 5)) : solved + missed;
+  const seconds = Number(legacy ? str.slice(5) : str.slice(2, 7));
   const formattedTime = seconds === 99999 ? '?' : secondTimeFormat(seconds, true);
 
   return { solved, attempted, seconds, formattedTime };

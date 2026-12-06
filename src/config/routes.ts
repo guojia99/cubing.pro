@@ -82,6 +82,7 @@ export const APP_ROUTES: AppRoute[] = [
   { id: "wca-players", name: "选手搜索", pattern: "/wca/players", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/Players.tsx", tags: ["wca"] },
   { id: "wca-proportion-estimation", name: "比例拟合", pattern: "/wca/proportion-estimation", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/ProportionEstimation.tsx", tags: ["wca"] },
   { id: "wca-statistics", name: "WCA 统计", pattern: "/wca/statistics", implType: "api-driven", renderMode: "tab-shell", pageComponent: "WCA/Statistics/index.tsx", tags: ["wca"] },
+  { id: "wca-custom-ranking", name: "自定义最佳成绩榜单", pattern: "/wca/custom-ranking", implType: "api-driven", renderMode: "client-spa", pageComponent: "Wca/CustomRanking/WcaCustomRankingView.tsx", tags: ["wca"] },
   { id: "competition-detail", name: "赛事详情", pattern: "/competition/:id", implType: "hybrid", renderMode: "tab-shell", pageComponent: "Competition/Competition.tsx" },
   { id: "player-detail", name: "站内选手", pattern: "/player/:id", implType: "api-driven", renderMode: "client-spa", pageComponent: "Player/Player.tsx" },
   { id: "gc-static", name: "排行", pattern: "/group-competitions/static", implType: "api-driven", renderMode: "tab-shell", pageComponent: "Static/Static.tsx" },
