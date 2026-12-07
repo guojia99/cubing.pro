@@ -2,7 +2,7 @@ import type { Locale } from "../locales";
 
 // Column order: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
-  "fmc.description": ["无需登录，可从 333.fm 导入打乱或用 csTimer 随机生成。支持 A4 草稿纸和小纸条。", "Import scrambles from 333.fm without signing in, or generate one with csTimer. Choose A4 scratch sheets or compact slips.", "ログインせずに 333.fm からスクランブルを取り込むか、csTimer で生成できます。A4 用紙とコンパクトなスクランブル用紙に対応しています。", "唔使登入，可以由 333.fm 匯入打亂，或者用 csTimer 隨機生成。支援 A4 草稿紙同小紙條。", "로그인 없이 333.fm에서 스크램블을 가져오거나 csTimer로 생성하세요. A4 연습지와 작은 스크램블 쪽지를 지원합니다.", "Importez des mélanges de 333.fm sans connexion ou générez-en un avec csTimer. Choisissez des feuilles A4 ou des fiches compactes.", "Importa mezclas de 333.fm sin iniciar sesión o genera una con csTimer. Elige hojas A4 o tiras compactas."],
+  "fmc.description": ["无需登录，可从 333.fm 导入打乱或用 csTimer 随机生成。支持 A4 草稿纸、小纸条和试卷。", "Import scrambles from 333.fm without signing in, or generate one with csTimer. Choose A4 scratch sheets, compact slips, or exam sheets.", "ログインせずに 333.fm からスクランブルを取り込むか、csTimer で生成できます。A4 下書き用紙、コンパクト用紙、解答用紙に対応しています。", "唔使登入，可以由 333.fm 匯入打亂，或者用 csTimer 隨機生成。支援 A4 草稿紙、小紙條同試卷。", "로그인 없이 333.fm에서 스크램블을 가져오거나 csTimer로 생성하세요. A4 연습지, 작은 쪽지, 시험지를 지원합니다.", "Importez des mélanges de 333.fm sans connexion ou générez-en un avec csTimer. Choisissez un brouillon A4, une fiche compacte ou une feuille d’épreuve.", "Importa mezclas de 333.fm sin iniciar sesión o genera una con csTimer. Elige hojas de borrador A4, tiras compactas u hojas de examen."],
   "fmc.source": ["打乱来源", "Scramble source", "スクランブルの取得元", "打亂來源", "스크램블 출처", "Source des mélanges", "Origen de las mezclas"],
   "fmc.mode.link": ["粘贴链接", "Paste link", "リンク", "貼上連結", "링크 붙여넣기", "Coller un lien", "Pegar enlace"],
   "fmc.mode.practice": ["练习本", "Practice", "練習ノート", "練習簿", "연습장", "Entraînement", "Práctica"],
@@ -34,7 +34,28 @@ const messages = {
   "fmc.sheetMode": ["纸张模式", "Sheet mode", "用紙モード", "紙張模式", "용지 모드", "Format de feuille", "Modo de hoja"],
   "fmc.sheetMode.a4": ["A4 草稿纸", "A4 scratch sheet", "A4 下書き用紙", "A4 草稿紙", "A4 연습지", "Brouillon A4", "Hoja de borrador A4"],
   "fmc.sheetMode.slip": ["小纸条", "Compact slip", "コンパクト用紙", "小紙條", "작은 쪽지", "Fiche compacte", "Tira compacta"],
+  "fmc.sheetMode.exam": ["A4 试卷", "A4 exam sheet", "A4 解答用紙", "A4 試卷", "A4 시험지", "Feuille d’épreuve A4", "Hoja de examen A4"],
   "fmc.slipHint": ["小纸条按内容自动裁切。批量打印和 PDF 在 A4 上排列，纸条之间带裁切虚线。", "Slips fit their content. Batch printing and PDFs arrange slips on A4 pages with dashed cutting lines.", "用紙のサイズは内容に合わせて調整されます。一括印刷と PDF は A4 に配置され、用紙の間に切り取り用の破線が付きます。", "小紙條會按內容自動裁切。批量列印同 PDF 會排喺 A4 紙上，紙條之間有裁切虛線。", "쪽지는 내용에 맞게 크기가 조절됩니다. 일괄 인쇄와 PDF는 A4에 쪽지를 배치하고 사이에 절취선을 표시합니다.", "Les fiches s’adaptent au contenu. L’impression et les PDF par lots les disposent sur des pages A4 avec des pointillés de découpe.", "Las tiras se ajustan al contenido. La impresión y los PDF por lotes las distribuyen en páginas A4 con líneas de corte discontinuas."],
+  "fmc.examHint": ["每条打乱生成一张 A4 竖向试卷。", "Each scramble gets its own A4 portrait sheet.", "スクランブルごとに A4 縦の解答用紙を1枚作成します。", "每條打亂會生成一張 A4 直向試卷。", "스크램블마다 A4 세로 시험지 한 장이 만들어집니다.", "Chaque mélange occupe une feuille A4 en orientation portrait.", "Cada mezcla ocupa una hoja A4 en orientación vertical."],
+  "fmc.exam.event": ["最少步还原", "Fewest Moves", "最少手数", "最少步還原", "최소 회전", "Moins de mouvements", "Menos movimientos"],
+  "fmc.exam.rule.time": ["作答时间为 60 分钟。", "You have 60 minutes to write your solution.", "解答時間は60分です。", "作答時間係 60 分鐘。", "풀이 시간은 60분입니다.", "Vous avez 60 minutes pour rédiger votre solution.", "Dispones de 60 minutos para escribir tu solución."],
+  "fmc.exam.rule.writing": ["每条横线写一步。要作废某一步，请将它涂黑。", "Write one move on each line. Black out any move you want to remove.", "各記入欄に1手ずつ書き、取り消す手は塗りつぶしてください。", "每條橫線寫一步。要刪走某一步，就塗黑佢。", "한 줄에 한 동작씩 쓰세요. 지울 동작은 검게 칠하세요.", "Écrivez un mouvement par trait. Noircissez tout mouvement à supprimer.", "Escribe un movimiento por línea. Tacha por completo los que quieras eliminar."],
+  "fmc.exam.rule.derive": ["解法不得直接从打乱公式的任何部分推导。", "Do not derive your solution directly from any part of the scramble.", "スクランブルのどの部分からも直接解法を導き出してはいけません。", "解法唔可以直接由打亂公式嘅任何部分推導。", "스크램블의 일부를 직접 이용해 풀이를 만들어서는 안 됩니다.", "Ne déduisez pas directement votre solution d’une partie du mélange.", "No deduzcas tu solución directamente de ninguna parte de la mezcla."],
+  "fmc.exam.rule.limit": ["解法最多写 {max} 步，整体转动也计入这个上限。", "Write at most {max} moves, counting cube rotations toward the limit.", "持ち替えを含め、{max}手以内で解答してください。", "解法最多寫 {max} 步，整體轉動都計入呢個上限。", "큐브 전체 회전을 포함해 최대 {max}동작까지 쓸 수 있습니다.", "Limitez la solution à {max} mouvements, rotations du cube comprises.", "Escribe un máximo de {max} movimientos, incluidas las rotaciones del cubo."],
+  "fmc.exam.rule.count": ["成绩按 OBTM（外层块转动指标）计步。", "Your score is measured in OBTM.", "結果は OBTM で数えます。", "成績按 OBTM（外層塊轉動指標）計步。", "기록은 OBTM으로 계산합니다.", "Le résultat est compté en OBTM.", "El resultado se mide en OBTM."],
+  "fmc.exam.rule.notation": ["请用 WCA 规则第 12 章允许的记号，可参考下表。", "Use the notation allowed by Article 12 of the WCA Regulations. See the examples below.", "WCA 競技規則第12条で認められた記号を使ってください。例は下の表を参照してください。", "請用 WCA 規則第 12 章准用嘅記號，可以參考下表。", "WCA 규정 제12조에서 허용하는 표기법을 사용하세요. 아래 예시를 참고하세요.", "Utilisez la notation autorisée par l’article 12 du règlement WCA. Voir les exemples ci-dessous.", "Usa la notación permitida en el artículo 12 del Reglamento de la WCA. Consulta los ejemplos de abajo."],
+  "fmc.exam.faceTurns": ["单层转动", "Face turns", "面の回転", "單層轉動", "면 회전", "Tours de face", "Giros de cara"],
+  "fmc.exam.rotations": ["整体转动", "Cube rotations", "持ち替え", "整體轉動", "큐브 전체 회전", "Rotations du cube", "Rotaciones del cubo"],
+  "fmc.exam.clockwise": ["顺时针", "Clockwise", "時計回り", "順時針", "시계 방향", "Sens horaire", "Horario"],
+  "fmc.exam.counterclockwise": ["逆时针", "Counterclockwise", "反時計回り", "逆時針", "반시계 방향", "Sens antihoraire", "Antihorario"],
+  "fmc.exam.halfTurn": ["180 度", "180°", "180 度", "180 度", "180도", "180°", "180°"],
+  "fmc.exam.competitor": ["选手姓名", "Competitor", "競技者名", "選手姓名", "참가자 이름", "Compétiteur", "Competidor"],
+  "fmc.exam.registrantId": ["选手编号", "Registrant ID", "参加者番号", "選手編號", "참가 번호", "Nº d’inscription", "N.º de inscripción"],
+  "fmc.exam.grading": ["裁判填写", "For the grader", "採点者記入欄", "裁判填寫", "채점자 기입란", "Réservé au correcteur", "Para el juez"],
+  "fmc.exam.grader": ["阅卷人", "Grader", "採点者", "閱卷人", "채점자", "Correcteur", "Juez"],
+  "fmc.exam.result": ["成绩", "Result", "結果", "成績", "기록", "Résultat", "Resultado"],
+  "fmc.exam.scramble": ["打乱", "Scramble", "スクランブル", "打亂", "스크램블", "Mélange", "Mezcla"],
+  "fmc.exam.answers": ["答题区", "Solution area", "解答欄", "答題區", "답안란", "Zone de réponse", "Zona de respuesta"],
   "fmc.orientation": ["纸张方向", "Orientation", "用紙の向き", "紙張方向", "용지 방향", "Orientation", "Orientación"],
   "fmc.orientation.landscape": ["横向", "Landscape", "横向き", "橫向", "가로", "Paysage", "Horizontal"],
   "fmc.orientation.portrait": ["竖向", "Portrait", "縦向き", "直向", "세로", "Portrait", "Vertical"],
@@ -87,7 +108,7 @@ const messages = {
   "fmc.error.invalidData": ["无法读取 333.fm 返回的数据或打乱。", "Could not read the data or scrambles returned by 333.fm.", "333.fm から受け取ったデータまたはスクランブルを読み取れませんでした。", "讀唔到 333.fm 傳返嚟嘅資料或者打亂。", "333.fm이 반환한 데이터나 스크램블을 읽을 수 없습니다.", "Impossible de lire les données ou les mélanges reçus de 333.fm.", "No se pudieron leer los datos o las mezclas de 333.fm."],
   "fmc.error.diagramFailed": ["无法生成打乱或打乱图，请重试。", "Could not generate the scramble or diagram. Try again.", "スクランブルまたは図を生成できませんでした。もう一度お試しください。", "生成唔到打亂或者打亂圖，請再試。", "스크램블이나 전개도를 생성할 수 없습니다. 다시 시도하세요.", "Impossible de générer le mélange ou le schéma. Réessayez.", "No se pudo generar la mezcla o su diagrama. Inténtalo de nuevo."],
   "fmc.error.printFailed": ["无法准备打印，请重试。", "Could not prepare the sheets for printing. Try again.", "印刷の準備ができませんでした。もう一度お試しください。", "準備唔到列印，請再試。", "인쇄를 준비할 수 없습니다. 다시 시도하세요.", "Impossible de préparer les feuilles à l’impression. Réessayez.", "No se pudieron preparar las hojas para imprimir. Inténtalo de nuevo."],
-  "fmc.error.exportFailed": ["无法导出草稿纸，请重试。", "Could not export the sheets. Try again.", "用紙を保存できませんでした。もう一度お試しください。", "匯出唔到草稿紙，請再試。", "연습지를 내보낼 수 없습니다. 다시 시도하세요.", "Impossible d’exporter les feuilles. Réessayez.", "No se pudieron exportar las hojas. Inténtalo de nuevo."],
+  "fmc.error.exportFailed": ["无法导出，请重试。", "Could not export the sheets. Try again.", "用紙を保存できませんでした。もう一度お試しください。", "匯出唔到，請再試。", "용지를 내보낼 수 없습니다. 다시 시도하세요.", "Impossible d’exporter les feuilles. Réessayez.", "No se pudieron exportar las hojas. Inténtalo de nuevo."],
 } as const satisfies Record<string, readonly [string, string, string, string, string, string, string]>;
 
 type FmcMessageKey = keyof typeof messages;

@@ -28,7 +28,7 @@ algs.randomPick.countdown algs.practiceConfig.importFailed home.thanks.expand
 advertisement.notFoundDesc changelog.frontendCount changelog.backendCount
 fr.steps.triggerHint fr.error.parse fr.practice.liveInvalid wca.player.pageTitle
 wca.playerDetails.avatarAlt wca.litCities.fullscreenTitle wca.results.noEventResults
-wca.customRanking.progress wca.customRanking.rankedCount
+wca.customRanking.progress wca.customRanking.rankedCount wca.diyRanking.deleteConfirm
 wca.milestone.overseasDestinationTag wca.milestone.desc.nth_competition
 wca.milestone.desc.improvement_both wca.milestone.desc.improvement_single
 wca.milestone.desc.improvement_avg wca.milestone.desc.bld_single
@@ -71,7 +71,7 @@ adminManagement.userCubeIdTitle adminManagement.userQqTitle adminManagement.user
 adminManagement.permissionsTitle adminManagement.mergeUserTitle adminManagement.organizerName
 finishing.organizerOption forum.replyTo forum.setScope
 fmc.upcoming fmc.selected fmc.includeScramble fmc.scrambleNumber
-fmc.title.practice fmc.title.numbered fmc.title.random
+fmc.title.practice fmc.title.numbered fmc.title.random fmc.exam.rule.limit
 `.trim().split(/\s+/);
 
 test("audit covers every parameterized key in the complete root catalogs", () => {

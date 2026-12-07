@@ -4,7 +4,7 @@ type Translations = readonly [string, string, string, string, string, string, st
 
 // Column order: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
-  "shell.notFound.title": ["这里暂时没有内容", "Nothing here yet", "ページが見つかりません", "呢度暫時冇內容", "페이지를 찾을 수 없습니다", "Aucun contenu ici pour le moment", "Todavía no hay contenido aquí"],
+  "shell.notFound.title": ["找不到页面", "Page not found", "ページが見つかりません", "搵唔到呢個頁面", "페이지를 찾을 수 없습니다", "Page introuvable", "Página no encontrada"],
   "shell.notFound.description": ["页面可能已移动，或尚未开放。回到首页继续探索公式、赛事与工具。", "This page may have moved or is not available yet. Return home to explore algorithms, competitions and tools.", "ページが移動したか、まだ公開されていません。ホームに戻って、手順や大会、ツールをご覧ください。", "頁面可能搬咗，或者仲未開放。返首頁繼續探索公式、比賽同工具。", "페이지가 이동했거나 아직 공개되지 않았습니다. 홈에서 해법, 대회, 도구를 살펴보세요.", "Cette page a peut-être été déplacée ou n’est pas encore disponible. Retrouvez les algorithmes, compétitions et outils à l’accueil.", "Es posible que la página se haya movido o aún no esté disponible. Vuelve al inicio para explorar algoritmos, competiciones y herramientas."],
   "shell.home": ["返回首页", "Back to home", "ホームに戻る", "返首頁", "홈으로 돌아가기", "Retour à l’accueil", "Volver al inicio"],
   "shell.algorithms": ["浏览公式库", "Browse algorithms", "手順を見る", "睇公式庫", "해법 둘러보기", "Voir les algorithmes", "Explorar algoritmos"],
@@ -74,6 +74,7 @@ const routeNames = {
   "wca-proportion-estimation": ["比例拟合", "Proportion estimation", "比率推定", "比例估算", "비율 추정", "Estimation des proportions", "Estimación de proporciones"],
   "wca-statistics": ["WCA 统计", "WCA statistics", "WCA 統計", "WCA 統計", "WCA 통계", "Statistiques WCA", "Estadísticas WCA"],
   "wca-custom-ranking": ["自定义最佳成绩榜单", "Custom personal best rankings", "自己ベストのカスタムランキング", "自訂最佳成績排行榜", "사용자 지정 개인 최고 기록 순위", "Classement personnalisé des records personnels", "Clasificación personalizada de marcas personales"],
+  "wca-diy-ranking": ["WCA DIY 榜单", "WCA DIY rankings", "WCA DIY ランキング", "WCA DIY 榜單", "WCA DIY 순위", "Classements WCA DIY", "Clasificaciones WCA DIY"],
   "competition-detail": ["赛事详情", "Competition details", "大会詳細", "賽事詳情", "대회 상세", "Détails de la compétition", "Detalles de la competición"],
   "player-detail": ["站内选手", "Community competitor", "コミュニティ選手", "站內選手", "커뮤니티 선수", "Compétiteur de la communauté", "Competidor de la comunidad"],
   "gc-static": ["排行", "Rankings", "ランキング", "排行榜", "순위", "Classements", "Clasificaciones"],

@@ -4,6 +4,7 @@ import "antd/dist/reset.css";
 
 import { PageHeader } from "@/components/ui/page";
 import "../competition-ui.css";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
@@ -30,11 +31,27 @@ export function GcStaticView() {
       router.replace("/wca/statistics");
       return;
     }
+    if (tab === "wca_view" && searchParams) {
+      const params = new URLSearchParams({ tab: "results" });
+      const board = searchParams.get("wca_tabs");
+      if (board) {
+        params.set("board", board);
+        const view = searchParams.get(board) ?? "event";
+        if (view !== "event") params.set("tab", view);
+        const event = searchParams.get(`${board}_event`);
+        if (view === "event" && event) params.set("event", event);
+      }
+      router.replace(`/wca/diy-ranking?${params}`);
+    }
   }, [router, searchParams]);
 
   return (
     <div className="competition-page">
-      <PageHeader eyebrow={t('competitionExtra.statistics')} title={t('competitionExtra.resultStatistics')} />
+      <PageHeader
+        eyebrow={t('competitionExtra.statistics')}
+        title={t('competitionExtra.resultStatistics')}
+        actions={<Link href="/wca/diy-ranking">{t("shell.route.wca-diy-ranking")}</Link>}
+      />
       <KinCh isSenior={false} isCountry={false} otherDataFn={undefined} />
     </div>
   );

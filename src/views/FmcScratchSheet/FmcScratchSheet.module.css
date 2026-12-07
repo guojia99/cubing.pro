@@ -26,6 +26,10 @@
   overflow: hidden;
 }
 
+.settingsPanel[data-mode="exam"] {
+  block-size: auto;
+}
+
 .settingsHeading {
   padding: .875rem var(--settings-padding);
   border-bottom: 1px solid var(--border-default);
@@ -205,6 +209,7 @@
   cursor: default;
 }
 
+.sheetModes,
 .writingBoxOptions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -575,7 +580,7 @@
   justify-content: flex-end;
 }
 
-.printPage[data-mode="a4"] > .sheet {
+.printPage:is([data-mode="a4"], [data-mode="exam"]) > .sheet {
   width: 100%;
   height: 100%;
 }

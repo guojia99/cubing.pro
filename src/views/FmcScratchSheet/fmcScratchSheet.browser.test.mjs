@@ -157,7 +157,7 @@ async function importLink(link, title) {
 
 async function verifyDiagrams() {
   const sheets = await printedSheets().evaluateAll(sheets => sheets.map(sheet => ({
-    scramble: sheet.querySelector("p").textContent,
+    scramble: sheet.querySelector("[data-fmc-notation]").textContent,
     image: sheet.querySelector("img").getAttribute("src"),
   })));
   for (const sheet of sheets) {
@@ -598,6 +598,53 @@ try {
     await exportPdf("a4-after-compact", 3, "portrait");
   });
 
+  await check("exam sheets reuse each title and print or download one portrait page per selection", async () => {
+    await page.getByRole("radio", { name: "横向", exact: true }).check();
+    const title = await preview().locator("h3").innerText();
+    await page.getByRole("radio", { name: "A4 试卷", exact: true }).check();
+    assert.equal(await preview().getAttribute("data-orientation"), "portrait");
+    assert.equal(await preview().locator("h3").innerText(), title);
+    assert.equal(await page.getByRole("slider", { name: "页边距", exact: true }).count(), 0);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.mode === "exam", settingsKey);
+
+    await page.getByRole("button", { name: "打乱 3", exact: true }).click();
+    await waitTitle("2018GUOZ01练习14-3");
+    await page.getByRole("checkbox", { name: "选中打乱 2", exact: true }).uncheck();
+    assert.deepEqual(await printedSheets().locator("h3").allTextContents(), ["2018GUOZ01练习14-1", "2018GUOZ01练习14-3"]);
+    assert.deepEqual(await printedSheets().locator("[data-fmc-notation]").allTextContents(), [scrambles[0], scrambles[2]]);
+    assert.equal(await printedPages().count(), 2);
+    await verifyDiagrams();
+    const slots = await printedSheets().locator("[data-fmc-exam-answers]").evaluateAll(grids => grids.map(grid => {
+      const bars = [...grid.children].map(bar => bar.getBoundingClientRect());
+      return [bars.length, new Set(bars.map(bar => bar.x)).size, new Set(bars.map(bar => bar.y)).size];
+    }));
+    assert.deepEqual(slots, [[80, 10, 8], [80, 10, 8]]);
+    await preview().screenshot({ path: join(artifacts, "exam-preview.png") });
+
+    await page.emulateMedia({ media: "print" });
+    const nativePdf = await page.pdf({ path: join(artifacts, "exam-print.pdf"), preferCSSPageSize: true, printBackground: true });
+    await page.emulateMedia({ media: "screen" });
+    const [file] = await downloadFiles(pdfButton());
+    await writeFile(join(artifacts, "exam-export.pdf"), file.bytes);
+    for (const bytes of [nativePdf, file.bytes]) {
+      const pdf = await PDFDocument.load(bytes);
+      assert.equal(pdf.getPageCount(), 2);
+      for (const sheet of pdf.getPages()) {
+        assert.ok(Math.abs(sheet.getWidth() - 210 * 72 / 25.4) < 1);
+        assert.ok(Math.abs(sheet.getHeight() - 297 * 72 / 25.4) < 1);
+      }
+    }
+
+    await page.getByRole("checkbox", { name: "选中打乱 1", exact: true }).uncheck();
+    const [png] = await downloadFiles(imagesButton());
+    assert.equal(png.filename, "FMC-2018GUOZ01练习14-3.png");
+    checkPng(png.bytes, "portrait");
+    await page.getByRole("button", { name: "全选", exact: true }).click();
+    await page.getByRole("radio", { name: "A4 草稿纸", exact: true }).check();
+    assert.equal(await page.getByRole("radio", { name: "横向", exact: true }).isChecked(), true);
+    await page.getByRole("radio", { name: "竖向", exact: true }).check();
+  });
+
   await check("printing waits for image decoding and recovers from preparation failure", async () => {
     await page.evaluate(() => {
       const originalDecode = HTMLImageElement.prototype.decode;
@@ -722,6 +769,7 @@ try {
     assert.ok(source.y + source.height < settings.y && settings.y + settings.height < printPreview.y);
     assert.equal(source.width, settings.width);
     assert.equal(settings.width, printPreview.width);
+    await page.getByRole("radio", { name: "A4 试卷", exact: true }).check();
     for (const [locale, title] of Object.entries(headings)) {
       await page.evaluate(locale => {
         localStorage.setItem("cubing_pro_locale", locale);
@@ -731,6 +779,8 @@ try {
       assert.equal(await page.getByRole("heading", { level: 1 }).innerText(), title);
       assert.doesNotMatch(await page.locator("main").innerText(), /\bfmc\.|shell\.route/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.ok(await preview().locator("[data-fmc-exam-answers]").evaluate(grid =>
+        grid.clientHeight > .35 * grid.closest("[data-fmc-sheet]").clientHeight));
       const bounds = await preview().boundingBox();
       assert.ok(bounds.width > 200 && bounds.x >= 0 && bounds.x + bounds.width <= 375);
     }

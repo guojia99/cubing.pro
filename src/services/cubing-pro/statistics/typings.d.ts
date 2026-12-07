@@ -60,7 +60,7 @@ declare namespace StaticAPI {
   }
 
   export type DiyRankWCAResultStaticsResponse = {
-    data: any, // map[string]DiyRankWCAResult[]
+    data: { [event: string]: DiyRankWCAResult[] },
   }
 
   export type DiyRankKeyValue = {
@@ -69,6 +69,32 @@ declare namespace StaticAPI {
     Description: string,
   }
 
+  type DiyRankingMember = {
+    wca_id: string;
+    name: string;
+    country_id?: string;
+    iso2?: string;
+  };
+
+  type DiyRankingResultsRequest = {
+    event: string;
+    average: boolean;
+    scope: "all" | "first_competition";
+    page: number;
+    size: number;
+  };
+
+  type DiyRankingResult = {
+    id?: number;
+    rank: number;
+    wca_id: string;
+    name: string;
+    score: number;
+    competition_id?: string;
+    competition_name?: string;
+    competition_date?: string;
+    round_type_id?: string;
+  };
 
   interface Player {
     wca_id: string;

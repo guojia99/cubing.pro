@@ -18,6 +18,7 @@ test("saved sheet preferences retain orientation, corner, bold text and independ
     writingBoxSize: 7.5, writingBoxPosition: "beside-image",
   };
   assert.deepEqual(normalizeSheetSettings(settings), settings);
+  assert.deepEqual(normalizeSheetSettings({ ...settings, mode: "exam" }), { ...settings, mode: "exam" });
   assert.deepEqual(normalizeSheetSettings(legacySettings), { ...defaultSheetSettings, ...legacySettings });
   assert.deepEqual(normalizeSheetSettings({ writingBoxes: 3 }), { ...defaultSheetSettings, writingBoxes: 3 });
   assert.deepEqual(normalizeSheetSettings({ diagramWidth: 36 }), { ...defaultSheetSettings, diagramWidth: 36 });

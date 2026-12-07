@@ -61,12 +61,13 @@ export async function getWCAPersonResults(wcaID: string): Promise<WCAResult[]> {
 }
 
 
-export async function getWCAPersons(query: string): Promise<WCAPerson[]> {
+export async function getWCAPersons(query: string, signal?: AbortSignal): Promise<WCAPerson[]> {
   if (query.length >= 32) throw new ClientMessageError('shared.error.queryLength');
   const response = await Request.get<WCAPerson[]>(
-    `/wca/players/${query}`,
+    `/wca/players/${encodeURIComponent(query)}`,
     {
       headers: AuthHeader(),
+      signal,
     },
   );
   return response.data

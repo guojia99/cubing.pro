@@ -11,7 +11,7 @@ import { FmError, type FmErrorCode } from "@/services/333-fm";
 import { ScratchOutput, ScratchPreview } from "./ScratchSheet";
 import { SourcePicker } from "./SourcePicker";
 import { createScratchBatch, type ImportRequest, type ScratchBatch, type ScratchScramble } from "./scrambles";
-import { corners, orientations, defaultSheetSettings, loadSheetSettings, notationLineOptions, saveSheetSettings, sheetModes, sheetSizeLimits, writingBoxOptions, writingBoxPositions, type SheetSettings } from "./settings";
+import { corners, orientations, defaultSheetSettings, examSheetLayout, loadSheetSettings, notationLineOptions, saveSheetSettings, sheetModes, sheetSizeLimits, writingBoxOptions, writingBoxPositions, type SheetSettings } from "./settings";
 import styles from "./FmcScratchSheet.module.css";
 
 const sizeFields = [
@@ -42,19 +42,22 @@ function SizeSlider({ field, label, value, unit, onChange }: {
   );
 }
 
-function PaperSettings({ settings, onChange, disabled }: {
+type PaperSettingsProps = {
   settings: SheetSettings;
   onChange: (settings: SheetSettings) => void;
   disabled: boolean;
-}) {
+};
+
+function PaperSettings({ settings, onChange, disabled }: PaperSettingsProps) {
   const { t } = useI18n();
   return (
-    <Surface as="section" aria-labelledby="fmc-settings-heading" className={`${styles.panel} ${styles.settingsPanel}`} p="0">
+    <Surface as="section" aria-labelledby="fmc-settings-heading" className={`${styles.panel} ${styles.settingsPanel}`}
+      data-mode={settings.mode} p="0">
       <Heading as="h2" size="md" id="fmc-settings-heading" className={styles.settingsHeading}>{t("fmc.paperSettings")}</Heading>
       <div className={styles.settingsScroll} role="group" aria-labelledby="fmc-settings-heading" tabIndex={0}>
         <fieldset disabled={disabled}>
           <legend className={styles.legend}>{t("fmc.sheetMode")}</legend>
-          <div className={styles.paperOptions}>
+          <div className={styles.sheetModes}>
             {sheetModes.map(value => (
               <label key={value} className={styles.option}>
                 <input type="radio" name="fmc-sheet-mode" value={value} checked={settings.mode === value} onChange={() => onChange({ ...settings, mode: value })} />
@@ -63,95 +66,106 @@ function PaperSettings({ settings, onChange, disabled }: {
             ))}
           </div>
         </fieldset>
-        {settings.mode === "slip" && <p className={styles.hint}>{t("fmc.slipHint")}</p>}
-        <fieldset disabled={disabled}>
-          <legend className={styles.legend}>{t("fmc.orientation")}</legend>
-          <div className={styles.paperOptions}>
-            {orientations.map(value => {
-              const Icon = value === "landscape" ? LuRectangleHorizontal : LuRectangleVertical;
-              return (
-                <label key={value} className={styles.option}>
-                  <input type="radio" name="fmc-orientation" value={value} checked={settings.orientation === value} onChange={() => onChange({ ...settings, orientation: value })} />
-                  <span><Icon aria-hidden="true" />{t(`fmc.orientation.${value}`)}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-        <fieldset disabled={disabled}>
-          <legend className={styles.legend}>{t("fmc.position")}</legend>
-          <div className={styles.paperOptions}>
-            {corners.map(value => (
-              <label key={value} className={styles.option}>
-                <input type="radio" name="fmc-corner" value={value} checked={settings.corner === value} onChange={() => onChange({ ...settings, corner: value })} />
-                <span><i className={styles.cornerIcon} data-corner={value} aria-hidden="true" />{t(`fmc.corner.${value}`)}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset disabled={disabled} className={styles.sizeSettings}>
-          <legend className={styles.legend}>{t("fmc.pageAppearance")}</legend>
-          <SizeSlider field="margin" label={t("fmc.margin")} value={settings.margin} unit="mm"
-            onChange={margin => onChange({ ...settings, margin })} />
-          <label className={styles.checkOption}>
-            <input type="checkbox" checked={settings.inverted} onChange={event => onChange({ ...settings, inverted: event.target.checked })} />
-            {t("fmc.inverted")}
-          </label>
-        </fieldset>
-        <fieldset disabled={disabled} className={styles.sizeSettings}>
-          <legend className={styles.legend}>{t("fmc.writingBoxes")}</legend>
-          <div className={styles.writingBoxOptions}>
-            {writingBoxOptions.map(value => (
-              <label key={value} className={styles.option}>
-                <input type="radio" name="fmc-writing-boxes" value={value} checked={settings.writingBoxes === value} onChange={() => onChange({ ...settings, writingBoxes: value })} />
-                <span>{t(`fmc.writingBoxes.${value}`)}</span>
-              </label>
-            ))}
-          </div>
-          {settings.writingBoxes > 0 && (
-            <>
-              <SizeSlider field="writingBoxSize" label={t("fmc.writingBoxSize")} value={settings.writingBoxSize} unit="mm"
-                onChange={writingBoxSize => onChange({ ...settings, writingBoxSize })} />
-              <fieldset>
-                <legend className={styles.legend}>{t("fmc.writingBoxPosition")}</legend>
-                <div className={styles.writingBoxOptions}>
-                  {writingBoxPositions.map(value => (
-                    <label key={value} className={styles.option}>
-                      <input type="radio" name="fmc-writing-box-position" value={value} checked={settings.writingBoxPosition === value}
-                        onChange={() => onChange({ ...settings, writingBoxPosition: value })} />
-                      <span>{t(`fmc.writingBoxPosition.${value}`)}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </>
-          )}
-        </fieldset>
-        <fieldset disabled={disabled}>
-          <legend className={styles.legend}>{t("fmc.notationLines")}</legend>
-          <div className={styles.paperOptions}>
-            {notationLineOptions.map(value => (
-              <label key={value} className={styles.option}>
-                <input type="radio" name="fmc-notation-lines" value={value} checked={settings.notationLines === value} onChange={() => onChange({ ...settings, notationLines: value })} />
-                <span>{t(`fmc.notationLines.${value}`)}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset disabled={disabled} className={styles.sizeSettings}>
-          <legend className={styles.legend}>{t("fmc.contentSize")}</legend>
-          <label className={styles.checkOption}>
-            <input type="checkbox" checked={settings.notationBold} onChange={event => onChange({ ...settings, notationBold: event.target.checked })} />
-            {t("fmc.notationBold")}
-          </label>
-          {sizeFields.map(({ key, labelKey, unit }) => (
-            <SizeSlider key={key} field={key} label={t(labelKey)} value={settings[key]} unit={unit}
-              onChange={value => onChange({ ...settings, [key]: value })} />
-          ))}
-        </fieldset>
+        {settings.mode === "exam"
+          ? <p className={styles.hint}>{t("fmc.examHint")}</p>
+          : <ScratchOptions settings={settings} onChange={onChange} disabled={disabled} />}
         <p className={styles.hint}>{t("fmc.settingsHint")}</p>
       </div>
     </Surface>
+  );
+}
+
+function ScratchOptions({ settings, onChange, disabled }: PaperSettingsProps) {
+  const { t } = useI18n();
+  return (
+    <>
+      {settings.mode === "slip" && <p className={styles.hint}>{t("fmc.slipHint")}</p>}
+      <fieldset disabled={disabled}>
+        <legend className={styles.legend}>{t("fmc.orientation")}</legend>
+        <div className={styles.paperOptions}>
+          {orientations.map(value => {
+            const Icon = value === "landscape" ? LuRectangleHorizontal : LuRectangleVertical;
+            return (
+              <label key={value} className={styles.option}>
+                <input type="radio" name="fmc-orientation" value={value} checked={settings.orientation === value} onChange={() => onChange({ ...settings, orientation: value })} />
+                <span><Icon aria-hidden="true" />{t(`fmc.orientation.${value}`)}</span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <fieldset disabled={disabled}>
+        <legend className={styles.legend}>{t("fmc.position")}</legend>
+        <div className={styles.paperOptions}>
+          {corners.map(value => (
+            <label key={value} className={styles.option}>
+              <input type="radio" name="fmc-corner" value={value} checked={settings.corner === value} onChange={() => onChange({ ...settings, corner: value })} />
+              <span><i className={styles.cornerIcon} data-corner={value} aria-hidden="true" />{t(`fmc.corner.${value}`)}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset disabled={disabled} className={styles.sizeSettings}>
+        <legend className={styles.legend}>{t("fmc.pageAppearance")}</legend>
+        <SizeSlider field="margin" label={t("fmc.margin")} value={settings.margin} unit="mm"
+          onChange={margin => onChange({ ...settings, margin })} />
+        <label className={styles.checkOption}>
+          <input type="checkbox" checked={settings.inverted} onChange={event => onChange({ ...settings, inverted: event.target.checked })} />
+          {t("fmc.inverted")}
+        </label>
+      </fieldset>
+      <fieldset disabled={disabled} className={styles.sizeSettings}>
+        <legend className={styles.legend}>{t("fmc.writingBoxes")}</legend>
+        <div className={styles.writingBoxOptions}>
+          {writingBoxOptions.map(value => (
+            <label key={value} className={styles.option}>
+              <input type="radio" name="fmc-writing-boxes" value={value} checked={settings.writingBoxes === value} onChange={() => onChange({ ...settings, writingBoxes: value })} />
+              <span>{t(`fmc.writingBoxes.${value}`)}</span>
+            </label>
+          ))}
+        </div>
+        {settings.writingBoxes > 0 && (
+          <>
+            <SizeSlider field="writingBoxSize" label={t("fmc.writingBoxSize")} value={settings.writingBoxSize} unit="mm"
+              onChange={writingBoxSize => onChange({ ...settings, writingBoxSize })} />
+            <fieldset>
+              <legend className={styles.legend}>{t("fmc.writingBoxPosition")}</legend>
+              <div className={styles.writingBoxOptions}>
+                {writingBoxPositions.map(value => (
+                  <label key={value} className={styles.option}>
+                    <input type="radio" name="fmc-writing-box-position" value={value} checked={settings.writingBoxPosition === value}
+                      onChange={() => onChange({ ...settings, writingBoxPosition: value })} />
+                    <span>{t(`fmc.writingBoxPosition.${value}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
+      </fieldset>
+      <fieldset disabled={disabled}>
+        <legend className={styles.legend}>{t("fmc.notationLines")}</legend>
+        <div className={styles.paperOptions}>
+          {notationLineOptions.map(value => (
+            <label key={value} className={styles.option}>
+              <input type="radio" name="fmc-notation-lines" value={value} checked={settings.notationLines === value} onChange={() => onChange({ ...settings, notationLines: value })} />
+              <span>{t(`fmc.notationLines.${value}`)}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset disabled={disabled} className={styles.sizeSettings}>
+        <legend className={styles.legend}>{t("fmc.contentSize")}</legend>
+        <label className={styles.checkOption}>
+          <input type="checkbox" checked={settings.notationBold} onChange={event => onChange({ ...settings, notationBold: event.target.checked })} />
+          {t("fmc.notationBold")}
+        </label>
+        {sizeFields.map(({ key, labelKey, unit }) => (
+          <SizeSlider key={key} field={key} label={t(labelKey)} value={settings[key]} unit={unit}
+            onChange={value => onChange({ ...settings, [key]: value })} />
+        ))}
+      </fieldset>
+    </>
   );
 }
 
@@ -237,6 +251,7 @@ export function FmcScratchSheetView() {
   const selectedSheets = sheets.filter(({ id }) => selected.has(id));
   const allSelected = selectedSheets.length === sheets.length;
   const outputDisabled = selectedSheets.length === 0 || importing || output !== null;
+  const outputSettings = settings.mode === "exam" ? { ...settings, ...examSheetLayout } : settings;
 
   async function produceOutput(action: OutputAction) {
     const root = printRoot.current;
@@ -253,7 +268,7 @@ export function FmcScratchSheetView() {
         window.print();
       } else {
         const { exportSheets } = await import("./exportSheets");
-        await exportSheets(action, root, selectedSheets, settings.orientation, batch.name);
+        await exportSheets(action, root, selectedSheets, outputSettings.orientation, batch.name);
       }
     } catch {
       setOutputError(action);
@@ -318,11 +333,11 @@ export function FmcScratchSheetView() {
             )}
             {outputError && <p role="alert" className={styles.error}>{t(outputError === "print" ? "fmc.error.printFailed" : "fmc.error.exportFailed")}</p>}
           </div>
-          <ScratchPreview settings={settings} content={active} emptyLabel={t("fmc.emptyPreview")} />
+          <ScratchPreview settings={outputSettings} content={active} emptyLabel={t("fmc.emptyPreview")} />
         </Surface>
       </div>
       {selectedSheets.length > 0 && createPortal(
-        <ScratchOutput settings={settings} sheets={selectedSheets} rootRef={printRoot} />,
+        <ScratchOutput settings={outputSettings} sheets={selectedSheets} rootRef={printRoot} />,
         document.body,
       )}
     </>

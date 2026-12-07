@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { LuFileText } from "react-icons/lu";
+import { ExamSheet } from "./ExamSheet";
 import { a4, type NotationLines, type SheetSettings } from "./settings";
 import { pixelsPerMm, slipPageCounts, slipSeparatorMm } from "./slipLayout";
 import styles from "./FmcScratchSheet.module.css";
@@ -24,7 +25,7 @@ function scrambleLines(scramble: string, count: NotationLines): string[] {
   return [moves.slice(0, split).join(" "), moves.slice(split).join(" ")];
 }
 
-export function ScratchSheet({ settings, content }: SheetProps) {
+function ScratchSheet({ settings, content }: SheetProps) {
   const { mode, orientation, corner, margin, inverted, writingBoxes, writingBoxSize, writingBoxPosition, notationLines, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
   const { width, height } = a4[orientation];
   const lines = useMemo(() => scrambleLines(content.scramble, notationLines), [content.scramble, notationLines]);
@@ -94,6 +95,10 @@ export function ScratchSheet({ settings, content }: SheetProps) {
   );
 }
 
+function PrintableSheet({ settings, content }: SheetProps) {
+  return settings.mode === "exam" ? <ExamSheet {...content} /> : <ScratchSheet settings={settings} content={content} />;
+}
+
 export function ScratchPreview({ settings, content, emptyLabel }: Omit<SheetProps, "content"> & {
   content?: SheetContent;
   emptyLabel: string;
@@ -119,7 +124,7 @@ export function ScratchPreview({ settings, content, emptyLabel }: Omit<SheetProp
     if (sheet) observer.observe(sheet);
     else setSheetSize(undefined);
     return () => observer.disconnect();
-  }, [hasContent]);
+  }, [hasContent, settings.mode]);
 
   const previewWidth = sheetSize?.width ?? width * pixelsPerMm;
   const previewHeight = sheetSize?.height ?? (settings.mode === "slip" ? 60 : height) * pixelsPerMm;
@@ -131,7 +136,7 @@ export function ScratchPreview({ settings, content, emptyLabel }: Omit<SheetProp
   return (
     <div className={styles.previewStage}>
       <div className={styles.previewFrame} data-fmc-preview data-mode={settings.mode} data-orientation={settings.orientation} data-inverted={settings.inverted} ref={frame} style={frameStyle}>
-        {content ? <ScratchSheet settings={settings} content={content} /> : (
+        {content ? <PrintableSheet settings={settings} content={content} /> : (
           <div className={styles.previewEmpty}>
             <LuFileText aria-hidden="true" />
             <p>{emptyLabel}</p>
@@ -186,7 +191,7 @@ export function ScratchOutput({ settings, sheets, rootRef }: {
           {page.map((sheet, index) => (
             <Fragment key={sheet.id}>
               {index > 0 && <div className={styles.cutLine} data-fmc-cut-line />}
-              <ScratchSheet settings={settings} content={sheet} />
+              <PrintableSheet settings={settings} content={sheet} />
             </Fragment>
           ))}
         </div>

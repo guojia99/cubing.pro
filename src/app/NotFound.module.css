@@ -1,0 +1,35 @@
+.artwork {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 3%;
+  forced-color-adjust: none;
+}
+
+.digit {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(2px, 0.55vw, 4px);
+}
+
+.cube {
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  aspect-ratio: 1;
+  gap: clamp(1px, 0.2vw, 2px);
+  padding: clamp(1px, 0.27vw, 3px);
+  border: 1px solid #3a4652;
+  border-radius: 12%;
+  background-color: #232c35;
+}
+
+.cube > span {
+  border-radius: 17%;
+}
+
+.primarySticker {
+  background-color: var(--cube-primary);
+}
+
+.secondarySticker {
+  background-color: var(--cube-secondary);
+}

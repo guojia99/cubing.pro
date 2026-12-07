@@ -2,6 +2,8 @@ import type { WcaProfilePerson } from "@/services/cubing-pro/wca/types";
 import { eventOrder } from "../utils/events";
 import { get333MBOResult, resultsTimeFormat } from "../utils/wca_results";
 
+export { extractWcaIds } from "../utils/wcaIds";
+
 export type RankingMetric = "single" | "average";
 
 export interface RankingRow {
@@ -10,14 +12,6 @@ export interface RankingRow {
   name: string;
   country: string | undefined;
   result: number;
-}
-
-export function extractWcaIds(text: string): string[] {
-  const ids = new Set<string>();
-  for (const [, id] of text.matchAll(/(?:^|[^a-z0-9])(\d{4}[a-z]{4}\d{2})(?![a-z0-9])/gi)) {
-    ids.add(id.toUpperCase());
-  }
-  return [...ids];
 }
 
 function isRankable(value: number | undefined): value is number {

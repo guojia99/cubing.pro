@@ -1,4 +1,4 @@
-export const sheetModes = ["a4", "slip"] as const;
+export const sheetModes = ["a4", "slip", "exam"] as const;
 export const orientations = ["landscape", "portrait"] as const;
 export const corners = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
 export const notationLineOptions = [1, 2] as const;
@@ -48,6 +48,13 @@ export const defaultSheetSettings: SheetSettings = {
   titleFontSize: 10,
   diagramWidth: 42,
 };
+
+export const examSheetLayout = {
+  orientation: "portrait",
+  corner: "top-left",
+  margin: 12,
+  inverted: false,
+} as const;
 
 export const sheetSizeLimits = {
   margin: { min: 0, max: 25, step: 1 },
