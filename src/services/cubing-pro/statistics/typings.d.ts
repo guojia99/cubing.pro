@@ -79,7 +79,7 @@ declare namespace StaticAPI {
   type DiyRankingResultsRequest = {
     event: string;
     average: boolean;
-    scope: "all" | "first_competition";
+    scope: "all" | "best" | "first_competition";
     page: number;
     size: number;
   };

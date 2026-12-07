@@ -13,6 +13,7 @@ import { CubesCn } from "@/components/CubeIcon/cube";
 import { CubeIcon } from "@/components/CubeIcon/cube_icon";
 import { WCALink } from "@/components/Link/WcaLinks";
 import { PageHeader, Surface } from "@/components/ui/page";
+import { toaster } from "@/components/ui/toaster";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import type { Locale } from "@/i18n/locales";
@@ -24,15 +25,17 @@ import {
   apiGetAllDiyRankingKey,
 } from "@/services/cubing-pro/statistics/diy_ranking";
 import type { KinChSorResult, StaticAPI } from "@/services/cubing-pro/statistics/typings";
+import { EventSelector, allEvents } from "@/views/GroupCompetitions/Static/EventSelector";
 import { getLocalizedCountryLabel } from "../utils/countryLabel";
 import { eventOrder, formatRoundName } from "../utils/events";
 import { formatWcaPersonName } from "../utils/personName";
 import { resultsTimeFormat } from "../utils/wca_results";
 
-type BoardTab = "results" | "kinch" | "sor" | "first" | "persons";
+type BoardTab = "best" | "results" | "kinch" | "sor" | "first" | "persons";
 type Metric = "single" | "average" | "both";
 
 const boardTabs: { key: BoardTab; messageKey: MessageKey }[] = [
+  { key: "best", messageKey: "wca.diyRanking.best" },
   { key: "results", messageKey: "wca.diyRanking.results" },
   { key: "kinch", messageKey: "wca.diyRanking.kinch" },
   { key: "sor", messageKey: "wca.diyRanking.sor" },
@@ -97,7 +100,7 @@ function memberColumns<Row>(t: ReturnType<typeof useI18n>["t"], getId: (row: Row
   ];
 }
 
-function ResultRanking({ board, first }: { board: string; first: boolean }) {
+function ResultRanking({ board, scope }: { board: string; scope: StaticAPI.DiyRankingResultsRequest["scope"] }) {
   const { t, locale } = useI18n();
   const searchParams = useSearchParams();
   const event = eventOrder.find((id) => id === searchParams?.get("event")) ?? "333";
@@ -107,10 +110,10 @@ function ResultRanking({ board, first }: { board: string; first: boolean }) {
   const load = useCallback((signal: AbortSignal) => apiDiyRankingResults(board, {
     event,
     average,
-    scope: first ? "first_competition" : "all",
+    scope,
     page,
     size: PAGE_SIZE,
-  }, { signal }).then((res) => res.data), [board, event, average, first, page]);
+  }, { signal }).then((res) => res.data), [board, event, average, scope, page]);
   const { data, loading, failed, retry } = useRankingData(load);
 
   const columns: ColumnsType<StaticAPI.DiyRankingResult> = [
@@ -169,7 +172,7 @@ function ResultRanking({ board, first }: { board: string; first: boolean }) {
           />
         )}
       </Flex>
-      {first && <p>{t("wca.diyRanking.firstCompetitionRule")}</p>}
+      {scope === "first_competition" && <p>{t("wca.diyRanking.firstCompetitionRule")}</p>}
       {failed && <RankingLoadError retry={retry} />}
       <Table
         rowKey={(row) => row.id ?? row.wca_id}
@@ -191,7 +194,7 @@ type CombinedRow = KinChSorResult | StaticAPI.SorResult;
 
 function CombinedRanking({ board, kind }: { board: string; kind: "kinch" | "sor" }) {
   const { t, locale } = useI18n();
-  const [events, setEvents] = useState<string[]>([]);
+  const [events, setEvents] = useState(allEvents);
   const [metric, setMetric] = useState<Metric>("both");
   const [page, setPage] = useState(1);
   const load = useCallback(async (signal: AbortSignal) => {
@@ -202,7 +205,16 @@ function CombinedRanking({ board, kind }: { board: string; kind: "kinch" | "sor"
     }, { signal })).data;
   }, [board, events, kind, metric, page]);
   const { data, loading, failed, retry } = useRankingData(load);
-  const selectedEvents = events.length === 0 ? eventOrder : eventOrder.filter((event) => events.includes(event));
+  const selectedEvents = eventOrder.filter((event) => events.includes(event));
+
+  function applyEvents(nextEvents: string[]) {
+    if (nextEvents.length === 0) {
+      toaster.warning({ title: t("competitionAdmin.selectOne") });
+      return;
+    }
+    setEvents(nextEvents);
+    setPage(1);
+  }
 
   const columns: ColumnsType<CombinedRow> = [
     { title: t("competitionAdmin.rank"), dataIndex: "Rank" },
@@ -241,23 +253,9 @@ function CombinedRanking({ board, kind }: { board: string; kind: "kinch" | "sor"
 
   return (
     <Stack gap="4">
-      <Flex gap="3" wrap="wrap">
-        <Select<string[]>
-          {...eventSelectProps(locale)}
-          aria-label={t("wca.resultTable.event")}
-          placeholder={t("wca.diyRanking.allEvents")}
-          mode="multiple"
-          allowClear
-          maxTagCount="responsive"
-          value={events}
-          style={{ width: "min(100%, 360px)" }}
-          showSearch={{ optionFilterProp: ["value", "label"] }}
-          onChange={(values) => {
-            setEvents(values);
-            setPage(1);
-          }}
-        />
-        {kind === "sor" && (
+      <EventSelector events={allEvents} onConfirm={applyEvents} />
+      {kind === "sor" && (
+        <Flex gap="3" align="center" wrap="wrap">
           <Select<Metric>
             aria-label={t("wca.customRanking.metric")}
             value={metric}
@@ -271,9 +269,9 @@ function CombinedRanking({ board, kind }: { board: string; kind: "kinch" | "sor"
               setPage(1);
             }}
           />
-        )}
-      </Flex>
-      {kind === "sor" && <p>{t("wca.diyRanking.sorRule")}</p>}
+          <p>{t("wca.diyRanking.sorRule")}</p>
+        </Flex>
+      )}
       {failed && <RankingLoadError retry={retry} />}
       <Table
         rowKey="wca_id"
@@ -335,9 +333,12 @@ function BoardRankings({ board, tab }: { board: string; tab: BoardTab }) {
     case "kinch":
     case "sor":
       return <CombinedRanking board={board} kind={tab} />;
+    case "best":
+      return <ResultRanking board={board} scope="best" />;
     case "results":
+      return <ResultRanking board={board} scope="all" />;
     case "first":
-      return <ResultRanking board={board} first={tab === "first"} />;
+      return <ResultRanking board={board} scope="first_competition" />;
     case "persons":
       return <Roster board={board} />;
   }
@@ -350,7 +351,7 @@ export function WcaDiyRankingView() {
   const load = useCallback((signal: AbortSignal) => apiGetAllDiyRankingKey({ signal }).then((res) => res.data ?? []), []);
   const { data: boards, loading, failed, retry } = useRankingData(load);
   const board = boards?.find((item) => item.id === searchParams?.get("board")) ?? boards?.[0];
-  const tab = boardTabs.find(({ key }) => key === searchParams?.get("tab"))?.key ?? "results";
+  const tab = boardTabs.find(({ key }) => key === searchParams?.get("tab"))?.key ?? "best";
 
   function select(nextBoard: string, nextTab: string) {
     const params = new URLSearchParams(searchParams?.toString());
