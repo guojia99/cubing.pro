@@ -82,42 +82,54 @@ async function setSize(name, value, target = page) {
   assert.equal(await slider.inputValue(), String(value));
 }
 
-async function verifySheetLayout({ lines = 1, boxes = 0, inverted = false, margin } = {}) {
-  const layouts = await page.locator("[data-fmc-sheet]").evaluateAll(sheets => sheets
+async function verifySheetLayout({ lines = 1, boxes = 0, inverted = false, margin, boxSize = 5, boxPosition = "below-image" } = {}) {
+  const layouts = await page.locator("[data-fmc-sheet]").evaluateAll((sheets, expectedPosition) => sheets
     .filter(sheet => sheet.getBoundingClientRect().width > 0)
     .map(sheet => {
       const notation = sheet.querySelector("p");
-      const diagram = sheet.querySelector("img");
+      const diagram = sheet.querySelector("img").getBoundingClientRect();
       const title = sheet.querySelector("h3");
+      const titleBounds = title.getBoundingClientRect();
       const line = notation.getBoundingClientRect();
       const textLines = Array.from(notation.children, span => span.getBoundingClientRect());
-      const cells = Array.from(sheet.querySelectorAll("[data-fmc-writing-boxes] > span"), cell => cell.getBoundingClientRect());
+      const boxRow = sheet.querySelector("[data-fmc-writing-boxes]");
+      const row = boxRow?.getBoundingClientRect();
+      const cells = Array.from(boxRow?.children ?? [], cell => cell.getBoundingClientRect());
       const alignment = sheet.dataset.corner.endsWith("right") ? "right" : "left";
+      const positions = row && {
+        "below-notation": row.top >= line.bottom - .1 && row.bottom <= diagram.top + .1,
+        "beside-image": (alignment === "left" ? row.left >= diagram.right : row.right <= diagram.left)
+          && Math.abs(row.top + row.bottom - diagram.top - diagram.bottom) < .2,
+        "below-image": row.top >= titleBounds.bottom - .1,
+      };
       return {
-        order: Array.from(sheet.querySelector("[data-fmc-sheet-content]").children, child => child.tagName),
         lineCount: textLines.length,
         nowrap: getComputedStyle(notation).whiteSpace === "nowrap",
         fitsWidth: textLines.every(text => text.left >= line.left - .1 && text.right <= line.right + .1),
-        titleBelowDiagram: title.getBoundingClientRect().top >= diagram.getBoundingClientRect().bottom,
-        notationAboveDiagram: line.bottom <= diagram.getBoundingClientRect().top,
+        titleBelowDiagram: titleBounds.top >= diagram.bottom,
+        notationAboveDiagram: line.bottom <= diagram.top,
         cornerAlignment: getComputedStyle(notation).textAlign === alignment && getComputedStyle(title).textAlign === alignment,
         colors: [getComputedStyle(sheet).backgroundColor, getComputedStyle(notation).color],
         margin: parseFloat(getComputedStyle(sheet).paddingLeft),
         boxCount: cells.length,
+        boxSize: boxRow ? parseFloat(getComputedStyle(boxRow.firstElementChild).width) : null,
+        boxesPositioned: !positions || positions[expectedPosition],
+        boxesWithinContent: !row || (row.left >= line.left - .1 && row.right <= line.right + .1),
         squareBoxes: cells.every(cell => Math.abs(cell.width - cell.height) < .1),
         splitBoxes: cells.length === 4 && cells[1].left > cells[0].right && cells[2].left <= cells[1].right + .1 && cells[3].left <= cells[2].right + .1,
         connectedBoxes: cells.length === 3 && cells.slice(1).every((cell, index) => cell.left <= cells[index].right + .1),
       };
-    }));
+    }), boxPosition);
   assert.ok(layouts.length > 0);
-  for (const { margin: actualMargin, ...layout } of layouts) {
+  for (const { margin: actualMargin, boxSize: actualBoxSize, ...layout } of layouts) {
     assert.deepEqual(layout, {
-      order: boxes ? ["P", "IMG", "H3", "DIV"] : ["P", "IMG", "H3"],
       lineCount: lines, nowrap: true, fitsWidth: true, titleBelowDiagram: true, notationAboveDiagram: true, cornerAlignment: true,
       colors: inverted ? ["rgb(0, 0, 0)", "rgb(255, 255, 255)"] : ["rgb(255, 255, 255)", "rgb(17, 17, 17)"],
-      boxCount: boxes, squareBoxes: true, splitBoxes: boxes === 4, connectedBoxes: boxes === 3,
+      boxCount: boxes, boxesPositioned: true, boxesWithinContent: true,
+      squareBoxes: true, splitBoxes: boxes === 4, connectedBoxes: boxes === 3,
     });
     if (margin !== undefined) assert.ok(Math.abs(actualMargin - margin * 96 / 25.4) < .1);
+    if (boxes > 0) assert.ok(Math.abs(actualBoxSize - boxSize * 96 / 25.4) < .1);
   }
 }
 
@@ -231,6 +243,36 @@ try {
     await page.getByRole("heading", { level: 1, name: "最少步草稿纸", exact: true }).waitFor();
   });
 
+  await check("desktop source spans both columns and paper settings scroll independently", async () => {
+    const source = page.getByRole("region", { name: "打乱来源", exact: true });
+    const settings = page.getByRole("region", { name: "纸张设置", exact: true });
+    const printPreview = page.getByRole("region", { name: "打印预览", exact: true });
+    const [sourceBounds, settingsBounds, previewBounds] = await Promise.all([
+      source.boundingBox(), settings.boundingBox(), printPreview.boundingBox(),
+    ]);
+    assert.ok(sourceBounds.y + sourceBounds.height < settingsBounds.y);
+    assert.ok(Math.abs(sourceBounds.x - settingsBounds.x) < 1);
+    assert.ok(Math.abs(sourceBounds.x + sourceBounds.width - previewBounds.x - previewBounds.width) < 1);
+    assert.ok(settingsBounds.x + settingsBounds.width < previewBounds.x);
+    assert.ok(Math.abs(settingsBounds.y - previewBounds.y) < 1);
+
+    await settings.getByRole("radio", { name: "4 格", exact: true }).check();
+    assert.equal((await settings.boundingBox()).height, settingsBounds.height);
+    const scrollArea = settings.getByRole("group", { name: "纸张设置", exact: true });
+    const heading = settings.getByRole("heading", { name: "纸张设置", exact: true });
+    await scrollArea.focus();
+    const headingTop = (await heading.boundingBox()).y;
+    const previewTop = (await printPreview.boundingBox()).y;
+    await scrollArea.press("End");
+    await page.waitForFunction(() => {
+      const area = document.activeElement;
+      return area.scrollTop > 0 && area.scrollHeight - area.clientHeight - area.scrollTop <= 1;
+    });
+    assert.equal((await heading.boundingBox()).y, headingTop);
+    assert.equal((await printPreview.boundingBox()).y, previewTop);
+    await settings.getByRole("radio", { name: "无", exact: true }).check();
+  });
+
   await check("practice URL imports three matching diagrams with original names", async () => {
     await importLink("https://333.fm/practice/2018GUOZ01/14", "2018GUOZ01练习14-1");
     assert.deepEqual(await printedSheets().locator("h3").allTextContents(), ["2018GUOZ01练习14-1", "2018GUOZ01练习14-2", "2018GUOZ01练习14-3"]);
@@ -287,7 +329,11 @@ try {
     await page.getByRole("radio", { name: "右下", exact: true }).check();
     await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).check();
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), settingsKey);
-    assert.deepEqual(saved, { mode: "a4", orientation: "portrait", corner: "bottom-right", notationFontSize: 13.5, notationBold: true, titleFontSize: 9, diagramWidth: 51, margin: 6, inverted: false, writingBoxes: 0, notationLines: 1 });
+    assert.deepEqual(saved, {
+      mode: "a4", orientation: "portrait", corner: "bottom-right", notationFontSize: 13.5, notationBold: true,
+      titleFontSize: 9, diagramWidth: 51, margin: 6, inverted: false, writingBoxes: 0, notationLines: 1,
+      writingBoxSize: 5, writingBoxPosition: "below-image",
+    });
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await page.getByRole("radio", { name: "竖向", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("radio", { name: "右下", exact: true }).isChecked(), true);
@@ -359,13 +405,20 @@ try {
 
   await check("layout options persist and work for every selected sheet in print and downloads", async () => {
     await page.getByRole("radio", { name: "3 格", exact: true }).check();
+    assert.equal(await page.getByRole("radio", { name: "图片下方", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("slider", { name: "格子边长", exact: true }).inputValue(), "5");
     await verifySheetLayout({ boxes: 3 });
+    await page.getByRole("radio", { name: "打乱下方", exact: true }).check();
+    await setSize("格子边长", 3);
+    await verifySheetLayout({ boxes: 3, boxSize: 3, boxPosition: "below-notation" });
     await page.getByRole("radio", { name: "4 格", exact: true }).check();
+    await page.getByRole("radio", { name: "图片旁边", exact: true }).check();
+    await setSize("格子边长", 15);
     await page.getByRole("radio", { name: "2 行", exact: true }).check();
     await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).check();
     await setSize("页边距", 4);
     await setSize("打乱字号", 18);
-    const layout = { lines: 2, boxes: 4, inverted: true, margin: 4 };
+    const layout = { lines: 2, boxes: 4, boxSize: 15, boxPosition: "beside-image", inverted: true, margin: 4 };
     await verifySheetLayout(layout);
     assert.equal((await preview().locator("[data-fmc-notation] span").allTextContents()).join(" "), scrambles[0]);
     await page.screenshot({ path: join(artifacts, "inverted-preview.png"), fullPage: true });
@@ -373,6 +426,8 @@ try {
 
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await page.getByRole("radio", { name: "4 格", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("radio", { name: "图片旁边", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("slider", { name: "格子边长", exact: true }).inputValue(), "15");
     assert.equal(await page.getByRole("radio", { name: "2 行", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).isChecked(), true);
     assert.equal(await page.getByRole("slider", { name: "页边距", exact: true }).inputValue(), "4");
@@ -396,6 +451,7 @@ try {
     await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).uncheck();
     await page.getByRole("radio", { name: "3 格", exact: true }).check();
     await setSize("页边距", 0);
+    await verifySheetLayout({ lines: 2, boxes: 3, boxSize: 15, boxPosition: "beside-image", margin: 0 });
     await page.getByRole("checkbox", { name: "选中打乱 1", exact: true }).uncheck();
     const [png] = await downloadFiles(imagesButton());
     assert.equal(png.filename, "FMC-2018GUOZ01练习14-3.png");
@@ -404,6 +460,11 @@ try {
     await page.getByRole("radio", { name: "竖向", exact: true }).check();
     await page.getByRole("radio", { name: "右下", exact: true }).check();
     await page.getByRole("radio", { name: "1 行", exact: true }).check();
+    await page.getByRole("radio", { name: "无", exact: true }).check();
+    assert.equal(await page.getByRole("slider", { name: "格子边长", exact: true }).count(), 0);
+    await page.getByRole("radio", { name: "3 格", exact: true }).check();
+    assert.equal(await page.getByRole("radio", { name: "图片旁边", exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole("slider", { name: "格子边长", exact: true }).inputValue(), "15");
     await page.getByRole("radio", { name: "无", exact: true }).check();
     await setSize("页边距", 6);
     await setSize("打乱字号", 10.5);
@@ -433,6 +494,10 @@ try {
   await check("compact slips crop the preview and individual PNGs while batching print and PDF with cutting lines", async () => {
     await page.getByRole("radio", { name: "小纸条", exact: true }).check();
     await page.getByRole("radio", { name: "左上", exact: true }).check();
+    await page.getByRole("radio", { name: "2 行", exact: true }).check();
+    await page.getByRole("radio", { name: "4 格", exact: true }).check();
+    await page.getByRole("radio", { name: "图片旁边", exact: true }).check();
+    await setSize("格子边长", 15);
     await page.getByRole("button", { name: "打乱 1", exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll("#fmc-print-root [data-fmc-page]").length === 1
       && document.querySelectorAll("#fmc-print-root [data-fmc-cut-line]").length === 2);
@@ -441,20 +506,23 @@ try {
       const sheet = document.querySelector("#fmc-print-root [data-fmc-sheet]")?.getBoundingClientRect();
       return preview && sheet && Math.abs(preview.height / preview.width - sheet.height / sheet.width) < .01;
     });
-    await verifySheetLayout({ margin: 6 });
+    const layout = { lines: 2, boxes: 4, boxSize: 15, boxPosition: "beside-image", margin: 6 };
+    await verifySheetLayout(layout);
     const sizes = await printedSheets().evaluateAll(sheets => sheets.map(sheet => {
       const { width, height } = sheet.getBoundingClientRect();
       return { width, height };
     }));
     for (const size of sizes) {
-      assert.ok(size.width <= 210 * 96 / 25.4 && size.height < 70 * 96 / 25.4);
+      // The diagram and boxes govern the width when the scramble is split across two lines.
+      assert.ok(Math.abs(size.width - (12 + 42 + 2.5 + 4 * 15 + 2 - 2 * .3) * 96 / 25.4) < .2);
+      assert.ok(size.height < 70 * 96 / 25.4);
     }
     const previewSize = await preview().boundingBox();
     assert.ok(Math.abs(previewSize.height / previewSize.width - sizes[0].height / sizes[0].width) < .01);
     const cuttingLines = await page.locator("#fmc-print-root [data-fmc-cut-line]").evaluateAll(lines => lines.map(line => getComputedStyle(line, "::before").borderTopStyle));
     assert.deepEqual(cuttingLines, ["dashed", "dashed"]);
     await preview().screenshot({ path: join(artifacts, "compact-slip-preview.png") });
-    await exportPdf("compact-batch-print", 1, "portrait");
+    await exportPdf("compact-batch-print", 1, "portrait", layout);
     const files = await downloadFiles(imagesButton(), 3);
     assert.deepEqual(files.map(file => file.filename).sort(), [1, 2, 3].map(number => `${number}-2018GUOZ01练习14-${number}.png`));
     for (const file of files) {
@@ -491,6 +559,8 @@ try {
     await page.getByRole("radio", { name: "横向", exact: true }).check();
     await page.getByRole("radio", { name: "右下", exact: true }).check();
     await page.getByRole("radio", { name: "4 格", exact: true }).check();
+    await page.getByRole("radio", { name: "图片下方", exact: true }).check();
+    await setSize("格子边长", 9);
     await page.getByRole("radio", { name: "2 行", exact: true }).check();
     await page.getByRole("checkbox", { name: "反色（黑底白字）", exact: true }).check();
     await page.getByRole("checkbox", { name: "打乱字体加粗", exact: true }).check();
@@ -500,7 +570,7 @@ try {
     await setSize("打乱图宽度", 70);
     await page.waitForFunction(() => document.querySelectorAll("#fmc-print-root [data-fmc-page]").length === 3);
     assert.equal(await page.locator("#fmc-print-root [data-fmc-cut-line]").count(), 0);
-    const layout = { lines: 2, boxes: 4, inverted: true, margin: 25 };
+    const layout = { lines: 2, boxes: 4, boxSize: 9, inverted: true, margin: 25 };
     await exportPdf("compact-large-landscape", 3, "landscape", layout);
 
     await page.getByRole("radio", { name: "竖向", exact: true }).check();
@@ -644,7 +714,14 @@ try {
       "yue-Hant-HK": "最少步草稿紙", ko: "최소 회전 연습지", fr: "Feuilles de brouillon FMC", es: "Hojas de borrador FMC",
     };
     await page.getByRole("radio", { name: "小纸条", exact: true }).check();
+    await page.getByRole("radio", { name: "3 格", exact: true }).check();
+    await page.getByRole("radio", { name: "图片旁边", exact: true }).check();
     await page.setViewportSize({ width: 375, height: 812 });
+    const [source, settings, printPreview] = await Promise.all(["打乱来源", "纸张设置", "打印预览"].map(name =>
+      page.getByRole("region", { name, exact: true }).boundingBox()));
+    assert.ok(source.y + source.height < settings.y && settings.y + settings.height < printPreview.y);
+    assert.equal(source.width, settings.width);
+    assert.equal(settings.width, printPreview.width);
     for (const [locale, title] of Object.entries(headings)) {
       await page.evaluate(locale => {
         localStorage.setItem("cubing_pro_locale", locale);

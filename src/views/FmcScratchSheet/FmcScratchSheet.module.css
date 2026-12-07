@@ -1,12 +1,12 @@
 .workspace {
   display: grid;
-  grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
 }
 
-.controls,
 .panel,
+.settingsScroll,
 .sourceFields,
 .form {
   display: grid;
@@ -14,8 +14,34 @@
   min-width: 0;
 }
 
-.controls {
-  gap: 1rem;
+.sourcePanel {
+  grid-column: 1 / -1;
+}
+
+.settingsPanel {
+  --settings-padding: clamp(1rem, 2.5vw, 1.5rem);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  block-size: clamp(16rem, 50dvh, 26rem);
+  overflow: hidden;
+}
+
+.settingsHeading {
+  padding: .875rem var(--settings-padding);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.settingsScroll {
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scroll-padding-block: .875rem;
+  padding: .875rem var(--settings-padding) var(--settings-padding);
+}
+
+.settingsScroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .panel fieldset {
@@ -425,11 +451,31 @@
 }
 
 .sheetContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "notation" "diagram" "title" "boxes";
   width: 100%;
   container-type: inline-size;
 }
 
+.sheetContent[data-box-position="below-notation"] {
+  grid-template-areas: "notation" "boxes" "diagram" "title";
+}
+
+.sheetContent[data-box-position="beside-image"] {
+  grid-template-columns: var(--fmc-diagram-width) minmax(0, 1fr);
+  grid-template-areas: "notation notation" "diagram boxes" "title title";
+  column-gap: var(--fmc-writing-box-side-gap);
+}
+
+.sheet[data-corner$="right"] .sheetContent[data-box-position="beside-image"] {
+  grid-template-columns: minmax(0, 1fr) var(--fmc-diagram-width);
+  grid-template-areas: "notation notation" "boxes diagram" "title title";
+}
+
 .sheetTitle {
+  grid-area: title;
+  min-width: 0;
   margin: 1.5mm 0 0;
   font-family: var(--font-heading);
   font-size: var(--fmc-title-font-size);
@@ -440,6 +486,8 @@
 }
 
 .sheetNotation {
+  grid-area: notation;
+  min-width: 0;
   margin: 0 0 2.5mm;
   font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   font-size: min(var(--fmc-notation-font-size), calc((100cqw - 1px) * var(--fmc-notation-width-ratio, 1)));
@@ -455,6 +503,7 @@
 }
 
 .sheetDiagram {
+  grid-area: diagram;
   display: block;
   width: var(--fmc-diagram-width);
   height: auto;
@@ -465,15 +514,26 @@
 }
 
 .writingBoxes {
+  grid-area: boxes;
   display: flex;
   width: max-content;
   margin-block-start: 2.5mm;
 }
 
+.sheetContent[data-box-position="below-notation"] .writingBoxes {
+  margin-block: 0 2.5mm;
+}
+
+.sheetContent[data-box-position="beside-image"] .writingBoxes {
+  align-self: center;
+  margin-block-start: 0;
+}
+
 .writingBoxes span {
+  box-sizing: border-box;
   flex: none;
-  width: 9mm;
-  height: 9mm;
+  width: var(--fmc-writing-box-size);
+  height: var(--fmc-writing-box-size);
   border: .3mm solid currentColor;
 }
 
@@ -534,16 +594,44 @@
   border-top: .2mm dashed currentColor;
 }
 
-@media (max-width: 56rem) {
+@media (min-width: 56rem) {
   .workspace {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
   }
-}
 
-@media (min-width: 40rem) and (max-width: 56rem) {
-  .controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+  .settingsPanel {
+    block-size: clamp(18rem, 60dvh, 34rem);
+  }
+
+  .settingsScroll {
+    overscroll-behavior-y: contain;
+  }
+
+  .sourceModes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .sourceModes .option span {
+    flex-direction: row;
+    min-height: 2.5rem;
+  }
+
+  .form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .form > :is(.field, .dateFields, .form) {
+    flex: 1 1 16rem;
+  }
+
+  .form > :is(.hint, .catalogNotice) {
+    flex-basis: 100%;
+  }
+
+  .form > button {
+    min-height: 2.5rem;
   }
 }
 

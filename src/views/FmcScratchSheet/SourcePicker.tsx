@@ -42,7 +42,7 @@ export function SourcePicker({ importing, onImport, onCancel, disabled, error }:
   const formProps = { importing, onImport, onCancel };
 
   return (
-    <Surface as="section" aria-labelledby={headingId} className={styles.panel}>
+    <Surface as="section" aria-labelledby={headingId} className={`${styles.panel} ${styles.sourcePanel}`}>
       <Heading as="h2" size="md" id={headingId}>{t("fmc.source")}</Heading>
       <fieldset disabled={disabled} className={styles.sourceFields}>
         <div role="radiogroup" aria-labelledby={headingId} className={styles.sourceModes}>

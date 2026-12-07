@@ -6,6 +6,7 @@ import styles from "./FmcScratchSheet.module.css";
 
 export type SheetContent = { title: string; scramble: string; image: string };
 type SheetProps = { settings: SheetSettings; content: SheetContent };
+const writingBoxSideGapMm = 2.5;
 
 function scrambleLines(scramble: string, count: NotationLines): string[] {
   if (count === 1) return [scramble.replace(/\s+/g, " ")];
@@ -24,11 +25,12 @@ function scrambleLines(scramble: string, count: NotationLines): string[] {
 }
 
 export function ScratchSheet({ settings, content }: SheetProps) {
-  const { mode, orientation, corner, margin, inverted, writingBoxes, notationLines, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
+  const { mode, orientation, corner, margin, inverted, writingBoxes, writingBoxSize, writingBoxPosition, notationLines, notationFontSize, notationBold, titleFontSize, diagramWidth } = settings;
   const { width, height } = a4[orientation];
   const lines = useMemo(() => scrambleLines(content.scramble, notationLines), [content.scramble, notationLines]);
   const notation = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const boxes = useRef<HTMLDivElement>(null);
   const [slipWidth, setSlipWidth] = useState<number>(width);
 
   useLayoutEffect(() => {
@@ -42,19 +44,22 @@ export function ScratchSheet({ settings, content }: SheetProps) {
       const font = getComputedStyle(line);
       context.font = `${font.fontWeight} ${fontSize}px ${font.fontFamily}`;
       const textWidth = Math.max(...lines.map(text => context.measureText(text).width));
-      if (textWidth > 0) line.style.setProperty("--fmc-notation-width-ratio", String(fontSize / textWidth));
       if (mode === "slip" && title.current) {
         context.font = getComputedStyle(title.current).font;
         const titleWidth = context.measureText(content.title).width;
-        const boxesWidth = writingBoxes * 9 + (writingBoxes === 4 ? 2 : 0);
-        const contentWidth = Math.max(textWidth + 1, titleWidth + 1, diagramWidth * pixelsPerMm, boxesWidth * pixelsPerMm);
+        const boxesWidth = boxes.current ? parseFloat(getComputedStyle(boxes.current).width) : 0;
+        const diagramWidthPx = diagramWidth * pixelsPerMm;
+        const diagramRowWidth = writingBoxPosition === "beside-image" && boxesWidth > 0
+          ? diagramWidthPx + writingBoxSideGapMm * pixelsPerMm + boxesWidth : diagramWidthPx;
+        const contentWidth = Math.max(textWidth + 1, titleWidth + 1, diagramRowWidth, boxesWidth);
         setSlipWidth(Math.min(width, contentWidth / pixelsPerMm + margin * 2));
       }
+      if (textWidth > 0) line.style.setProperty("--fmc-notation-width-ratio", String(fontSize / textWidth));
     };
     fitNotation();
     void document.fonts.ready.then(fitNotation);
     return () => { disposed = true; };
-  }, [mode, width, margin, notationFontSize, notationBold, lines, content.title, titleFontSize, diagramWidth, writingBoxes]);
+  }, [mode, width, margin, notationFontSize, notationBold, lines, content.title, titleFontSize, diagramWidth, writingBoxes, writingBoxSize, writingBoxPosition]);
 
   const sheetStyle = {
     "--fmc-paper-width": `${mode === "slip" ? slipWidth : width}mm`,
@@ -64,12 +69,14 @@ export function ScratchSheet({ settings, content }: SheetProps) {
     "--fmc-notation-font-weight": notationBold ? 700 : 400,
     "--fmc-title-font-size": `${titleFontSize}pt`,
     "--fmc-diagram-width": `${diagramWidth}mm`,
+    "--fmc-writing-box-size": `${writingBoxSize}mm`,
+    "--fmc-writing-box-side-gap": `${writingBoxSideGapMm}mm`,
   } as CSSProperties;
 
   return (
     <article className={styles.sheet} data-fmc-sheet data-mode={mode} data-orientation={orientation} data-corner={corner} data-inverted={inverted}
       style={sheetStyle}>
-      <div className={styles.sheetContent} data-fmc-sheet-content>
+      <div className={styles.sheetContent} data-fmc-sheet-content data-box-position={writingBoxes > 0 ? writingBoxPosition : undefined}>
         <p className={styles.sheetNotation} data-fmc-notation ref={notation}>
           {lines.map((line, index) => <span key={index}>{line}</span>)}
         </p>
@@ -78,7 +85,7 @@ export function ScratchSheet({ settings, content }: SheetProps) {
         <img className={styles.sheetDiagram} src={content.image} alt="" width={396} height={296} />
         <h3 className={styles.sheetTitle} ref={title}>{content.title}</h3>
         {writingBoxes > 0 && (
-          <div className={styles.writingBoxes} data-fmc-writing-boxes={writingBoxes} aria-hidden="true">
+          <div className={styles.writingBoxes} data-fmc-writing-boxes={writingBoxes} ref={boxes} aria-hidden="true">
             {Array.from({ length: writingBoxes }, (_, index) => <span key={index} />)}
           </div>
         )}

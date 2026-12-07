@@ -3,11 +3,13 @@ export const orientations = ["landscape", "portrait"] as const;
 export const corners = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
 export const notationLineOptions = [1, 2] as const;
 export const writingBoxOptions = [0, 3, 4] as const;
+export const writingBoxPositions = ["below-notation", "beside-image", "below-image"] as const;
 export type SheetMode = (typeof sheetModes)[number];
 export type Orientation = (typeof orientations)[number];
 export type Corner = (typeof corners)[number];
 export type NotationLines = (typeof notationLineOptions)[number];
 export type WritingBoxes = (typeof writingBoxOptions)[number];
+export type WritingBoxPosition = (typeof writingBoxPositions)[number];
 
 export const a4 = {
   landscape: { width: 297, height: 210 },
@@ -21,6 +23,8 @@ export type SheetSettings = {
   margin: number;
   inverted: boolean;
   writingBoxes: WritingBoxes;
+  writingBoxSize: number;
+  writingBoxPosition: WritingBoxPosition;
   notationLines: NotationLines;
   notationFontSize: number;
   notationBold: boolean;
@@ -36,6 +40,8 @@ export const defaultSheetSettings: SheetSettings = {
   margin: 6,
   inverted: false,
   writingBoxes: 0,
+  writingBoxSize: 5,
+  writingBoxPosition: "below-image",
   notationLines: 1,
   notationFontSize: 10.5,
   notationBold: false,
@@ -48,6 +54,7 @@ export const sheetSizeLimits = {
   notationFontSize: { min: 7, max: 18, step: 0.5 },
   titleFontSize: { min: 6, max: 20, step: 0.5 },
   diagramWidth: { min: 24, max: 70, step: 1 },
+  writingBoxSize: { min: 3, max: 15, step: 0.5 },
 };
 
 function sizeInRange(value: unknown, limits: { min: number; max: number }, fallback: number): number {
@@ -66,6 +73,8 @@ export function normalizeSheetSettings(value: unknown): SheetSettings {
     margin: sizeInRange(stored.margin, sheetSizeLimits.margin, defaultSheetSettings.margin),
     inverted: typeof stored.inverted === "boolean" ? stored.inverted : defaultSheetSettings.inverted,
     writingBoxes: writingBoxOptions.find(value => value === stored.writingBoxes) ?? defaultSheetSettings.writingBoxes,
+    writingBoxSize: sizeInRange(stored.writingBoxSize, sheetSizeLimits.writingBoxSize, defaultSheetSettings.writingBoxSize),
+    writingBoxPosition: writingBoxPositions.find(value => value === stored.writingBoxPosition) ?? defaultSheetSettings.writingBoxPosition,
     notationLines: notationLineOptions.find(value => value === stored.notationLines) ?? defaultSheetSettings.notationLines,
     notationFontSize: sizeInRange(stored.notationFontSize, sheetSizeLimits.notationFontSize, defaultSheetSettings.notationFontSize),
     notationBold: typeof stored.notationBold === "boolean" ? stored.notationBold : defaultSheetSettings.notationBold,
