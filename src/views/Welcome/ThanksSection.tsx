@@ -11,9 +11,9 @@ import {
   Text,
   VStack,
 } from "@chakra-ui/react";
-import NextLink from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { WcaPlayerLink } from "@/components/Link/WcaLinks";
 import { useI18n } from "@/contexts/I18nProvider";
 import { getSiteContent } from "@/i18n/messages/site-content";
 import { SectionHeader, Surface } from "@/components/ui/page";
@@ -141,7 +141,7 @@ export function ThanksSection({ data }: { data?: Thank[] }) {
                 <VStack gap="0" align="start" minW="0" flex="1">
                   {hasValidWcaId(person.wcaID) ? (
                     <Link asChild color="accent" fontWeight="medium" fontSize="sm" truncate maxW="100%">
-                      <NextLink href={`/wca/player/${person.wcaID}`}>{person.nickname}</NextLink>
+                      <WcaPlayerLink wcaId={person.wcaID}>{person.nickname}</WcaPlayerLink>
                     </Link>
                   ) : (
                     <Text fontSize="sm" fontWeight="medium" truncate maxW="100%">
@@ -163,7 +163,7 @@ export function ThanksSection({ data }: { data?: Thank[] }) {
                       color="fg.muted"
                       _hover={{ color: "accent" }}
                     >
-                      <NextLink href={`/wca/player/${person.wcaID}`}>{person.wcaID}</NextLink>
+                      <WcaPlayerLink wcaId={person.wcaID}>{person.wcaID}</WcaPlayerLink>
                     </Link>
                   )}
                   {person.amount > 0 && (

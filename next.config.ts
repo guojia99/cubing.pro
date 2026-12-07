@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   env: {
     NEXT_PUBLIC_API_BASE: PUBLIC_API_BASE,
+    NEXT_PUBLIC_STATIC_EXPORT: staticExport ? "1" : "0",
   },
   experimental: {
     optimizePackageImports: ["@chakra-ui/react", "react-icons"],

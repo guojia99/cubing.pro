@@ -1,6 +1,14 @@
 "use client";
 
 import NextLink from "next/link";
+import type { ComponentPropsWithRef } from "react";
+
+export function WcaPlayerLink({ wcaId, ...props }: Omit<ComponentPropsWithRef<"a">, "href"> & { wcaId: string }) {
+  const href = `/wca/player/${encodeURIComponent(wcaId)}/`;
+  // The static gateway serves the player page through the HTML fallback.
+  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") return <a {...props} href={href} />;
+  return <NextLink {...props} href={href} />;
+}
 
 function extractChinese(text: string): string {
   const matches = text.match(/[\u4e00-\u9fff]/g);
@@ -22,7 +30,7 @@ export function WCALink(wcaId: unknown, name: string | null = null) {
   if (wca !== undefined && wca !== "" && wca !== "-") {
     return (
       <strong>
-        <NextLink href={`/wca/player/${wca}`} style={{ color: "var(--accent)" }}>{dataName}</NextLink>
+        <WcaPlayerLink wcaId={wca} style={{ color: "var(--accent)" }}>{dataName}</WcaPlayerLink>
       </strong>
     );
   }

@@ -4,16 +4,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { matchRoute } from "@/config/routes";
+import { normalizeBrowserPathname } from "@/lib/browserRouteParams";
+import { DYNAMIC_ROUTE_EXPORT_PLACEHOLDER } from "@/lib/dynamicRoute";
 
 const SYNC_ATTEMPT_KEY = "cubing-pro-export-route-sync";
-
-function normalizePathname(pathname: string): string {
-  try {
-    return decodeURIComponent(pathname.replace(/\/$/, "") || "/");
-  } catch {
-    return pathname.replace(/\/$/, "") || "/";
-  }
-}
 
 function isWelcomeEquivalent(a: string, b: string): boolean {
   const welcomePaths = new Set(["/", "/welcome"]);
@@ -23,7 +17,7 @@ function isWelcomeEquivalent(a: string, b: string): boolean {
 function readExportedPath(): string | null {
   const meta = document.querySelector('meta[name="x-export-path"]');
   const value = meta?.getAttribute("content")?.trim();
-  return value ? normalizePathname(value) : null;
+  return value ? normalizeBrowserPathname(value) : null;
 }
 
 function hasSyncAttempted(browserPath: string): boolean {
@@ -54,14 +48,19 @@ export function StaticExportRouteSync() {
   useEffect(() => {
     if (synced.current) return;
 
-    const browserPath = normalizePathname(window.location.pathname);
+    const browserPath = normalizeBrowserPathname(window.location.pathname);
     const exportedPath = readExportedPath();
     if (!exportedPath) return;
 
     if (browserPath === exportedPath) return;
     if (isWelcomeEquivalent(browserPath, exportedPath)) return;
 
-    if (!matchRoute(browserPath)) return;
+    const route = matchRoute(browserPath);
+    if (!route) return;
+
+    // A matching placeholder already reads the route parameters from the browser URL.
+    const placeholder = route.pattern.replace(/:[^/]+/g, DYNAMIC_ROUTE_EXPORT_PLACEHOLDER);
+    if (exportedPath === placeholder) return;
 
     // 网关 SPA 回退会导致整页重载；避免对同一路径反复 router.replace 形成刷新死循环
     if (hasSyncAttempted(browserPath)) return;

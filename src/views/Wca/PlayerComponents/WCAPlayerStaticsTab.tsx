@@ -2,8 +2,8 @@
 
 import { Card, Tabs } from "antd";
 import type { TabsProps } from "antd";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import React, { useMemo } from "react";
 
 import { useIntlMessage } from "@/hooks/useIntlMessage";
 import MilestoneTimelines from "@/views/Wca/PlayerComponents/Milestone";
@@ -27,15 +27,6 @@ const WCA_PLAYER_TAB_KEYS = [
   "milestones",
   "litCities",
 ] as const;
-type WcaPlayerTabKey = (typeof WCA_PLAYER_TAB_KEYS)[number];
-
-function tabKeyFromSearch(search: string): WcaPlayerTabKey {
-  const raw = new URLSearchParams(search).get("tab");
-  if (raw && (WCA_PLAYER_TAB_KEYS as readonly string[]).includes(raw)) {
-    return raw as WcaPlayerTabKey;
-  }
-  return "results";
-}
 
 interface WCAPlayerStaticsTabProps {
   wcaProfile: WcaProfile;
@@ -51,36 +42,15 @@ const WCAPlayerStaticsTab: React.FC<WCAPlayerStaticsTabProps> = ({
   wcaRankTimer,
 }) => {
   const intl = useIntlMessage();
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
-  const locationSearch = searchParams?.toString()
-    ? `?${searchParams.toString()}`
-    : "";
+  const requestedTab = searchParams?.get("tab");
+  const activeKey = WCA_PLAYER_TAB_KEYS.find((key) => key === requestedTab) ?? "results";
 
-  const [activeKey, setActiveKey] = useState<WcaPlayerTabKey>(() =>
-    typeof window !== "undefined"
-      ? tabKeyFromSearch(window.location.search)
-      : "results",
-  );
-
-  useEffect(() => {
-    setActiveKey(tabKeyFromSearch(locationSearch));
-  }, [wcaProfile.wcaId, locationSearch]);
-
-  const onTabChange = useCallback(
-    (key: string) => {
-      if (!(WCA_PLAYER_TAB_KEYS as readonly string[]).includes(key)) return;
-      const k = key as WcaPlayerTabKey;
-      setActiveKey(k);
-      const next = new URLSearchParams(searchParams?.toString() ?? "");
-      next.set("tab", k);
-      const qs = next.toString();
-      const path = pathname ?? "";
-      router.replace(qs ? `${path}?${qs}` : path, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
+  function onTabChange(key: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", key);
+    window.history.replaceState(null, "", url);
+  }
 
   const compDateMap = new Map(comps.map((c) => [c.id, c.start_date]));
   const wcaResultsRes = [...wcaResults].sort((a, b) => {
