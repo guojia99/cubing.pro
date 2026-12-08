@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chromium } from "playwright";
+
+// Run against a running app or static export. The WCA data is supplied by the fixtures below.
+const url = process.env.WCA_DIY_RANKING_URL ?? "http://127.0.0.1:3000/wca/diy-ranking/";
+const players = Array.from({ length: 125 }, (_, index) => {
+  const rank = index + 1;
+  const prefix = rank <= 99 ? "2020TEST" : "2020CUBE";
+  return {
+    id: rank,
+    rank,
+    wca_id: prefix + String(rank <= 99 ? rank : rank - 99).padStart(2, "0"),
+    name: rank === 118 ? "Fixture Player（定位选手）" : `Player ${rank}`,
+    score: 500 + rank,
+  };
+});
+
+test("DIY rankings, group records, podiums, monthly trends and pagination", { timeout: 180_000 }, async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1600, height: 980 } });
+  page.setDefaultNavigationTimeout(90_000);
+  await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
+  const requests = [];
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  let boardSize = players.length;
+  await page.route("**/v3/cube-api/**", (route) => {
+    const request = route.request();
+    const api = new URL(request.url());
+    const path = api.pathname.split("/v3/cube-api/")[1];
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "content-type",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const json = (data) => route.fulfill({ headers, json: { data } });
+    if (path === "diy_static/diy_rankings") {
+      return json([{ id: "large", Description: "大榜单" }, { id: "small", Description: "小榜单" }]);
+    }
+
+    const [, , board, endpoint] = path.split("/");
+    const roster = players.slice(0, board === "small" ? 42 : boardSize);
+    if (endpoint === "members") return json(roster);
+    if (endpoint === "stats") {
+      return json({
+        member_count: roster.length,
+        single: { count: 2, median: 750.5, best: 701, distribution: [{ from: 701, to: 800, count: 2 }] },
+        average: { count: 1, median: 1100, best: 1100, distribution: [{ from: 1100, to: 1100, count: 1 }] },
+      });
+    }
+    if (endpoint === "record_summary") {
+      return json([
+        { event_id: "333", single: [players[0], players[117]].map((player) => ({ ...player, score: 500, competition_id: "Test2020", competition_name: "Test Open", competition_date: "2020-01-01" })), average: [{ ...players[0], score: 800 }] },
+        { event_id: "333mbf", single: [{ ...players[2], score: 800200004 }], average: [] },
+      ]);
+    }
+    if (!["results", "kinch", "sor", "coverage", "record_history", "podium_standings", "podiums", "monthly_trend"].includes(endpoint)) return json([]);
+
+    const params = request.method() === "GET" ? Object.fromEntries(api.searchParams) : request.postDataJSON();
+    const size = Number(params.size ?? 100);
+    const current = Number(params.page ?? 1);
+    requests.push({ endpoint, size, page: current, player: params.wca_id, scope: params.scope, event: params.event, average: params.average, medal: params.medal });
+    if (endpoint === "monthly_trend") {
+      const means = params.event === "333fm" ? [2450, 2550] : params.event === "333mbf" ? [19.5, 21] : [1100, 1000];
+      return json(means.map((mean, i) => ({ year: 2020, month: i + 1, mean, count: 120 + i })));
+    }
+    let source = roster;
+    if (endpoint === "record_history") {
+      source = params.event === "222" ? [] : [players[117], players[0], players[117]].map((player, i) => ({
+        ...player, id: 1000 + i, score: 500 + i * 100, competition_id: "Test2020", competition_name: "Test Open", competition_date: "2020-01-01", round_type_id: "f",
+      }));
+    }
+    if (endpoint === "podiums") {
+      source = [1, 2, 3].map((pos) => ({
+        ...players[117], id: 2000 + pos, pos, event_id: "333", best: 600, average: 800,
+        competition_id: "Test2020", competition_name: "Test Open", competition_date: "2020-01-01",
+      })).filter((row) => !params.medal || row.pos === Number(params.medal));
+    }
+    const matching = params.wca_id ? source.filter((player) => player.wca_id === params.wca_id) : source;
+    const items = matching.slice((current - 1) * size, current * size).map((player) => {
+      const combined = { wca_id: player.wca_id, Rank: player.rank, WcaName: player.name, Results: [] };
+      if (endpoint === "kinch") return { ...combined, Result: 80 };
+      if (endpoint === "sor") return { ...combined, Sor: player.rank };
+      if (endpoint === "coverage") return { ...player, events: ["333", "222"] };
+      if (endpoint === "podium_standings") return { ...player, gold: 1, silver: 1, bronze: 1, points: 6 };
+      return player;
+    });
+    return json({ items, total: matching.length });
+  });
+
+  const rows = page.locator(".ant-table-tbody tr[data-row-key]");
+  async function waitRows(count, firstId) {
+    await page.waitForFunction(({ expectedCount, expectedId }) => {
+      const rows = document.querySelectorAll(".ant-table-tbody tr[data-row-key]");
+      return rows.length === expectedCount && (!expectedId || rows[0]?.querySelector("a")?.textContent === expectedId);
+    }, { expectedCount: count, expectedId: firstId });
+  }
+  async function selectOption(label, optionText) {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: optionText }).click();
+  }
+
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await waitRows(100, players[0].wca_id);
+  assert.equal(requests.at(-1).size, 100);
+  await page.locator(".ant-pagination-item-2").click();
+  await waitRows(25, players[100].wca_id);
+  await selectOption("页码", "50 条/页");
+  await waitRows(50, players[0].wca_id);
+  assert.equal(requests.at(-1).page, 1);
+  assert.equal(requests.at(-1).size, 50);
+
+  const player = players[117];
+  await page.getByRole("combobox", { name: "快查选手姓名或 WCA ID" }).fill("定位选手");
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: player.wca_id }).click();
+  await waitRows(1, player.wca_id);
+  assert.equal(await rows.first().locator("td").first().textContent(), "118");
+  assert.equal(requests.at(-1).player, player.wca_id);
+
+  const primaryTabNames = ["最佳成绩排名", "群纪录", "领奖台", "群统计", "月度走势", "更多排行"];
+  assert.deepEqual(await page.locator(".wca-diy-ranking").getByRole("tablist").first().getByRole("tab").allTextContents(), primaryTabNames);
+  await page.getByRole("tab", { name: "更多排行", exact: true }).click();
+  await waitRows(1, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "kinch");
+  assert.equal(requests.at(-1).player, player.wca_id);
+  await page.getByRole("tab", { name: "全项目 SoR" }).click();
+  await waitRows(1, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "sor");
+  assert.equal(requests.at(-1).player, player.wca_id);
+
+  await page.getByRole("tab", { name: "项目覆盖榜" }).click();
+  await waitRows(1, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "coverage");
+  assert.equal(requests.at(-1).size, 50);
+  assert.equal(await rows.first().locator("td").first().textContent(), "118");
+  await rows.first().getByText("2 / 17", { exact: true }).waitFor();
+
+  await page.getByRole("tab", { name: "群统计" }).click();
+  await page.getByText("7.505", { exact: true }).waitFor();
+  await page.getByText("2 / 125", { exact: true }).waitFor();
+  await page.getByText("个人最佳成绩分布", { exact: true }).waitFor();
+  await selectOption("成绩类型", /^平均$/);
+  await page.getByText("1 / 125", { exact: true }).waitFor();
+
+  await page.getByRole("tab", { name: "群纪录", exact: true }).click();
+  await waitRows(1, player.wca_id);
+  await page.getByText("5.00", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "历史纪录", exact: true }).click();
+  await waitRows(2, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "record_history");
+  assert.equal(requests.at(-1).size, 50);
+  await selectOption("成绩类型", /^平均$/);
+  await waitRows(2, player.wca_id);
+  await page.waitForFunction(() => !document.querySelector(".ant-table-wrapper .ant-spin-spinning"));
+  assert.equal(requests.at(-1).average, "true");
+  await selectOption("项目", /^二阶$/);
+  await page.getByText("该选手在当前筛选条件下暂无成绩", { exact: true }).waitFor();
+
+  await page.getByRole("tab", { name: "领奖台", exact: true }).click();
+  await waitRows(1, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "podium_standings");
+  assert.equal(await rows.first().locator("td").first().textContent(), "118");
+  await page.getByRole("button", { name: "查看记录", exact: true }).click();
+  await waitRows(3, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "podiums");
+  await selectOption("奖牌", /金牌$/);
+  await waitRows(1, player.wca_id);
+  assert.equal(requests.at(-1).medal, "1");
+  await page.getByRole("tab", { name: /银牌$/ }).click();
+  await waitRows(1, player.wca_id);
+  assert.equal(requests.at(-1).endpoint, "podium_standings");
+  assert.equal(requests.at(-1).medal, "2");
+
+  await page.getByRole("tab", { name: "月度走势", exact: true }).click();
+  await page.getByRole("img", { name: "月度走势", exact: true }).locator("canvas").waitFor();
+  assert.equal(requests.at(-1).endpoint, "monthly_trend");
+  assert.equal(requests.at(-1).average, "true");
+  await page.getByText("月度数据", { exact: true }).click();
+  await waitRows(2);
+  await page.getByText("2020-02", { exact: true }).waitFor();
+  await page.getByText("10.000", { exact: true }).waitFor();
+  await page.getByText("121", { exact: true }).waitFor();
+  await selectOption("项目", /^最少步$/);
+  await page.getByText("月度数据", { exact: true }).click();
+  await page.getByText("25.5", { exact: true }).waitFor();
+  await selectOption("项目", /^多盲$/);
+  await page.getByRole("img", { name: "月度走势", exact: true }).locator("canvas").waitFor();
+  assert.equal(requests.at(-1).average, "false");
+  await page.getByText("月度数据", { exact: true }).click();
+  await page.getByText("19.5", { exact: true }).waitFor();
+  await selectOption("项目", /^三阶$/);
+
+  await page.getByRole("tab", { name: "最佳成绩排名" }).click();
+  await selectOption("榜单", /^小榜单$/);
+  await waitRows(42, players[0].wca_id);
+  assert.equal(requests.at(-1).player, undefined);
+  await selectOption("页码", "20 条/页");
+  await waitRows(20, players[0].wca_id);
+  await page.getByRole("tab", { name: "更多排行", exact: true }).click();
+  await page.getByRole("tab", { name: "选手名单", exact: true }).click();
+  await waitRows(20, players[0].wca_id);
+  await page.locator(".ant-pagination-item-2").click();
+  await waitRows(20, players[20].wca_id);
+  await selectOption("页码", "100 条/页");
+  await waitRows(42, players[0].wca_id);
+
+  await selectOption("榜单", /^大榜单$/);
+  await page.getByRole("tab", { name: "最佳成绩排名" }).click();
+  await waitRows(100, players[0].wca_id);
+  boardSize = 42;
+  await page.locator(".ant-pagination-item-2").click();
+  await waitRows(42, players[0].wca_id);
+  assert.equal(requests.at(-1).page, 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await selectOption("页码", "20 条/页");
+  await waitRows(20, players[0].wca_id);
+  await page.goto(`${url}?board=large&tab=monthly`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("img", { name: "月度走势", exact: true }).locator("canvas").waitFor();
+  const chart = await page.getByRole("img", { name: "月度走势", exact: true }).boundingBox();
+  assert.ok(chart.width <= 390, `mobile chart width ${chart.width}`);
+  const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(pageWidth <= 390, `mobile page width ${pageWidth}`);
+  await page.goto(`${url}?board=large&tab=sor`, { waitUntil: "domcontentloaded" });
+  await waitRows(42, players[0].wca_id);
+  assert.equal(await page.getByRole("tab", { name: "更多排行", exact: true }).getAttribute("aria-selected"), "true");
+  assert.deepEqual(errors, []);
+});

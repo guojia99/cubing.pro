@@ -24,6 +24,7 @@ import { AdminDiyRankingPageView } from "@/views/admin/AdminDiyRankingPageView";
 import { AdminExternalLinksPageView } from "@/views/admin/AdminExternalLinksPageView";
 import { AdminHomePageView } from "@/views/admin/AdminHomePageView";
 import { AdminOrganizersPageView } from "@/views/admin/AdminOrganizersPageView";
+import { AdminServerMonitorPageView } from "@/views/admin/AdminServerMonitorPageView";
 import { AdminUsersPageView } from "@/views/admin/AdminUsersPageView";
 import { AdminCompetitionApprovalsPageView, OrganizersCompsPageView } from "@/views/admin/OrganizersCompsPageView";
 import { OrganizersCreateCompsPageView } from "@/views/admin/OrganizersCreateCompsPageView";
@@ -112,6 +113,8 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <AdminSiteAnnouncementPageView />;
     case "admin-advertisements":
       return <AdminAdvertisementsPageView />;
+    case "admin-server-monitor":
+      return <AdminServerMonitorPageView />;
     case "admin-other-links":
       return <AdminExternalLinksPageView />;
     case "admin-users":

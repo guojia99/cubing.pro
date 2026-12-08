@@ -4,26 +4,26 @@ import type { ReactElement, ReactNode } from "react";
  * 格式化秒数为 HH:MM:SS.ss 或 MM:SS.ss 或 S.ss
  * @param seconds - 时间（秒）
  * @param mbf - 是否为多盲模式（多盲时整数秒不显示小数）
+ * @param decimalPlaces - 小数位数，默认为 2
  */
-export function secondTimeFormat(seconds: number, mbf: boolean): string {
+export function secondTimeFormat(seconds: number, mbf: boolean, decimalPlaces: 2 | 3 = 2): string {
   // 处理负数？根据需求决定是否需要
   if (seconds < 0) {
     // 可选：抛出错误或处理负数逻辑
     // 这里假设 seconds >= 0
   }
 
-  // 使用 toFixed(2) 避免浮点误差，再转回数字确保格式统一
-  const fixedStr = seconds.toFixed(2); // 保证有两位小数，如 "9.62"
+  const fixedStr = seconds.toFixed(decimalPlaces);
   const [intPart, decPart] = fixedStr.split('.');
 
   const intSeconds = parseInt(intPart, 10);
-  const decimalSeconds = parseInt(decPart, 10); // 0~99
+  const decimalSeconds = parseInt(decPart, 10);
 
   const hours = Math.floor(intSeconds / 3600);
   const minutes = Math.floor((intSeconds % 3600) / 60);
   const secs = intSeconds % 60;
 
-  let mmSecondsStr = `.${decPart}`; // decPart 已经是 '00'-'99'
+  let mmSecondsStr = `.${decPart}`;
 
   // 整数秒且满足条件时，不显示 .00
   if (decimalSeconds === 0 && (intSeconds >= 3600 || mbf)) {

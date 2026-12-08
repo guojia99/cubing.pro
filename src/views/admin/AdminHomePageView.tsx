@@ -2,6 +2,7 @@
 import { useAdminManagement } from "@/views/admin/useAdminManagement";
 
 import { VStack } from "@chakra-ui/react";
+import { LuActivity } from "react-icons/lu";
 import { PageHeader } from "@/components/ui/page";
 import "./admin-ui.css";
 import { useMemo } from "react";
@@ -23,6 +24,12 @@ export function AdminHomePageView() {
       {
         title: t("admin.admins.siteManagement"),
         children: [
+          {
+            title: t("shell.route.admin-server-monitor"),
+            description: t("serverMonitor.description"),
+            to: "/admin/server-monitor",
+            avatar: <LuActivity aria-hidden="true" />,
+          },
           {
             title: m("adminManagement.siteSettings"),
             description: m("adminManagement.siteSettingsDesc"),

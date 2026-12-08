@@ -22,6 +22,9 @@
 .wca-page .wca-event-tabs > .ant-tabs-nav .ant-tabs-nav-wrap { overflow: visible; }
 .wca-page .ant-tabs-nav-wrap { min-width: 0; }
 .wca-page .wca-lit-cities > .ant-space { display: flex; flex-wrap: wrap; padding: 12px; margin-bottom: 20px; border: 1px solid var(--border-default); border-radius: var(--radius-card); background: var(--muted); }
+@media (max-width: 640px) {
+  .wca-diy-ranking .ant-pagination .ant-pagination-options { display: inline-block; }
+}
 @media (prefers-reduced-motion: reduce) {
   .wca-page :is(.stats-tab-item, .wca-comps-card, .toggle-option) { transition: none; }
 }

@@ -76,12 +76,21 @@ declare namespace StaticAPI {
     iso2?: string;
   };
 
-  type DiyRankingResultsRequest = {
+  type DiyRankingPageRequest = {
+    page: number;
+    size: number;
+    wca_id?: string;
+  };
+
+  type DiyRankingPage<T> = {
+    items: T[];
+    total: number;
+  };
+
+  type DiyRankingResultsRequest = DiyRankingPageRequest & {
     event: string;
     average: boolean;
     scope: "all" | "best" | "first_competition";
-    page: number;
-    size: number;
   };
 
   type DiyRankingResult = {
@@ -94,6 +103,59 @@ declare namespace StaticAPI {
     competition_name?: string;
     competition_date?: string;
     round_type_id?: string;
+  };
+
+  type DiyRankingScoreStats = {
+    count: number;
+    median: number;
+    best: number;
+    distribution: { from: number; to: number; count: number }[];
+  };
+
+  type DiyRankingEventStats = {
+    member_count: number;
+    single: DiyRankingScoreStats;
+    average?: DiyRankingScoreStats;
+  };
+
+  type DiyRankingCoverageRow = {
+    rank: number;
+    wca_id: string;
+    name: string;
+    events: string[];
+  };
+
+  type DiyRankingHistoricRecord = Omit<DiyRankingResult, "rank"> & { id: number };
+
+  type DiyRankingRecordSummary = {
+    event_id: string;
+    single: DiyRankingHistoricRecord[];
+    average: DiyRankingHistoricRecord[];
+  };
+
+  type DiyRankingMonthlyPoint = {
+    year: number;
+    month: number;
+    mean: number;
+    count: number;
+  };
+
+  type DiyRankingPodiumStanding = {
+    rank: number;
+    wca_id: string;
+    name: string;
+    gold: number;
+    silver: number;
+    bronze: number;
+    points: number;
+  };
+
+  type DiyRankingPodiumResult = Omit<DiyRankingResult, "rank" | "score"> & {
+    id: number;
+    event_id: string;
+    pos: number;
+    best: number;
+    average: number;
   };
 
   interface Player {

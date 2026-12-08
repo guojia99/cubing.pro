@@ -3,8 +3,8 @@ import { Request, type ApiRequestConfig } from "@/services/cubing-pro/request";
 import type { KinChSorResult, StaticAPI } from "@/services/cubing-pro/statistics/typings";
 import type { WCAPerson } from "@/services/cubing-pro/wca/types";
 
-type DiyRankingPage<T> = { data: { items: T[]; total: number } };
-type DiyRankingFilter = { page: number; size: number; events: string[] };
+type DiyRankingResponse<T> = { data: StaticAPI.DiyRankingPage<T> };
+type DiyRankingFilter = StaticAPI.DiyRankingPageRequest & { events: string[] };
 
 const base = "diy_static/diy_rankings";
 const boardPath = (key: string) => `${base}/${encodeURIComponent(key)}`;
@@ -23,8 +23,8 @@ export async function apiDiyRankingKinch(
   key: string,
   req: DiyRankingFilter,
   config?: ApiRequestConfig,
-): Promise<DiyRankingPage<KinChSorResult>> {
-  const response = await Request.post<DiyRankingPage<KinChSorResult>>(
+): Promise<DiyRankingResponse<KinChSorResult>> {
+  const response = await Request.post<DiyRankingResponse<KinChSorResult>>(
     `${boardPath(key)}/kinch`, req, config,
   );
   return response.data;
@@ -73,8 +73,8 @@ export async function apiDiyRankingSor(
   key: string,
   req: DiyRankingFilter & { withSingle: boolean; withAvg: boolean },
   config?: ApiRequestConfig,
-): Promise<DiyRankingPage<StaticAPI.SorResult>> {
-  const response = await Request.post<DiyRankingPage<StaticAPI.SorResult>>(`${boardPath(key)}/sor`, req, config);
+): Promise<DiyRankingResponse<StaticAPI.SorResult>> {
+  const response = await Request.post<DiyRankingResponse<StaticAPI.SorResult>>(`${boardPath(key)}/sor`, req, config);
   return response.data;
 }
 
@@ -82,8 +82,22 @@ export async function apiDiyRankingResults(
   key: string,
   req: StaticAPI.DiyRankingResultsRequest,
   config?: ApiRequestConfig,
-): Promise<DiyRankingPage<StaticAPI.DiyRankingResult>> {
-  const response = await Request.post<DiyRankingPage<StaticAPI.DiyRankingResult>>(`${boardPath(key)}/results`, req, config);
+): Promise<DiyRankingResponse<StaticAPI.DiyRankingResult>> {
+  const response = await Request.post<DiyRankingResponse<StaticAPI.DiyRankingResult>>(`${boardPath(key)}/results`, req, config);
+  return response.data;
+}
+
+export async function apiDiyRankingStats(key: string, event: string, config?: ApiRequestConfig): Promise<{ data: StaticAPI.DiyRankingEventStats }> {
+  const response = await Request.get<{ data: StaticAPI.DiyRankingEventStats }>(`${boardPath(key)}/stats`, { ...config, params: { event } });
+  return response.data;
+}
+
+export async function apiDiyRankingCoverage(
+  key: string,
+  req: StaticAPI.DiyRankingPageRequest,
+  config?: ApiRequestConfig,
+): Promise<DiyRankingResponse<StaticAPI.DiyRankingCoverageRow>> {
+  const response = await Request.get<DiyRankingResponse<StaticAPI.DiyRankingCoverageRow>>(`${boardPath(key)}/coverage`, { ...config, params: req });
   return response.data;
 }
 
@@ -95,4 +109,45 @@ export async function apiDiyRankingPersons(key: string, config?: ApiRequestConfi
 export async function apiLookupDiyRankingPersons(persons: string[], signal?: AbortSignal): Promise<WCAPerson[]> {
   const response = await Request.post<{ data: WCAPerson[] }>("diy_static/players", { persons }, { headers: AuthHeader(), signal });
   return response.data.data;
+}
+
+export async function apiDiyRankingRecordSummary(key: string, config?: ApiRequestConfig): Promise<{ data: StaticAPI.DiyRankingRecordSummary[] }> {
+  const response = await Request.get<{ data: StaticAPI.DiyRankingRecordSummary[] }>(`${boardPath(key)}/record_summary`, config);
+  return response.data;
+}
+
+export async function apiDiyRankingRecordHistory(
+  key: string,
+  req: StaticAPI.DiyRankingPageRequest & { event: string; average: boolean },
+  config?: ApiRequestConfig,
+): Promise<DiyRankingResponse<StaticAPI.DiyRankingHistoricRecord>> {
+  const response = await Request.get<DiyRankingResponse<StaticAPI.DiyRankingHistoricRecord>>(`${boardPath(key)}/record_history`, { ...config, params: req });
+  return response.data;
+}
+
+export async function apiDiyRankingMonthlyTrend(
+  key: string,
+  req: { event: string; average: boolean },
+  config?: ApiRequestConfig,
+): Promise<{ data: StaticAPI.DiyRankingMonthlyPoint[] }> {
+  const response = await Request.get<{ data: StaticAPI.DiyRankingMonthlyPoint[] }>(`${boardPath(key)}/monthly_trend`, { ...config, params: req });
+  return response.data;
+}
+
+export async function apiDiyRankingPodiumStandings(
+  key: string,
+  req: StaticAPI.DiyRankingPageRequest & { event?: string; medal?: number },
+  config?: ApiRequestConfig,
+): Promise<DiyRankingResponse<StaticAPI.DiyRankingPodiumStanding>> {
+  const response = await Request.get<DiyRankingResponse<StaticAPI.DiyRankingPodiumStanding>>(`${boardPath(key)}/podium_standings`, { ...config, params: req });
+  return response.data;
+}
+
+export async function apiDiyRankingPodiums(
+  key: string,
+  req: StaticAPI.DiyRankingPageRequest & { event?: string; medal?: number },
+  config?: ApiRequestConfig,
+): Promise<DiyRankingResponse<StaticAPI.DiyRankingPodiumResult>> {
+  const response = await Request.get<DiyRankingResponse<StaticAPI.DiyRankingPodiumResult>>(`${boardPath(key)}/podiums`, { ...config, params: req });
+  return response.data;
 }
