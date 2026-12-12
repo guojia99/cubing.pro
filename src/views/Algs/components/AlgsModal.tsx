@@ -215,7 +215,7 @@ export default function AlgsModal({
 
   const variantReady = Boolean(storageKey) && loadedSelection === storageKey;
   const { value: prepared, loading: setupLoading } = useFormulaSetup(open && variantReady, {
-    cube, classId, groupName, formulas: [displayFormula], removeInitialAuf,
+    cube, classId, groupName, formulas: [displayFormula], scrambles: alg?.scrambles, removeInitialAuf,
   });
   const formulaParts = prepared?.parts ?? splitInitialAuf(cube, classId, displayFormula, removeInitialAuf);
   const diagramSetup = prepared?.setup ?? null;
@@ -378,7 +378,7 @@ export default function AlgsModal({
                     >
                       {setupLoading ? <span role="status">{extra(locale, "puzzleExtra.generatingScramble")}</span>
                         : prepared ? displayPracticeScramble(diagramSetup ?? "") || t("algs.modal.solvedCube")
-                          : extra(locale, "puzzleExtra.independentScrambleUnavailable")}
+                          : t("algs.formulaPractice.noScramble")}
                     </Box>
                   </Box>
                 )}

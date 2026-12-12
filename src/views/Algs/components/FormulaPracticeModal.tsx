@@ -153,7 +153,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
   const slot = state.slots[state.index];
   const item = slot ? state.snapshot?.algs[slot.algIdx] : null;
   const { value: prepared, loading: setupBusy } = useFormulaSetup(open && snapshotMatches && view === "main" && Boolean(item), {
-    cube, classId, groupName: item?.groupName, formulas: item?.alg.algs ?? [], removeInitialAuf,
+    cube, classId, groupName: item?.groupName, formulas: item?.alg.algs ?? [], scrambles: item?.alg.scrambles, removeInitialAuf,
   });
   const scramble = prepared?.setup ?? "";
   const question: PreparedQuestion | null = prepared ? { scramble, algs: prepared.parts.formula ? [prepared.parts.formula] : [] } : null;
@@ -536,7 +536,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
               </div>}
               <div className="fp-scramble-row">
                 {displayPracticeScramble(scramble) ? <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span> : null}
-                <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : extra(locale, "puzzleExtra.independentScrambleUnavailable")}</p>
+                <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : t("algs.formulaPractice.noScramble")}</p>
               </div>
               <button type="button" ref={timerButtonRef} className={`fp-timer fp-timer-${state.phase}`} aria-label={`${t(PHASE_LABELS[state.phase])}. ${t("algs.practice.controls")}`} aria-describedby="fp-instructions" aria-disabled={!canTime} disabled={!open || !snapshotMatches || actionBusy || !["ready", "armed", "running"].includes(state.phase)}
                 onKeyDown={(event) => {

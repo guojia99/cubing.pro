@@ -6,6 +6,7 @@ interface SetupRequest {
   classId: string;
   groupName?: string;
   formulas: readonly string[];
+  scrambles?: readonly string[];
   removeInitialAuf: boolean;
 }
 
@@ -15,7 +16,7 @@ export interface FormulaSetup {
 }
 
 export async function prepareFormulaSetup({
-  cube, classId, groupName, formulas, removeInitialAuf,
+  cube, classId, groupName, formulas, scrambles, removeInitialAuf,
 }: SetupRequest): Promise<FormulaSetup | null> {
   const model = await import("@/components/puzzles/model");
   const puzzle = model.resolvePuzzle(cube, classId);
@@ -26,7 +27,6 @@ export async function prepareFormulaSetup({
     return { setup: "", parts };
   }
 
-  const { generateIndependentScramble } = await import("@/components/puzzles/shortPuzzleSetup");
   for (const formula of formulas) {
     if (!formula.trim()) continue;
     const formulaParts = splitInitialAuf(cube, classId, formula, removeInitialAuf);
@@ -34,8 +34,31 @@ export async function prepareFormulaSetup({
       const parsed = model.parsePuzzleAlg(formulaParts.formula, puzzle);
       if (parsed.experimentalLeafMoves().next().done) continue;
       const sourceSetup = await model.inversePuzzleAlg(formulaParts.formula, puzzle);
-      const setup = await generateIndependentScramble(puzzle, sourceSetup);
-      if (setup !== null) return { setup, parts: formulaParts };
+      const source = model.parsePuzzleAlg(sourceSetup, puzzle, "setup");
+
+      // FTO has no dedicated solver here, and full-state searches often time out.
+      if (puzzle !== "fto") {
+        const setup = await import("@/components/puzzles/shortPuzzleSetup")
+          .then(({ generateIndependentScramble }) => generateIndependentScramble(puzzle, sourceSetup))
+          .catch(() => null);
+        if (setup !== null) return { setup, parts: formulaParts };
+      }
+
+      if (scrambles?.length) {
+        const solved = (await model.puzzleLoader(puzzle).kpuzzle()).defaultPattern();
+        const target = model.applyPuzzleAlg(solved, source, puzzle);
+        const setup = scrambles.find((candidate) => {
+          if (typeof candidate !== "string" || !candidate.trim()) return false;
+          try {
+            const pattern = model.applyPuzzleAlg(solved, model.parsePuzzleAlg(candidate, puzzle, "setup"), puzzle);
+            return pattern.isIdentical(target);
+          } catch {
+            return false;
+          }
+        });
+        if (setup) return { setup, parts: formulaParts };
+      }
+      return { setup: sourceSetup, parts: formulaParts };
     } catch {
       continue;
     }

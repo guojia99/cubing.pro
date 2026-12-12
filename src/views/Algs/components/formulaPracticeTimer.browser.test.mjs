@@ -784,9 +784,13 @@ try {
   await page.evaluate(() => window.setPracticeProps({ flatAlgs: [{ setName: 'Set', groupName: 'Group', alg: { name: 'Case 1', scrambles: ["L'"], algs: ["U (R R) F"], image: '' } }] }));
   await page.locator('.fp-config').waitFor();
   await dialog.getByRole('button', { name: '开始练习', exact: true }).click(); await phase('ready');
-  assert.equal(await page.locator('.fp-scramble').textContent(), "F' R2");
+  // The isolated fixture has no search assets. The inverse of the active
+  // formula still matches the question after removing its leading AUF.
+  const inverseSetup = "F' (R R)'";
+  await dialog.locator('.fp-timer[aria-disabled="false"]').waitFor();
+  assert.equal(await page.locator('.fp-scramble').textContent(), inverseSetup);
   await start(); await stop();
-  assert.equal(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].scramble), "F' R2");
+  assert.equal(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].scramble), inverseSetup);
   assert.deepEqual(await page.evaluate(() => window.practiceTest.appends.at(-1)[3].algs), ["(R R) F"]);
   await page.evaluate(() => window.setPracticeLocale('en-US'));
   await dialog.getByRole('button', { name: 'Show answer', exact: true }).waitFor();
