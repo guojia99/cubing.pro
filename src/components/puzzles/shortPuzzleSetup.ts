@@ -1,3 +1,4 @@
+import { wrap } from "comlink";
 import { Alg } from "cubing/alg";
 import type { KPattern, KPuzzle } from "cubing/kpuzzle";
 import type { PuzzleID } from "cubing/twisty";
@@ -15,13 +16,22 @@ type SearchModule = typeof import("cubing/search");
 type DedicatedPuzzle = keyof typeof dedicatedSolvers;
 const cacheLimit = 256;
 const completed = new Map<string, string | null>();
-const pending = new Map<string, Promise<string | null>>();
+interface PendingSearch {
+  controller: AbortController;
+  result: Promise<string | null>;
+  subscribers: number;
+}
+const pending = new Map<string, PendingSearch>();
 let searchModule: Promise<SearchModule> | undefined;
+
+function searchAsset(file: string) {
+  const basePath = typeof process === "undefined" ? "" : process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  return new URL(`${basePath}/two-solver/scrambler/${file}`, window.location.origin).href;
+}
 
 function loadSearch() {
   if (!searchModule) {
-    const basePath = typeof process === "undefined" ? "" : process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    const url = new URL(`${basePath}/two-solver/scrambler/search.js`, window.location.origin).href;
+    const url = searchAsset("search.js");
     searchModule = (import(/* webpackIgnore: true */ url) as Promise<SearchModule>).then((search) => {
       search.setSearchDebug({ logPerf: false, prioritizeEsbuildWorkaroundForWorkerInstantiation: true });
       return search;
@@ -96,8 +106,9 @@ function standardScramble(puzzle: PuzzleID, algorithm: Alg): string {
   return algorithm.toString().replace(/\b((?:[2-7])?[URFDLB]|BL|BR)v\b/g, "$1'");
 }
 
-async function dedicatedSolution(puzzle: DedicatedPuzzle, target: KPattern): Promise<Alg> {
+async function dedicatedSolution(puzzle: DedicatedPuzzle, target: KPattern, signal: AbortSignal): Promise<Alg> {
   const search = await loadSearch();
+  signal.throwIfAborted();
   if (puzzle === "3x3x3") {
     const solved = target.kpuzzle.defaultPattern();
     const adjustment = threeByThreeCenterCorrection(solved, target);
@@ -108,43 +119,66 @@ async function dedicatedSolution(puzzle: DedicatedPuzzle, target: KPattern): Pro
   return search[solverName](target);
 }
 
-async function twipsSolution(puzzle: PuzzleID, kpuzzle: KPuzzle, target: KPattern): Promise<Alg> {
-  const search = await loadSearch();
-  return search.experimentalSolveTwips(kpuzzle, target, {
-    generatorMoves: allowedGeneratorMoves(puzzle, kpuzzle),
-    maxDepth: 35,
-  });
+interface TwipsWorker {
+  solveTwipsToString(
+    definition: KPuzzle["definition"], pattern: KPattern["patternData"],
+    options: { generatorMoves: string[]; minDepth?: number; maxDepth: number },
+  ): Promise<string>;
 }
 
-async function alternateTwipsSolution(
+// cubing 0.63.3's experimentalSolveTwips retains its dedicated worker even after
+// completion. Own the bundled Comlink worker so we can also stop a running WASM search.
+async function twipsSetup(
   puzzle: PuzzleID,
-  kpuzzle: KPuzzle,
   target: KPattern,
-  minimumDepth: number,
+  alternateDepth: number,
   forbiddenSignatures: ReadonlySet<string>,
-): Promise<Alg> {
-  const search = await loadSearch();
-  const solution = await search.experimentalSolveTwips(kpuzzle, target, {
-    generatorMoves: allowedGeneratorMoves(puzzle, kpuzzle),
-    minDepth: minimumDepth,
-    maxDepth: Math.min(35, minimumDepth + 8),
-  });
-  const scramble = standardScramble(puzzle, solution.invert());
-  if (scramble.trim() && !forbiddenSignatures.has(sequenceSignature(puzzle, kpuzzle, scramble)) &&
-      independentlyGeneratedSetup(puzzle, target.kpuzzle.defaultPattern(), target, forbiddenSignatures, solution)) {
-    return solution;
+  signal: AbortSignal,
+): Promise<string | null> {
+  const worker = new Worker(searchAsset("search-worker-entry.js"), { type: "module" });
+  try {
+    const failed = new Promise<never>((_, reject) => {
+      worker.onerror = worker.onmessageerror = reject;
+    });
+    const ready = new Promise<void>((resolve, reject) => {
+      worker.addEventListener("message", ({ data }) => {
+        if (data === "comlink-exposed") resolve();
+        else reject(new Error("Unexpected search worker handshake"));
+      }, { once: true });
+    });
+    const search = ready.then(async () => {
+      const api = wrap<TwipsWorker>(worker);
+      const { kpuzzle } = target;
+      const definition = { ...kpuzzle.definition };
+      delete definition.experimentalIsPatternSolved; // Functions cannot cross the worker boundary.
+      const generatorMoves = allowedGeneratorMoves(puzzle, kpuzzle);
+      const solved = kpuzzle.defaultPattern();
+      for (const minDepth of [undefined, alternateDepth]) {
+        if (signal.aborted || (minDepth && minDepth > 35)) return null;
+        const options = minDepth ? { generatorMoves, minDepth, maxDepth: Math.min(35, minDepth + 8) }
+          : { generatorMoves, maxDepth: 35 };
+        const solution = await api.solveTwipsToString(definition, target.patternData, options);
+        const setup = independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, new Alg(solution));
+        if (setup) return setup;
+      }
+      return null;
+    });
+    return await withinSearchDeadline(Promise.race([search, failed]), signal);
+  } finally {
+    worker.terminate();
   }
-  throw new Error("Could not find a different state-matched scramble");
 }
 
-async function withinSearchDeadline<T>(search: Promise<T>): Promise<T | null> {
-  let timer: number | undefined;
+async function withinSearchDeadline<T>(search: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  let stop!: () => void;
+  const stopped = new Promise<null>((resolve) => { stop = () => resolve(null); });
+  const timer = window.setTimeout(stop, 4500);
+  signal.addEventListener("abort", stop, { once: true });
   try {
-    return await Promise.race([search, new Promise<null>((resolve) => {
-      timer = window.setTimeout(() => resolve(null), 4500);
-    })]);
+    return await Promise.race([search, stopped]);
   } finally {
     window.clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
   }
 }
 
@@ -154,11 +188,13 @@ function independentlyGeneratedSetup(
   target: KPattern,
   forbiddenSignatures: ReadonlySet<string>,
   candidate: Alg,
+  sourceMoveCount = 0,
 ): string | null {
   const setup = standardScramble(puzzle, candidate.invert());
   if (!setup.trim()) return null;
-  const signature = sequenceSignature(puzzle, solved.kpuzzle, setup);
-  if (forbiddenSignatures.has(signature)) {
+  // A specialized solver can shorten the source (e.g. R' R' R' to R) without changing its normalized signature.
+  const shorter = sourceMoveCount > 0 && Array.from(candidate.experimentalLeafMoves()).length < sourceMoveCount;
+  if (!shorter && forbiddenSignatures.has(sequenceSignature(puzzle, solved.kpuzzle, setup))) {
     return null;
   }
   try {
@@ -190,13 +226,15 @@ function square1Scramble(algorithm: Alg): string {
   return output.join(" ");
 }
 
-async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string): Promise<string | null> {
+async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string, signal: AbortSignal): Promise<string | null> {
   if (typeof window === "undefined") return null;
   const kpuzzle = await puzzleLoader(puzzle).kpuzzle();
+  if (signal.aborted) return null;
   const solved = kpuzzle.defaultPattern();
   const source = parsePuzzleAlg(sourceSetup, puzzle, "setup");
   const target = applyPuzzleAlg(solved, source, puzzle);
   if (target.isIdentical(solved)) return null;
+  const sourceMoveCount = Array.from(source.experimentalLeafMoves()).length;
   const forbiddenSignatures = new Set([
     sequenceSignature(puzzle, kpuzzle, source.toString()),
     sequenceSignature(puzzle, kpuzzle, source.invert().toString()),
@@ -204,48 +242,53 @@ async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string)
 
   if (Object.hasOwn(dedicatedSolvers, puzzle)) {
     try {
-      const solution = await withinSearchDeadline(dedicatedSolution(puzzle as DedicatedPuzzle, target));
-      if (solution) {
-        const setup = independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, solution);
-        if (setup) return setup;
-      }
+      const solution = await withinSearchDeadline(dedicatedSolution(puzzle as DedicatedPuzzle, target, signal), signal);
+      if (!solution) return null;
+      const setup = independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, solution, sourceMoveCount);
+      if (setup) return setup;
     } catch {
       // The general KPuzzle search below can solve states outside a specialized solver's subgroup.
     }
   }
 
-  let firstSolution: Alg | null = null;
-  try {
-    firstSolution = await withinSearchDeadline(twipsSolution(puzzle, kpuzzle, target));
-  } catch {
-    firstSolution = null;
-  }
-  if (firstSolution) {
-    const setup = independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, firstSolution);
-    if (setup) return setup;
-  }
-
-  try {
-    const sourceMoveCount = Array.from(source.experimentalLeafMoves()).length;
-    const solution = await withinSearchDeadline(alternateTwipsSolution(puzzle, kpuzzle, target, sourceMoveCount + 1, forbiddenSignatures));
-    return solution ? independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, solution) : null;
-  } catch {
-    return null;
-  }
+  if (signal.aborted) return null;
+  return twipsSetup(puzzle, target, sourceMoveCount + 1, forbiddenSignatures, signal);
 }
 
 /** Generate an independently searched scramble, rejecting the source formula and its inverse. */
-export function generateIndependentScramble(puzzle: PuzzleID, sourceSetup: string): Promise<string | null> {
-  if (!sourceSetup.trim()) return Promise.resolve(null);
+export function generateIndependentScramble(puzzle: PuzzleID, sourceSetup: string, signal?: AbortSignal): Promise<string | null> {
+  if (signal?.aborted || !sourceSetup.trim()) return Promise.resolve(null);
   const key = JSON.stringify([puzzle, sourceSetup]);
   if (completed.has(key)) return Promise.resolve(completed.get(key)!);
-  const inFlight = pending.get(key);
-  if (inFlight) return inFlight;
-  const result = computeIndependentScramble(puzzle, sourceSetup).then((scramble) => {
-    completed.set(key, scramble);
-    if (completed.size > cacheLimit) completed.delete(completed.keys().next().value!);
-    return scramble;
-  }).catch(() => null).finally(() => pending.delete(key));
-  pending.set(key, result);
-  return result;
+  let job = pending.get(key);
+  if (!job) {
+    const controller = new AbortController();
+    const result = computeIndependentScramble(puzzle, sourceSetup, controller.signal).then((scramble) => {
+      if (controller.signal.aborted) return null;
+      completed.set(key, scramble);
+      if (completed.size > cacheLimit) completed.delete(completed.keys().next().value!);
+      return scramble;
+    }).catch(() => null).finally(() => {
+      if (!controller.signal.aborted) pending.delete(key);
+    });
+    job = { controller, result, subscribers: 0 };
+    pending.set(key, job);
+  }
+  // A detail view and a practice question may still need the same search.
+  job.subscribers++;
+  if (!signal) return job.result;
+  return new Promise((resolve) => {
+    const cancel = () => {
+      if (--job.subscribers === 0 && pending.get(key) === job) {
+        pending.delete(key);
+        job.controller.abort();
+      }
+      resolve(null);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    void job.result.then((value) => {
+      signal.removeEventListener("abort", cancel);
+      resolve(value);
+    });
+  });
 }

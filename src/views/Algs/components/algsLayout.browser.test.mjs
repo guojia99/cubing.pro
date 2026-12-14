@@ -238,6 +238,7 @@ try {
   await overview.getByRole('button', { name: '配置', exact: true }).click();
   await drawer.getByRole('button', { name: '导入配置', exact: true }).waitFor();
   await drawer.getByRole('button', { name: '导出配置', exact: true }).waitFor();
+  await drawer.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await overview.getByRole('button', { name: '今天我要练什么', exact: true }).click();

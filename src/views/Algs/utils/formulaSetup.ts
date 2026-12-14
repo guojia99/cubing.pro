@@ -17,8 +17,9 @@ export interface FormulaSetup {
 
 export async function prepareFormulaSetup({
   cube, classId, groupName, formulas, scrambles, removeInitialAuf,
-}: SetupRequest): Promise<FormulaSetup | null> {
+}: SetupRequest, signal?: AbortSignal): Promise<FormulaSetup | null> {
   const model = await import("@/components/puzzles/model");
+  if (signal?.aborted) return null;
   const puzzle = model.resolvePuzzle(cube, classId);
   if (!puzzle) return null;
   const first = formulas[0] ?? "";
@@ -34,13 +35,15 @@ export async function prepareFormulaSetup({
       const parsed = model.parsePuzzleAlg(formulaParts.formula, puzzle);
       if (parsed.experimentalLeafMoves().next().done) continue;
       const sourceSetup = await model.inversePuzzleAlg(formulaParts.formula, puzzle);
+      if (signal?.aborted) return null;
       const source = model.parsePuzzleAlg(sourceSetup, puzzle, "setup");
 
       // FTO has no dedicated solver here, and full-state searches often time out.
       if (puzzle !== "fto") {
         const setup = await import("@/components/puzzles/shortPuzzleSetup")
-          .then(({ generateIndependentScramble }) => generateIndependentScramble(puzzle, sourceSetup))
+          .then(({ generateIndependentScramble }) => generateIndependentScramble(puzzle, sourceSetup, signal))
           .catch(() => null);
+        if (signal?.aborted) return null;
         if (setup !== null) return { setup, parts: formulaParts };
       }
 
@@ -71,11 +74,11 @@ export function useFormulaSetup(active: boolean, request: SetupRequest) {
   const [result, setResult] = useState<{ key: string; value: FormulaSetup | null } | null>(null);
   useEffect(() => {
     if (!active || result?.key === key) return;
-    let current = true;
-    void prepareFormulaSetup(JSON.parse(key) as SetupRequest)
+    const controller = new AbortController();
+    void prepareFormulaSetup(JSON.parse(key) as SetupRequest, controller.signal)
       .catch(() => null)
-      .then((value) => { if (current) setResult({ key, value }); });
-    return () => { current = false; };
+      .then((value) => { if (!controller.signal.aborted) setResult({ key, value }); });
+    return () => controller.abort();
   }, [active, key, result?.key]);
   return { value: active && result?.key === key ? result.value : null, loading: active && result?.key !== key };
 }

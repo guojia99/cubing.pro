@@ -240,7 +240,8 @@ test('modal lazily prepares only the current question and discards stale setup r
     assert.equal(await timer.getAttribute('aria-disabled'), 'false');
     assert.deepEqual(await page.evaluate(() => window.setupCalls), ['slow-old', 'D2 R'], 'only valid formulas for the current question are prepared');
     await page.evaluate(() => window.setupWaiters['slow-old']());
-    await page.waitForFunction(() => window.independentCalls.some(call => call.sourceSetup === 'inverse:slow-old'));
+    assert.deepEqual(await page.evaluate(() => window.independentCalls.map(call => call.sourceSetup)),
+      ['inverse:D2 R'], 'a stale inverse must not start a solver for the previous question');
     assert.equal(await page.locator('.fp-scramble').textContent(), 'independent:D2 R', 'a stale completion cannot replace the current setup');
     assert.deepEqual(await page.evaluate(() => window.setupDraft.algs.map(item => item.alg)), [
       {name: 'Latest', algs: ['invalid', 'D2 R', 'L'], scrambles: [], custom: {preserve: true}},

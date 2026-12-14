@@ -43,6 +43,7 @@
     "antd": "^6.4.3",
     "axios": "^1.17.0",
     "classnames": "^2.5.1",
+    "comlink": "4.4.2",
     "cstimer_module": "^0.1.5",
     "cubing": "0.63.3",
     "echarts": "^6.1.0",
