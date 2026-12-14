@@ -327,7 +327,7 @@ function SimpleSq1Draw() {
             </Text>
             <Slider.Root
               min={0}
-              max={180}
+              max={360}
               step={30}
               value={[baseReg]}
               onValueChange={(details) => resetBaseReg(details.value[0] ?? 0)}
@@ -699,7 +699,7 @@ function DoubleSq1Draw() {
               </Text>
               <Slider.Root
                 min={0}
-                max={180}
+                max={360}
                 step={30}
                 value={[topReg]}
                 onValueChange={(details) =>
@@ -772,7 +772,7 @@ function DoubleSq1Draw() {
               </Text>
               <Slider.Root
                 min={0}
-                max={180}
+                max={360}
                 step={30}
                 value={[downReg]}
                 onValueChange={(details) =>
