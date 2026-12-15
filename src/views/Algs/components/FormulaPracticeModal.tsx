@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, CloseButton, Dialog } from "@chakra-ui/react";
+import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuEye, LuEyeOff, LuHistory, LuInfo, LuMaximize2, LuMinimize2, LuSlidersHorizontal, LuStar, LuTimer, LuTrash2 } from "react-icons/lu";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { displayPracticeScramble } from "@/components/puzzles/practiceSetup";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -8,9 +9,9 @@ import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import type { MessageKey } from "@/i18n";
 import { useReleaseOverlayOnUnmount } from "@/lib/overlayCleanup";
 import {
-  appendFormulaPracticeRecord, clearFormulaPracticeHistory, computeAverages, computeTrimmedMean,
+  appendFormulaPracticeRecord, clearFormulaPracticeHistory,
   createPracticeSession, deleteFormulaPracticeRecord, getFormulaPracticeHistoryPage,
-  getFormulaPracticeHistorySummary, PAGE_SIZE, practiceShortAverage, type FormulaPracticeRecord,
+  getFormulaPracticeHistorySummary, PAGE_SIZE, type FormulaPracticeRecord,
   type FormulaPracticeHistorySummary, type HistoryPageResult,
 } from "@/services/cubing-pro/algs/formulaPracticeHistory";
 import { getFormulaPracticeConfig, saveFormulaPracticeConfig } from "@/services/cubing-pro/algs/formulaPracticeConfig";
@@ -18,6 +19,8 @@ import { buildGroupKey, getFormulaPracticeSelection, saveFormulaPracticeSelectio
 import { getFormulaProficiency, getProficiencyLevel, PROFICIENCY_WEIGHTS, setFormulaProficiency, type ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import type { FormulaItem, FormulaPracticeMode } from "../types";
 import { formulaKey, formatPracticeTime, PracticeTimer, snapshotIdentity, type PreparedQuestion, type PracticeSnapshot } from "./formulaPracticeTimer";
+import PracticeConfiguration, { PRACTICE_MODES } from "./PracticeConfiguration";
+import PracticeStats from "./PracticeStats";
 import PracticeTimerPanel from "./PracticeTimerPanel";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import FormulaWithAuf from "./FormulaWithAuf";
@@ -40,19 +43,24 @@ type View = "config" | "main" | "history" | "detail" | "confirm";
 type PracticeDetail =
   | { kind: "record"; value: FormulaPracticeRecord }
   | { kind: "question"; value: Omit<FormulaPracticeRecord, "id" | "createdAt" | "timeMs">; prepared: FormulaSetup };
-const MODES: Record<FormulaPracticeMode, MessageKey> = {
-  sequential: "algs.formulaPractice.modeSequential", random: "algs.formulaPractice.modeRandom",
-  nonRepeatRandom: "algs.formulaPractice.modeNonRepeat", weightedRandom: "algs.formulaPractice.modeWeighted",
-};
 const PROFICIENCY_LABELS: Record<ProficiencyLevel, MessageKey> = {
-  mastered: "algs.formulaPractice.proficiency.mastered", skilled: "algs.formulaPractice.proficiency.skilled",
-  average: "algs.formulaPractice.proficiency.average", unskilled: "algs.formulaPractice.proficiency.unskilled", unknown: "algs.formulaPractice.proficiency.unknown",
+  unknown: "algs.formulaPractice.proficiency.unknown", unskilled: "algs.formulaPractice.proficiency.unskilled",
+  average: "algs.formulaPractice.proficiency.average", skilled: "algs.formulaPractice.proficiency.skilled", mastered: "algs.formulaPractice.proficiency.mastered",
 };
+const LEVELS = Object.keys(PROFICIENCY_LABELS) as ProficiencyLevel[];
 
 function PracticeProficiency({ value, onChange, disabled }: { value: ProficiencyLevel; onChange: (level: ProficiencyLevel) => void; disabled?: boolean }) {
   const { t } = useI18n();
   return <div className="fp-proficiency" role="group" aria-label={t("algs.formulaPractice.proficiencyRemindTitle")}>
-    {(Object.keys(PROFICIENCY_LABELS) as ProficiencyLevel[]).map((level) => <button key={level} type="button" disabled={disabled} aria-pressed={value === level} onClick={() => onChange(level)}>{t(PROFICIENCY_LABELS[level])}</button>)}
+    <span className="fp-proficiency-current">{t(PROFICIENCY_LABELS[value])}</span>
+    <div className="fp-proficiency-scale">
+      {LEVELS.map(level => {
+        const label = t(PROFICIENCY_LABELS[level]);
+        return <button key={level} type="button" disabled={disabled} aria-pressed={value === level} title={label} onClick={() => onChange(level)}>
+          <LuStar aria-hidden /><span>{label}</span>
+        </button>;
+      })}
+    </div>
   </div>;
 }
 
@@ -127,7 +135,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
       return { ...item, alg: { ...item.alg, algs: [preferred, ...item.alg.algs.filter((formula) => formula !== preferred)] } };
     });
   }, [open, cube, classId, flatAlgs, refreshVersion]);
-  const selectedAlgs = sourceAlgs.filter((item) => selected.has(formulaKey(item)));
+  const selectedAlgs = useMemo(() => sourceAlgs.filter(item => selected.has(formulaKey(item))), [sourceAlgs, selected]);
   const draft: PracticeSnapshot = { cube, classId, algs: selectedAlgs, mode, ...config, removeStartingAuf: removeInitialAuf };
   const identity = snapshotIdentity(draft);
   const snapshotMatches = identity === state.identity;
@@ -174,9 +182,11 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     if (!open) return;
     practiceOpen.current = true;
     const syncFullscreen = () => {
-      const active = ownsFullscreen.current && document.fullscreenElement === document.documentElement;
-      if (!document.fullscreenElement) ownsFullscreen.current = false;
-      setFullscreen(active);
+      if (ownsFullscreen.current) {
+        const active = document.fullscreenElement === document.documentElement;
+        ownsFullscreen.current = active;
+        setFullscreen(active);
+      }
       // Browser Escape/fullscreen transitions must never create a false result.
       timer.interrupt();
       if (controls.current.canTime) timerButtonRef.current?.focus({ preventScroll: true });
@@ -197,23 +207,29 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     if (fullscreenPending.current || timer.isBlocked() || actionLock.current) return;
     fullscreenPending.current = true;
     try {
-      if (ownsFullscreen.current && document.fullscreenElement === document.documentElement) {
-        await document.exitFullscreen();
-      } else {
-        if (document.fullscreenElement || !document.documentElement.requestFullscreen) {
-          throw new Error("Fullscreen unavailable");
-        }
-        // Use the document root so dialog portals and native 3D controls remain visible.
-        ownsFullscreen.current = true;
-        await document.documentElement.requestFullscreen();
-        if (!practiceOpen.current && document.fullscreenElement === document.documentElement) {
-          ownsFullscreen.current = false;
+      if (fullscreen) {
+        if (ownsFullscreen.current && document.fullscreenElement === document.documentElement) {
           await document.exitFullscreen();
+        } else {
+          setFullscreen(false);
         }
+      } else {
+        // CSS fullscreen is immediate and works in embedded browsers that block the
+        // Fullscreen API. Native fullscreen is an enhancement when the browser allows it.
+        setFullscreen(true);
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          ownsFullscreen.current = true;
+          await document.documentElement.requestFullscreen();
+          if (!practiceOpen.current && document.fullscreenElement === document.documentElement) {
+            ownsFullscreen.current = false;
+            await document.exitFullscreen();
+          }
+        } else setNotice("algs.practice.fullscreenUnavailable");
       }
+      if (fullscreen && notice === "algs.practice.fullscreenUnavailable") setNotice(null);
     } catch {
-      ownsFullscreen.current = false;
-      if (practiceOpen.current) setNotice("algs.practice.fullscreenUnavailable");
+      if (document.fullscreenElement !== document.documentElement) ownsFullscreen.current = false;
+      if (practiceOpen.current) setNotice(fullscreen ? "algs.practice.actionError" : "algs.practice.fullscreenUnavailable");
     } finally {
       fullscreenPending.current = false;
       if (controls.current.canTime) timerButtonRef.current?.focus({ preventScroll: true });
@@ -320,14 +336,6 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
       if (mounted.current) setNotice("algs.practice.sessionError");
     }
   }
-  function toggle(keys: string[]) {
-    setSelected((previous) => {
-      const next = new Set(previous);
-      const all = keys.every((key) => previous.has(key));
-      keys.forEach((key) => all ? next.delete(key) : next.add(key));
-      return next;
-    });
-  }
   function proficiency(key: string, level: ProficiencyLevel) {
     setFormulaProficiency(cube, classId, key, level);
     setProficiencies((previous) => ({ ...previous, [key]: level }));
@@ -369,18 +377,19 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     finally { actionLock.current = false; if (mounted.current) setActionBusy(false); }
   }
 
-  const groups = new Map<string, Map<string, FormulaItem[]>>();
-  const formulaImages = new Map<string, string>();
-  flatAlgs.forEach((alg) => {
-    formulaImages.set(formulaKey(alg), alg.alg.image ?? "");
-    if (!groups.has(alg.setName)) groups.set(alg.setName, new Map());
-    const set = groups.get(alg.setName)!;
-    if (!set.has(alg.groupName)) set.set(alg.groupName, []);
-    set.get(alg.groupName)!.push(alg);
-  });
+  const formulaImages = useMemo(() => new Map(flatAlgs.map(alg => [formulaKey(alg), alg.alg.image ?? ""])), [flatAlgs]);
   const records = summary?.recentRecords ?? [];
-  const averages = computeAverages(records, effectiveTrim);
-  const mean = computeTrimmedMean(records.map((record) => record.timeMs), 0);
+  const stats = <PracticeStats summary={summary} busy={summaryBusy} trim={effectiveTrim} />;
+  const activeMode = PRACTICE_MODES[state.snapshot?.mode ?? mode];
+  const progress = tf("algs.formulaPractice.formulaNavHint", { current: state.slots.length ? state.index + 1 : 0, total: state.slots.length });
+  const active = timer.isActive();
+  function focusClock() {
+    timerButtonRef.current?.focus({ preventScroll: true });
+  }
+  function changeQuestion(delta: number) {
+    timer.navigate(delta);
+    focusClock();
+  }
   const reminder = state.snapshot?.mode === "weightedRandom" && state.snapshot.remindProficiency && state.lastRecord && state.lastRecord.id !== dismissedReminder ? state.lastRecord : null;
   const detailItem = detail?.value;
   const detailRecord = detail?.kind === "record" ? detail.value : null;
@@ -395,7 +404,8 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
         <span className="fp-record-time">{formatPracticeTime(record.timeMs)}</span>
       </button>
       <PracticeProficiency disabled={locked} value={proficiencies[record.formulaKey] ?? "average"} onChange={(level) => proficiency(record.formulaKey, level)} />
-      <Button size="xs" variant="ghost" disabled={locked} onClick={() => confirmDelete(record, from)}>{t("algs.practice.delete")}</Button>
+      <Button className="fp-delete" size="xs" variant="ghost" disabled={locked} aria-label={t("algs.practice.delete")}
+        title={t("algs.practice.delete")} onClick={() => confirmDelete(record, from)}><LuTrash2 /></Button>
     </div>);
   }
 
@@ -403,118 +413,126 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     onEscapeKeyDown={(event) => {
       event.preventDefault();
       if (timer.isActive()) timer.interrupt();
-      else if (ownsFullscreen.current && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {});
+      else if (fullscreen) void toggleFullscreen();
       else if (view !== "main" && view !== "config") go(view === "confirm" ? confirmationReturn : view === "detail" ? returnView : "main");
       else requestClose();
     }}>
     <Dialog.Backdrop />
     <Dialog.Positioner className="fp-positioner">
-      <Dialog.Content ref={contentRef} colorPalette="brand" className={`formula-practice-modal fp-dialog ${running ? "fp-running" : ""} ${fullscreen ? "fp-fullscreen" : ""}`} aria-busy={setupBusy || state.phase === "loading" || actionBusy}>
+      <Dialog.Content ref={contentRef} colorPalette="brand" className={`formula-practice-modal fp-dialog fp-view-${view} ${running ? "fp-running" : ""} ${active ? "fp-active" : ""} ${fullscreen ? "fp-fullscreen" : ""}`} aria-busy={setupBusy || state.phase === "loading" || actionBusy}>
         <Dialog.Header className="fp-header">
-          <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description className="fp-meta">{cube} / {classId}</Dialog.Description></div>
+          <div className="fp-header-copy">
+            {view !== "main" && state.sessionId ? <Button size="sm" variant="ghost" disabled={locked}
+              aria-label={t("algs.practice.back")} title={t("algs.practice.back")}
+              onClick={() => go(view === "confirm" ? confirmationReturn : view === "detail" ? returnView : "main")}><LuArrowLeft /></Button>
+              : <span className="fp-brand-mark" aria-hidden><LuTimer /></span>}
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Description className="fp-meta">{cube} / {classId}</Dialog.Description>
+          </div>
           <div className="fp-actions">
-            {view !== "main" && state.sessionId && <Button size="sm" variant="ghost" disabled={locked} onClick={() => go(view === "confirm" ? confirmationReturn : view === "detail" ? returnView : "main")}>{t("algs.practice.back")}</Button>}
-            <Button className="fp-fullscreen-toggle" size="sm" variant="ghost" disabled={locked} aria-pressed={fullscreen} onClick={toggleFullscreen}>
-              {t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")}
+            {view === "main" && <Button size="sm" variant="ghost" disabled={locked} className="fp-settings"
+              aria-label={t("algs.practice.config")} title={t("algs.practice.config")} onClick={() => go("config")}>
+              <LuSlidersHorizontal /><span>{t("algs.practice.config")}</span>
+            </Button>}
+            <Button className="fp-fullscreen-toggle" size="sm" variant="ghost" disabled={locked} aria-label={t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")} aria-pressed={fullscreen} onClick={toggleFullscreen}>
+              {fullscreen ? <LuMinimize2 aria-hidden="true" /> : <LuMaximize2 aria-hidden="true" />}
+              <span>{t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")}</span>
             </Button>
             <CloseButton className="fp-close" size="sm" variant="ghost" aria-label={t("algs.practice.close")} title={t("algs.practice.close")} onClick={requestClose}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
             </CloseButton>
           </div>
         </Dialog.Header>
-        <Dialog.Body className="fp-body">
-          {notice && <div className="fp-notice" role="status">{t(notice)}</div>}
+        <Dialog.Body className="fp-body" key={view}>
+          {notice && !running && <div className="fp-notice" role="status">{t(notice)}</div>}
           {state.pending && <div className="fp-notice" role="status">
             <strong>{formatPracticeTime(state.pending.timeMs)} · {state.pending.formulaName}</strong>
             <p>{t(state.phase === "saving" ? "algs.practice.saving" : "algs.practice.saveError")}</p>
             {state.phase === "error" && <Button size="sm" colorPalette="brand" onClick={() => timer.retry()}>{t("algs.practice.retry")}</Button>}
           </div>}
           {state.phase === "error" && !state.pending && <div className="fp-notice" role="alert">{t("algs.practice.sessionError")} <Button size="sm" disabled={setupBusy} onClick={startPractice}>{t("algs.practice.retry")}</Button></div>}
-          {dataError && <div className="fp-notice" role="status">{t("algs.practice.dataError")} <Button size="sm" variant="outline" onClick={() => setRefresh((value) => value + 1)}>{t("algs.practice.retry")}</Button></div>}
+          {dataError && !active && <div className="fp-notice" role="status">{t("algs.practice.dataError")} <Button size="sm" variant="outline" onClick={() => setRefresh((value) => value + 1)}>{t("algs.practice.retry")}</Button></div>}
 
-          {view === "config" && <div className="fp-config">
-            <fieldset disabled={locked} className="fp-fieldset">
-              <legend>{t("algs.formulaPractice.mode")}</legend>
-              <div className="fp-modes">{(Object.keys(MODES) as FormulaPracticeMode[]).map((value) => <label key={value} className={mode === value ? "fp-mode fp-selected" : "fp-mode"}>
-                <input type="radio" name="fp-mode" checked={mode === value} onChange={() => setMode(value)} />{t(MODES[value])}
-              </label>)}</div>
-            </fieldset>
-            <fieldset disabled={locked} className="fp-fieldset fp-fieldset--selection">
-              <legend>{tf("algs.formulaPractice.selectedCount", { count: selectedAlgs.length })}</legend>
-              <div className="fp-actions"><Button size="sm" variant="outline" onClick={() => setSelected(new Set(flatAlgs.map(formulaKey)))}>{t("algs.detail.selectAll")}</Button><Button size="sm" variant="outline" onClick={() => setSelected(new Set())}>{t("algs.detail.deselectAll")}</Button></div>
-              <div className="fp-set-list">
-                {[...groups].map(([setName, set]) => <section className="fp-set" key={setName}>
-                  <Button size="sm" variant="outline" aria-pressed={[...set.values()].flat().every((alg) => selected.has(formulaKey(alg)))} onClick={() => toggle([...set.values()].flat().map(formulaKey))}>{setName}</Button>
-                  {[...set].map(([groupName, algs]) => <div className="fp-group" key={groupName}>
-                    <Button size="xs" variant="ghost" aria-pressed={algs.every((alg) => selected.has(formulaKey(alg)))} onClick={() => toggle(algs.map(formulaKey))}>{groupName}</Button>
-                  <div className="fp-choices">{algs.map((alg) => <label key={formulaKey(alg)}><input type="checkbox" checked={selected.has(formulaKey(alg))} onChange={() => toggle([formulaKey(alg)])} />{alg.alg.name}{!alg.alg.algs.some((formula) => formula.trim()) && <small className="fp-meta"> · {t("algs.formulaPractice.noScramble")}</small>}</label>)}</div>
-                  </div>)}
-                </section>)}
-              </div>
-            </fieldset>
-            <fieldset disabled={locked} className="fp-fieldset">
-              <legend>{t("algs.formulaPractice.trimRatio")}</legend>
-              <label className="fp-range"><span>{config.trimRatio}%</span><input type="range" min={0} max={50} step={1} aria-label={t("algs.formulaPractice.trimRatio")} value={config.trimRatio} onChange={(event) => setConfig({ ...config, trimRatio: Number(event.target.value) })} /></label>
-              <p className="fp-meta">{tf("algs.formulaPractice.trimRatioDesc", { p: config.trimRatio })}</p>
-              <label className="fp-check"><input type="checkbox" checked={config.remindProficiency} onChange={(event) => setConfig({ ...config, remindProficiency: event.target.checked })} />{t("algs.practice.remind")}</label>
-            </fieldset>
-            <fieldset disabled={locked} className="fp-fieldset fp-timer-options">
-              <legend>{t("algs.practice.timerOptions")}</legend>
-              <label className="fp-check"><input type="checkbox" checked={config.inspection} onChange={(event) => setConfig({ ...config, inspection: event.target.checked })} />{t("algs.practice.inspectionOption")}</label>
-              <p className="fp-meta">{t("algs.practice.inspectionDescription")}</p>
-              <label className="fp-select-row"><span>{t("algs.practice.holdOption")}</span><select aria-label={t("algs.practice.holdOption")} value={config.holdMs} onChange={(event) => setConfig({ ...config, holdMs: Number(event.target.value) as 0 | 300 | 550 })}>
-                <option value={0}>{t("algs.practice.holdOff")}</option><option value={300}>{t("algs.practice.hold300")}</option><option value={550}>{t("algs.practice.hold550")}</option>
-              </select></label>
-            </fieldset>
-            {!selectedAlgs.length && <p role="status">{t("algs.practice.emptySelection")}</p>}
-            <Button colorPalette="brand" size="lg" disabled={setupBusy || locked || !selectedAlgs.length} loading={setupBusy || state.phase === "loading"} onClick={startPractice}>{t(snapshotMatches && state.sessionId ? "algs.practice.resume" : "algs.formulaPractice.start")}</Button>
-          </div>}
+          {view === "config" && <PracticeConfiguration config={config} setConfig={setConfig} mode={mode} setMode={setMode}
+            items={sourceAlgs} selected={selected} selectedCount={selectedAlgs.length} setSelected={setSelected} locked={locked} loading={setupBusy || state.phase === "loading"}
+            resume={snapshotMatches && !!state.sessionId} onStart={startPractice} />}
 
           {view === "main" && <div className="fp-layout">
             <section className="fp-stage" aria-label={t("algs.formulaPractice.timerZone")}>
-              <div className="fp-stage-top"><span className="fp-meta">{state.snapshot ? t(MODES[state.snapshot.mode]) : ""}</span><span className="fp-meta">{tf("algs.formulaPractice.formulaNavHint", { current: state.slots.length ? state.index + 1 : 0, total: state.slots.length })}</span></div>
-              {item && prepared && <div className="fp-scramble-figure" aria-label={t("algs.practice.scrambleDiagram")}>
-                <AlgsCubeDiagram cube={cube} classId={classId} setName={item.setName} groupName={item.groupName} formula={prepared.parts.formula} scramble={scramble} stateSource="scramble" solvedSetup={!scramble} interactive={false} imageSvg={item.alg.image} maxWidth={160} maxHeight={160} />
+              <div className="fp-case-panel" aria-busy={setupBusy}>
+                <button type="button" className="fp-scramble-figure" aria-label={t("algs.practice.questionDetail")}
+                  title={t("algs.practice.questionDetail")} disabled={locked || !prepared} onClick={showQuestion}>
+                  {item && prepared && <AlgsCubeDiagram cube={cube} classId={classId} setName={item.setName} groupName={item.groupName}
+                    formula={prepared.parts.formula} scramble={scramble} stateSource="scramble" solvedSetup={!scramble} interactive={false}
+                    imageSvg={item.alg.image} maxWidth={96} maxHeight={96} />}
+                  <LuInfo className="fp-detail-icon" aria-hidden />
+                </button>
+                <div className="fp-question">
+                  <div className="fp-question-caption">
+                    <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span>
+                    <span title={item ? `${item.setName} / ${item.groupName}` : ""}>{item?.alg.name}</span>
+                  </div>
+                  <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : t("algs.formulaPractice.noScramble")}</p>
+                </div>
+              </div>
+              <div className="fp-timing-area">
+                <div className="fp-session-overview fp-stage-top">
+                  <span><activeMode.icon />{t(activeMode.labelKey)}</span>
+                  <span>{progress}</span>
+                </div>
+                <PracticeTimerPanel timer={timer} state={state} open={open} controls={controls} buttonRef={timerButtonRef}
+                  previousTime={records[0]?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined} />
+              </div>
+              {answerVisible && item && !active && <div className="fp-answer-content" role="status">
+                <h3>{t("algs.practice.answer")} · {item.alg.name}</h3>
+                {prepared?.parts.formula && <p className="fp-alg"><FormulaWithAuf parts={prepared.parts} /></p>}
               </div>}
-              <div className="fp-scramble-row">
-                {displayPracticeScramble(scramble) ? <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span> : null}
-                <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : t("algs.formulaPractice.noScramble")}</p>
-              </div>
-              <PracticeTimerPanel timer={timer} state={state} open={open} controls={controls} buttonRef={timerButtonRef} />
-              <div className="fp-actions fp-navigation">
-                <Button variant="outline" size="sm" disabled={locked} onClick={() => timer.navigate(-1)}>{t("algs.practice.previous")}</Button>
-                <Button variant="outline" size="sm" disabled={locked} onClick={() => timer.navigate(1)}>{t("algs.practice.next")}</Button>
-                {timer.isActive() && <Button size="sm" variant="outline" onClick={() => timer.interrupt()}>{t("algs.practice.interrupt")}</Button>}
-              </div>
-              {state.interrupted && <p className="fp-meta" role="status">{t("algs.practice.interrupted")}</p>}
-              <div className="fp-answer">
-                <Button size="sm" variant="ghost" disabled={locked} aria-expanded={answerVisible} onClick={() => setAnswerVisible(!answerVisible)}>{t(answerVisible ? "algs.practice.hideAnswer" : "algs.practice.showAnswer")}</Button>
-                <Button size="sm" variant="ghost" disabled={locked || state.phase !== "ready" || !prepared} onClick={showQuestion}>{t("algs.practice.questionDetail")}</Button>
-                {answerVisible && item && <div className="fp-answer-content">
-                  <div><h3>{item.alg.name}</h3><p className="fp-meta">{item.setName} / {item.groupName}</p>{prepared?.parts.formula && <p className="fp-alg"><FormulaWithAuf parts={prepared.parts} /></p>}</div>
-                </div>}
+              <div className="fp-controls">
+                {state.interrupted && <p className="fp-interrupted" role="status">{t("algs.practice.interrupted")}</p>}
+                {active ? <Button size="sm" variant="ghost" onClick={() => timer.interrupt()}>{t("algs.practice.interrupt")}</Button> :
+                  <div className="fp-navigation">
+                    <Button variant="ghost" disabled={locked} aria-label={t("algs.practice.previous")} onClick={() => changeQuestion(-1)}>
+                      <LuChevronLeft /><span>{t("algs.practice.previous")}</span>
+                    </Button>
+                    <Button variant="ghost" className="fp-reveal" disabled={locked || !prepared} aria-expanded={answerVisible}
+                      onClick={() => { setAnswerVisible(!answerVisible); focusClock(); }}>
+                      {answerVisible ? <LuEyeOff /> : <LuEye />}{t(answerVisible ? "algs.practice.hideAnswer" : "algs.practice.showAnswer")}
+                    </Button>
+                    <Button variant="ghost" disabled={locked} aria-label={t("algs.practice.next")} onClick={() => changeQuestion(1)}>
+                      <span>{t("algs.practice.next")}</span><LuChevronRight />
+                    </Button>
+                  </div>}
               </div>
             </section>
-            <aside className="fp-sidebar" inert={timer.isActive() ? true : undefined}>
-              <div className="fp-actions"><Button size="sm" variant="outline" disabled={locked} onClick={() => go("config")}>{t("algs.practice.config")}</Button><Button size="sm" variant="ghost" disabled={locked} onClick={() => { setPage(1); go("history"); }}>{t("algs.formulaPractice.viewAllHistory")} ({summary?.total ?? 0})</Button></div>
-              <section className="fp-stats" aria-busy={summaryBusy}>
-                <p className="fp-meta">{tf("algs.practice.mean", { count: records.length })}</p><strong className="fp-mean">{mean === null ? "—" : formatPracticeTime(mean)}</strong>
-                    <p className="fp-meta">{tf("algs.practice.statistics", { trim: effectiveTrim })}</p>
-                <dl className="fp-averages">{([5, 12, 50, 100, 1000] as const).map((n) => {
-                  const value = n === 5 || n === 12 ? practiceShortAverage(records, n) : n === 50 ? averages.ao50 : n === 100 ? averages.ao100 : averages.ao1000;
-                  return <div key={n}><dt>ao{n}</dt><dd>{value === null ? tf("algs.practice.progress", { count: records.length, total: n }) : formatPracticeTime(value)}</dd></div>;
-                })}</dl>
-                {effectiveTrim === 50 && records.length >= 50 && <p className="fp-meta">{t("algs.practice.trimUnavailable")}</p>}
-              </section>
+            <aside className="fp-sidebar" inert={active || undefined}>
+              {stats}
               {reminder && <section className="fp-reminder" aria-label={t("algs.formulaPractice.proficiencyRemindTitle")}>
-                <p>{tf("algs.formulaPractice.proficiencyRemindDesc", { name: reminder.formulaName })}</p>
-                <div className="fp-actions"><PracticeProficiency disabled={locked} value={proficiencies[reminder.formulaKey] ?? "average"} onChange={(level) => { proficiency(reminder.formulaKey, level); setDismissedReminder(reminder.id); }} /><Button size="xs" variant="ghost" onClick={() => setDismissedReminder(reminder.id)}>{t("algs.practice.skip")}</Button></div>
+                <div className="fp-actions">
+                  <p><span>{t("algs.formulaPractice.proficiencyRemindTitle")} · </span><strong>{reminder.formulaName}</strong></p>
+                  <Button size="xs" variant="ghost" onClick={() => { setDismissedReminder(reminder.id); focusClock(); }}>{t("algs.practice.skip")}</Button>
+                </div>
+                <PracticeProficiency disabled={locked} value={proficiencies[reminder.formulaKey] ?? "average"}
+                  onChange={(level) => { proficiency(reminder.formulaKey, level); setDismissedReminder(reminder.id); }} />
               </section>}
-              <section><h3 className="fp-section-title">{t("algs.formulaPractice.historyTitle")}</h3>{summaryBusy && !summary ? <p className="fp-meta">{t("algs.practice.loadingHistory")}</p> : !records.length ? <p className="fp-meta">{t("algs.formulaPractice.historyEmpty")}</p> : renderRecords(records.slice(0, 3), "main")}</section>
+              <section className="fp-recent">
+                <div className="fp-history-heading">
+                  <h3><LuHistory />{t("algs.formulaPractice.historyTitle")}</h3>
+                  <Button size="sm" variant="ghost" disabled={locked} onClick={() => { setPage(1); go("history"); }}
+                    aria-label={`${t("algs.formulaPractice.viewAllHistory")} (${summary?.total ?? 0})`}>
+                    <span>{t("algs.formulaPractice.viewAllHistory")} ({summary?.total ?? 0})</span><LuChevronRight /><LuHistory className="fp-history-icon" />
+                  </Button>
+                </div>
+                <div className="fp-recent-records">
+                  {summaryBusy && !summary ? <p className="fp-empty">{t("algs.practice.loadingHistory")}</p> : !records.length ?
+                    <div className="fp-empty"><LuHistory />{t("algs.formulaPractice.historyEmpty")}</div> : renderRecords(records.slice(0, 3), "main")}
+                </div>
+              </section>
             </aside>
           </div>}
 
-          {view === "history" && <section aria-busy={historyBusy}>
+          {view === "history" && <section className="fp-history" aria-busy={historyBusy}>
+            {stats}
+            <div className="fp-history-list">
             <div className="fp-history-heading"><p className="fp-meta">{tf("algs.formulaPractice.totalRecords", { total: history?.total ?? summary?.total ?? 0 })}</p><Button size="sm" variant="outline" disabled={locked || !(history?.total ?? summary?.total)} onClick={() => confirmDelete("clear", "history")}>{t("algs.formulaPractice.clearHistory")}</Button></div>
             {historyBusy ? <p role="status">{t("algs.practice.loadingHistory")}</p> : history && !history.records.length ? <p>{t("algs.formulaPractice.historyEmpty")}</p> : renderRecords(history?.records ?? [], "history")}
             {history && <nav className="fp-pagination" aria-label={t("algs.formulaPractice.fullHistory")}>
@@ -522,12 +540,13 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
               <span className="fp-meta">{tf("algs.practice.page", { page: history.page, pages: Math.max(1, Math.ceil(history.total / PAGE_SIZE)), total: history.total })}</span>
               <Button size="sm" variant="outline" disabled={locked || historyBusy || page >= Math.ceil(history.total / PAGE_SIZE)} onClick={() => setPage((value) => value + 1)}>{t("algs.practice.nextPage")}</Button>
             </nav>}
+            </div>
           </section>}
           {view === "detail" && detailItem && <section className="fp-detail">
             <div className="fp-history-heading"><div><h2>{detailItem.formulaName}</h2><p className="fp-meta">{detailItem.setName} / {detailItem.groupName}</p></div>{detailRecord && <strong className="fp-mean">{formatPracticeTime(detailRecord.timeMs)}</strong>}</div>
             {detailRecord && <p className="fp-meta">{new Date(detailRecord.createdAt).toLocaleString(locale)}</p>}
             <p className="fp-scramble">{displayPracticeScramble(detailItem.scramble) || (detail?.kind === "question" ? t("algs.modal.solvedCube") : "")}</p>
-            {detail?.kind === "question" || detailItem.algs[0] || detailItem.scramble || detailImage ? <AlgsCubeDiagram cube={cube} classId={classId} setName={detailItem.setName} groupName={detailItem.groupName} formula={detailItem.algs[0]} scramble={detailItem.scramble} stateSource="scramble" solvedSetup={detail?.kind === "question" && !detailItem.scramble} interactive imageSvg={detailImage} maxWidth={200} maxHeight={200} /> : <p className="fp-meta">{t("algs.practice.noImage")}</p>}
+            {detail?.kind === "question" || detailItem.algs[0] || detailItem.scramble || detailImage ? <AlgsCubeDiagram cube={cube} classId={classId} setName={detailItem.setName} groupName={detailItem.groupName} formula={detailItem.algs[0]} scramble={detailItem.scramble} stateSource="scramble" solvedSetup={detail?.kind === "question" && !detailItem.scramble} hideSetupDetails interactive imageSvg={detailImage} maxWidth={200} maxHeight={200} /> : <p className="fp-meta">{t("algs.practice.noImage")}</p>}
             <h3>{t("algs.practice.answer")}</h3>{detail?.kind === "question"
               ? <p className="fp-alg"><FormulaWithAuf parts={detail.prepared.parts} /></p>
               : detailItem.algs.map((alg, index) => <p className="fp-alg" key={index}>{alg}</p>)}

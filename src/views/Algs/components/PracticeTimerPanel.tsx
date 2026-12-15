@@ -2,7 +2,7 @@
 
 import { Button } from "@chakra-ui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { LuCheck, LuKeyboard, LuTimer } from "react-icons/lu";
+import { LuCheck, LuKeyboard, LuPointer, LuTimer } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import { formatPracticeTime, INSPECTION_MS, parsePracticeTime, type PracticeTimer, type PreparedQuestion, type TimerView } from "./formulaPracticeTimer";
@@ -19,7 +19,14 @@ interface Props {
   open: boolean;
   buttonRef: RefObject<HTMLButtonElement | null>;
   controls: RefObject<{ canTime: boolean; question: PreparedQuestion | null }>;
+  previousTime?: number;
 }
+
+// Keep the sixty tick marks out of the animation loop.
+const dialTicks = Array.from({ length: 60 }, (_, i) => (
+  <line key={i} x1="100" x2="100" y1="6" y2={i % 5 ? 9 : 13}
+    className={i % 5 ? "fp-tick" : "fp-tick-major"} transform={`rotate(${i * 6} 100 100)`} />
+));
 
 // Only the clock face renders on animation frames. History and diagrams stay static.
 function TimerDigits({ timer, state, open }: Pick<Props, "timer" | "state" | "open">) {
@@ -37,13 +44,22 @@ function TimerDigits({ timer, state, open }: Pick<Props, "timer" | "state" | "op
     return () => cancelAnimationFrame(frame);
   }, [open, timer, phase, startedAt, inspectionEnd]);
   const remaining = inspectionEnd === null ? null : Math.min(INSPECTION_MS, Math.max(0, inspectionEnd - now));
-  const digits = remaining !== null ? String(Math.ceil(remaining / 1000)) : formatPracticeTime(phase === "running" ? now - startedAt : elapsed);
+  const ms = phase === "running" ? Math.max(0, now - startedAt) : elapsed;
+  const [seconds, fraction] = remaining !== null ? [String(Math.ceil(remaining / 1000))] : formatPracticeTime(ms).split(".");
   const progress = phase === "holding" ? 1 - (readyAt - now) / (state.snapshot?.holdMs || 1)
-    : remaining !== null ? remaining / INSPECTION_MS : phase === "armed" ? 1 : 0;
-  return <>
-    <span className="fp-digits" style={{ fontSize: `min(${digits.length > 5 ? 153 / digits.length : 26}cqi, var(--fp-digit-limit))` }} aria-hidden="true">{digits}</span>
-    <span className="fp-meter" aria-hidden="true"><span style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} /></span>
-  </>;
+    : phase === "armed" ? 1 : remaining !== null ? remaining / INSPECTION_MS : (ms % 60000) / 60000;
+  const ratio = Math.min(1, Math.max(0, progress));
+  return <span aria-hidden="true" className="fp-dial">
+    <svg viewBox="0 0 200 200" fill="none" className="fp-meter">
+      {dialTicks}
+      <circle cx="100" cy="100" r="98" className="fp-track" />
+      <circle cx="100" cy="100" r="98" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - ratio} transform="rotate(-90 100 100)" />
+      <circle cx="100" cy="2" r="1.9" fill="currentColor" transform={`rotate(${ratio * 360} 100 100)`} />
+    </svg>
+    <span className="fp-digits" style={{ fontSize: `${fraction ? 132 / (seconds.length + 2) : 38}cqi` }}>
+      {seconds}{fraction && <span>.{fraction}</span>}
+    </span>
+  </span>;
 }
 
 function ManualEntry({ timer, controls, state }: Pick<Props, "timer" | "controls" | "state">) {
@@ -67,18 +83,23 @@ function ManualEntry({ timer, controls, state }: Pick<Props, "timer" | "controls
         if (event.key === "Enter" && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault();
       }} />
     <p id="fp-input-hint" className="fp-meta" aria-live="polite">{raw && parsed === null ? t("algs.practice.invalidTime") : t("algs.practice.timeHint")}</p>
-    <Button type="submit" disabled={!ready || parsed === null}><LuCheck />{t("algs.practice.saveTime")} {parsed !== null && formatPracticeTime(parsed)}</Button>
+    <Button className="fp-primary" type="submit" disabled={!ready || parsed === null}><LuCheck />{t("algs.practice.saveTime")} {parsed !== null && formatPracticeTime(parsed)}</Button>
   </form>;
 }
 
-export default function PracticeTimerPanel({ timer, state, open, controls, buttonRef }: Props) {
+export default function PracticeTimerPanel({ timer, state, open, controls, buttonRef, previousTime }: Props) {
   const { t } = useI18n();
   const [manual, setManual] = useState(false);
   const { phase, snapshot, inspectionEnd } = state;
   const { canTime, question } = controls.current;
   const firstPress = snapshot?.inspection && inspectionEnd === null && (phase === "ready" || phase === "armed" || phase === "holding");
-  const label = t(firstPress && phase === "armed" ? "algs.practice.releaseInspect" : PHASE_LABELS[phase]);
-  const instructions = t(firstPress ? "algs.practice.inspectHint" : "algs.practice.controls");
+  const solved = phase === "ready" && state.elapsed > 0;
+  const difference = solved && previousTime != null ? Math.floor(state.elapsed / 10) - Math.floor(previousTime / 10) : null;
+  const label = t(solved ? "algs.practice.lastSolve" : firstPress && phase === "armed" ? "algs.practice.releaseInspect" : PHASE_LABELS[phase]);
+  const inspecting = inspectionEnd !== null;
+  const instructions = t(phase === "running" ? "algs.practice.stopHint" : inspecting ? "algs.practice.startEarly"
+    : firstPress ? "algs.practice.inspectHint" : "algs.practice.controls");
+  const touchHint = phase === "running" ? t("algs.practice.tapToStop") : firstPress || inspecting ? instructions : t("algs.practice.touchHint");
 
   useEffect(() => {
     if (!open || manual) return;
@@ -128,15 +149,15 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
     };
   }, [open, timer, controls, manual, buttonRef]);
 
-  return <div className={`fp-clock fp-clock-${phase}`} style={{ containerType: "inline-size" }}>
-    <Button size="sm" variant="ghost" className="fp-input-switch" disabled={timer.isBlocked()} onClick={() => {
+  return <div className={`fp-clock fp-clock-${phase}`}>
+    <Button size="sm" variant="ghost" className="fp-input-switch" aria-label={t(manual ? "algs.formulaPractice.timerZone" : "algs.practice.manual")} disabled={timer.isBlocked()} onClick={() => {
       setManual(!manual);
       if (manual) requestAnimationFrame(() => buttonRef.current?.focus({ preventScroll: true }));
     }}>
-      {manual ? <LuTimer /> : <LuKeyboard />}{t(manual ? "algs.formulaPractice.timerZone" : "algs.practice.manual")}
+      {manual ? <LuTimer /> : <LuKeyboard />}<span>{t(manual ? "algs.formulaPractice.timerZone" : "algs.practice.manual")}</span>
     </Button>
     {manual ? <ManualEntry key={`${state.sessionId}:${state.index}`} timer={timer} controls={controls} state={state} /> :
-      <button type="button" ref={buttonRef} className={`fp-timer fp-timer-${phase}`} aria-label={`${label}. ${instructions}`} aria-describedby="fp-instructions"
+      <button type="button" ref={buttonRef} className={`fp-timer fp-timer-${phase}`} aria-label={solved ? `${label} ${formatPracticeTime(state.elapsed)}` : label} aria-describedby="fp-instructions"
         aria-disabled={!canTime} disabled={!open || (!timer.isActive() && phase !== "ready")}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0 || !canTime) return;
@@ -163,7 +184,14 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
         }}>
         <span className="fp-timer-label" aria-live="polite">{label}</span>
         <TimerDigits timer={timer} state={state} open={open} />
-        <span id="fp-instructions" className="fp-meta fp-instructions">{instructions}</span>
+        {difference !== null && <span className="fp-comparison">
+          <span>{t("algs.practice.comparison")}</span> <strong className={difference > 0 ? "fp-slower" : ""}>
+            {difference > 0 ? "+" : difference < 0 ? "−" : ""}{(Math.abs(difference) / 100).toFixed(2)}
+          </strong>
+        </span>}
+        <span id="fp-instructions" className="fp-instructions"><LuPointer aria-hidden />
+          <span className="fp-key-hint">{instructions}</span><span className="fp-touch-hint">{touchHint}</span>
+        </span>
       </button>}
   </div>;
 }

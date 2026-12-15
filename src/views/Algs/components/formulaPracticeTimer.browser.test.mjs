@@ -163,7 +163,8 @@ async function assertWindowPracticeDialog(page) {
       overflow: element.scrollWidth > element.clientWidth || body.scrollWidth > body.clientWidth,
       pageOverflow: document.documentElement.scrollWidth > innerWidth};
   });
-  if (metrics.fullscreen || metrics.viewportWidth <= 767) {
+  const phoneLayout = metrics.viewportWidth <= 767 || (metrics.viewportWidth <= 1000 && metrics.viewportHeight <= 510);
+  if (metrics.fullscreen || metrics.fullscreenClass || phoneLayout) {
     assert.ok(Math.abs(metrics.x) <= 1 && Math.abs(metrics.y) <= 1, `fullscreen dialog starts at viewport origin: ${JSON.stringify(metrics)}`);
     assert.ok(Math.abs(metrics.width - metrics.viewportWidth) <= 1, `fullscreen dialog fills viewport width: ${JSON.stringify(metrics)}`);
     assert.ok(Math.abs(metrics.height - metrics.viewportHeight) <= 1, `fullscreen dialog fills 100dvh: ${JSON.stringify(metrics)}`);
@@ -324,9 +325,12 @@ try {
     await timerFocused();
     await interaction.keyboard.down('Space'); await interactionPhase('armed');
     await interaction.keyboard.up('Space'); await interactionPhase('running');
+    assert.equal(await interactionTimer.isVisible(), true, 'timer remains visible while running');
+    assert.equal(await interaction.locator('.fp-sidebar').isVisible(), false, 'timing hides the results panel');
     await assertInteractionSaves();
     await interaction.keyboard.down('Space');
     await interaction.keyboard.up('Space'); await interactionPhase('ready');
+    assert.equal(await interaction.locator('.fp-sidebar').isVisible(), true, 'stopping restores the results panel');
     interactionSaves++;
     await settleInput(); await interactionPhase('ready'); await assertInteractionSaves();
     await waitInBrowser(interaction, 'recent results refreshed', () => document.querySelector('.fp-stats')?.getAttribute('aria-busy') === 'false');
@@ -371,8 +375,20 @@ try {
   const configCase = interactionDialog.getByRole('checkbox', {name: 'Case 4', exact: true});
   await configCase.focus(); await interaction.keyboard.press('Space');
   assert.equal(await configCase.isChecked(), false, 'configuration checkbox consumes Space');
-  await interaction.keyboard.press('Space');
-  assert.equal(await configCase.isChecked(), true);
+  const groupSelection = interactionDialog.locator('.fp-group > summary input');
+  assert.equal(await groupSelection.evaluate(input => input.indeterminate), true, 'partial selection is visible on the group');
+  const search = interactionDialog.getByRole('searchbox');
+  await search.fill('Case 1');
+  await interactionDialog.getByRole('button', {name: '全不选', exact: true}).click();
+  await search.clear();
+  assert.deepEqual(await interactionDialog.locator('.fp-choices input').evaluateAll(inputs => inputs.map(input => input.checked)),
+    [false, true, true, false], 'filtered deselection preserves other choices');
+  await search.fill('Case 1');
+  await interactionDialog.getByRole('button', {name: '全选', exact: true}).click();
+  await search.clear();
+  assert.equal(await configCase.isChecked(), false, 'filtered selection preserves unchecked non-matches');
+  await configCase.focus(); await interaction.keyboard.press('Space');
+  assert.equal(await groupSelection.isChecked(), true, 'restoring the final case checks the entire group');
   const configRange = interactionDialog.getByRole('slider');
   await configRange.focus(); await interaction.keyboard.press('Space'); await interaction.keyboard.press('ArrowRight');
   assert.equal(await configRange.inputValue(), '6', 'configuration range receives its own keyboard input');
@@ -494,9 +510,13 @@ try {
       await interactionDialog.getByRole('status').filter({hasText: unavailable}).waitFor();
       assert.equal(await interaction.evaluate(() => window.practiceFullscreenAttempts), fault === 'denied' ? 1 : 0);
       assert.equal(await interaction.evaluate(() => document.fullscreenElement), null);
-      assert.equal(await interactionDialog.getByRole('button', {name: enterLabel, exact: true}).getAttribute('aria-pressed'), 'false');
+      const exitFallback = interactionDialog.getByRole('button', {name: exitLabel, exact: true});
+      assert.equal(await exitFallback.getAttribute('aria-pressed'), 'true');
       await assertWindowPracticeDialog(interaction); await timerFocused();
       await solveFromRestoredFocus();
+      await exitFallback.click();
+      assert.equal(await interactionDialog.getByRole('button', {name: enterLabel, exact: true}).getAttribute('aria-pressed'), 'false');
+      await assertWindowPracticeDialog(interaction);
       await interaction.evaluate(() => { delete document.documentElement.requestFullscreen; });
     }
   }
@@ -1016,7 +1036,7 @@ try {
   const touchTimer = touch.locator('.fp-timer');
   // The scramble diagram renders asynchronously above the timer; wait for the
   // layout to settle so a mid-touch shift cannot pointercancel the hold.
-  await touch.locator('.fp-scramble-figure svg, .fp-scramble-figure img, .fp-scramble-figure [role="alert"]').first().waitFor();
+  await touch.locator('.fp-scramble-figure svg:not(.fp-detail-icon), .fp-scramble-figure img, .fp-scramble-figure [role="alert"]').first().waitFor();
   const box = await touchTimer.boundingBox();
   const cdp = await touchContext.newCDPSession(touch);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] });
