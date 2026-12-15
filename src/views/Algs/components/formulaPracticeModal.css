@@ -150,3 +150,60 @@
 @media (prefers-reduced-motion: reduce) {
   .fp-dialog *, .fp-positioner { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+
+/* Practice controls use a spacious focus card rather than a spreadsheet-like timer. */
+.fp-dialog .fp-stage { gap: 8px; }
+.fp-dialog .fp-scramble-figure { min-height: 148px; align-items: center; }
+.fp-dialog .fp-scramble-row { margin: 0 auto; width: min(100%, 700px); }
+.fp-dialog .fp-clock { position: relative; width: min(100%, 760px); margin: 0 auto; container-type: inline-size; }
+.fp-dialog .fp-clock .fp-timer {
+  --fp-digit-limit: 108px;
+  position: relative; isolation: isolate; min-height: clamp(250px, 36vh, 360px);
+  border-radius: 28px; border-color: color-mix(in srgb, var(--accent) 28%, var(--border-default));
+  background: radial-gradient(ellipse at 50% 8%, var(--accent-soft), transparent 52%), var(--card);
+  box-shadow: 0 18px 46px color-mix(in srgb, var(--accent) 10%, transparent), inset 0 1px 0 color-mix(in srgb, white 65%, transparent);
+  padding: 24px clamp(16px, 5vw, 44px); gap: 14px; overflow: hidden;
+}
+.fp-dialog .fp-clock .fp-timer::before { content: ""; position: absolute; inset: 10px; z-index: -1; border: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent); border-radius: 21px; pointer-events: none; }
+.fp-dialog .fp-clock .fp-timer-armed, .fp-dialog .fp-clock .fp-timer-holding { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 78%, var(--card)); }
+.fp-dialog .fp-clock .fp-timer-inspecting { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--card)); }
+.fp-dialog .fp-clock .fp-timer-running { border-color: var(--accent); box-shadow: 0 18px 46px color-mix(in srgb, var(--accent) 15%, transparent); }
+.fp-dialog .fp-clock .fp-timer-label { order: 0; padding: 6px 12px; border-radius: 999px; background: var(--accent-soft); font-size: 12px; }
+.fp-dialog .fp-clock .fp-digits { order: 1; width: 100%; font-size: min(26cqi, var(--fp-digit-limit)); text-align: center; letter-spacing: -.075em; }
+.fp-dialog .fp-meter { display: block; order: 2; width: min(220px, 75%); height: 4px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--border-default) 70%, transparent); }
+.fp-dialog .fp-meter > span { display: block; width: 100%; height: 100%; transform-origin: left center; transition: transform 65ms linear; background: var(--accent); }
+.fp-dialog .fp-clock .fp-instructions { order: 3; margin: 0; }
+.fp-dialog .fp-input-switch { display: flex; margin: 0 auto 8px; align-items: center; gap: 7px; }
+.fp-dialog .fp-manual { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; max-width: 620px; margin: 20px auto; padding: clamp(18px, 4vw, 30px); border: 1px solid var(--border-default); border-radius: 24px; background: radial-gradient(ellipse at top left, var(--accent-soft), transparent 65%), var(--card); box-shadow: var(--shadow-card); }
+.fp-dialog .fp-manual label, .fp-dialog .fp-select-row > span { font-size: 12px; font-weight: 600; }
+.fp-dialog .fp-manual input { grid-column: 1 / -1; width: 100%; min-height: 72px; padding: 10px 16px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--background); color: var(--foreground); font: 500 clamp(34px, 9vw, 56px)/1 var(--chakra-fonts-mono); text-align: center; font-variant-numeric: tabular-nums; }
+.fp-dialog .fp-manual input[aria-invalid="true"] { border-color: var(--destructive); }
+.fp-dialog .fp-manual .fp-meta { grid-column: 1 / -1; margin: 0; }
+.fp-dialog .fp-manual button { display: inline-flex; align-items: center; gap: 7px; }
+.fp-dialog .fp-select-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.fp-dialog .fp-select-row select { min-height: 38px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border-default); border-radius: 10px; color: var(--foreground); background: var(--background); }
+.fp-dialog .fp-timer-options { display: flex; flex-direction: column; align-items: flex-start; }
+.fp-dialog .fp-fieldset { border-radius: 20px; padding: 20px; }
+.fp-dialog .fp-modes .fp-mode { min-height: 44px; padding: 10px 12px; }
+.fp-dialog .fp-choices label { min-height: 38px; border-radius: 12px; }
+.fp-dialog .fp-mean { font-size: 40px; }
+.fp-dialog .fp-averages > div { padding-block: 9px; }
+@media (max-width: 767px) {
+  .fp-dialog .fp-stage { gap: 6px; }
+  .fp-dialog .fp-scramble-figure { min-height: 98px; padding-top: 4px; }
+  .fp-dialog .fp-scramble-figure .puzzle-diagram { max-width: 120px; }
+  .fp-dialog .fp-scramble-row { padding: 8px 0 12px; min-height: 50px; }
+  .fp-dialog .fp-clock { width: 100%; }
+  .fp-dialog .fp-clock .fp-timer { --fp-digit-limit: 82px; min-height: clamp(210px, 30dvh, 280px); border-radius: 22px; padding: 20px 12px; }
+  .fp-dialog .fp-clock .fp-timer::before { inset: 7px; border-radius: 16px; }
+  .fp-dialog .fp-clock .fp-digits { font-size: min(27cqi, var(--fp-digit-limit)); }
+  .fp-dialog .fp-manual { grid-template-columns: minmax(0, 1fr); margin: 12px auto; width: 100%; border-radius: 18px; padding: 18px; }
+  .fp-dialog .fp-manual input { min-height: 68px; }
+  .fp-dialog .fp-manual button { justify-content: center; width: 100%; }
+  .fp-dialog .fp-navigation { position: sticky; bottom: 0; z-index: 1; justify-content: center; padding: 8px 0; background: linear-gradient(transparent, var(--background) 20%); }
+}
+@media (max-height: 600px) {
+  .fp-dialog .fp-clock .fp-timer { --fp-digit-limit: 68px; min-height: 174px; padding: 16px; gap: 7px; }
+  .fp-dialog .fp-scramble-figure { min-height: 70px; }
+}

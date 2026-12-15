@@ -81,7 +81,7 @@ const bundle = await esbuild.build({
     build.onLoad({ filter: /.*/, namespace: 'controlled' }, () => ({
       contents: `
         import * as api from '${service}';
-        export const {computeAverages, computeTrimmedMean, PAGE_SIZE} = api;
+        export const {computeAverages, computeTrimmedMean, practiceShortAverage, PAGE_SIZE} = api;
         export async function createPracticeSession(...args) {
           const test = window.practiceTest; test.creates.push(args);
           if (test.failCreate) throw new Error('simulated create failure');

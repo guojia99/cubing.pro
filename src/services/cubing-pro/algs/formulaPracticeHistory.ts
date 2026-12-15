@@ -267,6 +267,13 @@ export function computeTrimmedMean(times: number[], trimRatio: number): number |
   return trimmed.reduce((sum, time) => sum + time, 0) / trimmed.length;
 }
 
+/** For short sets, always drop exactly the fastest and slowest solve. Newest first. */
+export function practiceShortAverage(records: FormulaPracticeRecord[], size: 5 | 12): number | null {
+  if (records.length < size) return null;
+  const times = records.slice(0, size).map((record) => record.timeMs).sort((a, b) => a - b);
+  return times.slice(1, -1).reduce((sum, ms) => sum + ms, 0) / (size - 2);
+}
+
 export function computeAverages(
   records: FormulaPracticeRecord[], trimRatio: number,
 ): { ao50: number | null; ao100: number | null; ao1000: number | null } {

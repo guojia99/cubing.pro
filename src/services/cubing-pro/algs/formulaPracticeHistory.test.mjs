@@ -49,7 +49,7 @@ test('practice configuration rejects invalid values and failed writes instead of
   finally { storage.failWrite = false; }
   assert.throws(() => config.saveFormulaPracticeConfig('3', 'config', { trimRatio: NaN }), { messageKey: 'shared.error.practiceConfig' });
   config.saveFormulaPracticeConfig('3', 'config', { trimRatio: 10, remindProficiency: false });
-  assert.deepEqual(config.getFormulaPracticeConfig('3', 'config'), { trimRatio: 10, remindProficiency: false });
+  assert.deepEqual(config.getFormulaPracticeConfig('3', 'config'), { trimRatio: 10, remindProficiency: false, holdMs: 0, inspection: false });
 });
 
 test('old arrays, numeric/string v1/v2, both key styles migrate losslessly and idempotently', async () => {

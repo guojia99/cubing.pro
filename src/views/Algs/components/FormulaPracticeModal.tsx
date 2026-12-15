@@ -10,14 +10,15 @@ import { useReleaseOverlayOnUnmount } from "@/lib/overlayCleanup";
 import {
   appendFormulaPracticeRecord, clearFormulaPracticeHistory, computeAverages, computeTrimmedMean,
   createPracticeSession, deleteFormulaPracticeRecord, getFormulaPracticeHistoryPage,
-  getFormulaPracticeHistorySummary, PAGE_SIZE, type FormulaPracticeRecord,
+  getFormulaPracticeHistorySummary, PAGE_SIZE, practiceShortAverage, type FormulaPracticeRecord,
   type FormulaPracticeHistorySummary, type HistoryPageResult,
 } from "@/services/cubing-pro/algs/formulaPracticeHistory";
 import { getFormulaPracticeConfig, saveFormulaPracticeConfig } from "@/services/cubing-pro/algs/formulaPracticeConfig";
 import { buildGroupKey, getFormulaPracticeSelection, saveFormulaPracticeSelection } from "@/services/cubing-pro/algs/formulaPracticeSelection";
 import { getFormulaProficiency, getProficiencyLevel, PROFICIENCY_WEIGHTS, setFormulaProficiency, type ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import type { FormulaItem, FormulaPracticeMode } from "../types";
-import { formulaKey, formatPracticeTime, PracticeTimer, snapshotIdentity, type PreparedQuestion, type PracticeSnapshot, type TimerView } from "./formulaPracticeTimer";
+import { formulaKey, formatPracticeTime, PracticeTimer, snapshotIdentity, type PreparedQuestion, type PracticeSnapshot } from "./formulaPracticeTimer";
+import PracticeTimerPanel from "./PracticeTimerPanel";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import FormulaWithAuf from "./FormulaWithAuf";
 import { useFormulaSetup, type FormulaSetup } from "../utils/formulaSetup";
@@ -43,10 +44,6 @@ const MODES: Record<FormulaPracticeMode, MessageKey> = {
   sequential: "algs.formulaPractice.modeSequential", random: "algs.formulaPractice.modeRandom",
   nonRepeatRandom: "algs.formulaPractice.modeNonRepeat", weightedRandom: "algs.formulaPractice.modeWeighted",
 };
-const PHASE_LABELS: Record<TimerView["phase"], MessageKey> = {
-  ready: "algs.practice.ready", armed: "algs.practice.armed", running: "algs.practice.running",
-  saving: "algs.practice.saving", loading: "algs.practice.loading", error: "algs.practice.error", clearing: "algs.practice.clearing",
-};
 const PROFICIENCY_LABELS: Record<ProficiencyLevel, MessageKey> = {
   mastered: "algs.formulaPractice.proficiency.mastered", skilled: "algs.formulaPractice.proficiency.skilled",
   average: "algs.formulaPractice.proficiency.average", unskilled: "algs.formulaPractice.proficiency.unskilled", unknown: "algs.formulaPractice.proficiency.unknown",
@@ -63,21 +60,6 @@ function initialSelection(cube: string, classId: string, algs: FormulaItem[]): S
   const saved = getFormulaPracticeSelection(cube, classId);
   // An explicitly empty selection is distinct from no saved selection.
   return new Set(saved ? saved.selectedFormulas.filter((key) => algs.some((item) => formulaKey(item) === key)) : algs.map(formulaKey));
-}
-
-function TimerDigits({ state, open }: { state: TimerView; open: boolean }) {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    if (!open || state.phase !== "running") return;
-    let frame = 0;
-    const tick = () => {
-      setElapsed(Math.max(0, performance.now() - state.startedAt));
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [open, state.phase, state.startedAt]);
-  return <span className="fp-digits" aria-hidden="true">{formatPracticeTime(state.phase === "running" ? elapsed : state.elapsed)}</span>;
 }
 
 export default function FormulaPracticeModal(props: Props) {
@@ -283,60 +265,12 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     return () => { active = false; };
   }, [open, view, page, cube, classId, state.revision, refresh]);
 
-  useEffect(() => {
-    if (!open) return;
-    const interactive = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="slider"]'));
-    const eligible = (event: KeyboardEvent, allowRepeat = false) => {
-      if (!controls.current.canTime || event.defaultPrevented || event.isComposing || (!allowRepeat && event.repeat) || event.altKey || event.ctrlKey || event.metaKey) return false;
-      const target = event.target;
-      const root = contentRef.current;
-      if (!root || !(target instanceof Element) || target.closest('[role="dialog"]') !== root) return false;
-      return target === timerButtonRef.current || !interactive(target);
-    };
-    const down = (event: KeyboardEvent) => {
-      if (event.repeat) {
-        if (event.code === "Space" && eligible(event, true)) event.preventDefault();
-        return;
-      }
-      if (!eligible(event)) return;
-      const phase = timer.getSnapshot().phase;
-      if (phase === "running") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.code === "Escape") timer.interrupt();
-        else timer.stop();
-      } else if (event.code === "Space" && phase === "ready") {
-        event.preventDefault();
-        timer.arm("keyboard", controls.current.question);
-      } else if (event.code === "ArrowUp" || event.code === "ArrowDown") {
-        event.preventDefault();
-        timer.navigate(event.code === "ArrowUp" ? -1 : 1);
-      }
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.code !== "Space") return;
-      if (eligible(event)) { event.preventDefault(); timer.release("keyboard"); }
-      else timer.cancelArm("keyboard");
-    };
-    const interrupt = () => timer.interrupt();
-    const visibility = () => { if (document.hidden) interrupt(); };
-    document.addEventListener("keydown", down);
-    document.addEventListener("keyup", up);
-    window.addEventListener("blur", interrupt);
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      document.removeEventListener("keydown", down);
-      document.removeEventListener("keyup", up);
-      window.removeEventListener("blur", interrupt);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [open, timer]);
 
   function go(next: View) {
     if (timer.isBlocked() || actionLock.current) return;
     if (view === "config" && next === "main" && state.snapshot) {
       setMode(state.snapshot.mode);
-      setConfig({ trimRatio: state.snapshot.trimRatio, remindProficiency: state.snapshot.remindProficiency });
+      setConfig({ trimRatio: state.snapshot.trimRatio, remindProficiency: state.snapshot.remindProficiency, holdMs: state.snapshot.holdMs, inspection: state.snapshot.inspection });
       setSelected(new Set(state.snapshot.algs.map(formulaKey)));
     }
     controls.current.canTime = false;
@@ -468,7 +402,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
   return <Dialog.Root open={open} onOpenChange={(event) => { if (!event.open) requestClose(); }} placement="center" size="xl" closeOnInteractOutside={false} closeOnEscape={false}
     onEscapeKeyDown={(event) => {
       event.preventDefault();
-      if (timer.getSnapshot().phase === "running" || timer.getSnapshot().phase === "armed") timer.interrupt();
+      if (timer.isActive()) timer.interrupt();
       else if (ownsFullscreen.current && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {});
       else if (view !== "main" && view !== "config") go(view === "confirm" ? confirmationReturn : view === "detail" ? returnView : "main");
       else requestClose();
@@ -524,6 +458,14 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
               <p className="fp-meta">{tf("algs.formulaPractice.trimRatioDesc", { p: config.trimRatio })}</p>
               <label className="fp-check"><input type="checkbox" checked={config.remindProficiency} onChange={(event) => setConfig({ ...config, remindProficiency: event.target.checked })} />{t("algs.practice.remind")}</label>
             </fieldset>
+            <fieldset disabled={locked} className="fp-fieldset fp-timer-options">
+              <legend>{t("algs.practice.timerOptions")}</legend>
+              <label className="fp-check"><input type="checkbox" checked={config.inspection} onChange={(event) => setConfig({ ...config, inspection: event.target.checked })} />{t("algs.practice.inspectionOption")}</label>
+              <p className="fp-meta">{t("algs.practice.inspectionDescription")}</p>
+              <label className="fp-select-row"><span>{t("algs.practice.holdOption")}</span><select aria-label={t("algs.practice.holdOption")} value={config.holdMs} onChange={(event) => setConfig({ ...config, holdMs: Number(event.target.value) as 0 | 300 | 550 })}>
+                <option value={0}>{t("algs.practice.holdOff")}</option><option value={300}>{t("algs.practice.hold300")}</option><option value={550}>{t("algs.practice.hold550")}</option>
+              </select></label>
+            </fieldset>
             {!selectedAlgs.length && <p role="status">{t("algs.practice.emptySelection")}</p>}
             <Button colorPalette="brand" size="lg" disabled={setupBusy || locked || !selectedAlgs.length} loading={setupBusy || state.phase === "loading"} onClick={startPractice}>{t(snapshotMatches && state.sessionId ? "algs.practice.resume" : "algs.formulaPractice.start")}</Button>
           </div>}
@@ -538,60 +480,30 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
                 {displayPracticeScramble(scramble) ? <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span> : null}
                 <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : t("algs.formulaPractice.noScramble")}</p>
               </div>
-              <button type="button" ref={timerButtonRef} className={`fp-timer fp-timer-${state.phase}`} aria-label={`${t(PHASE_LABELS[state.phase])}. ${t("algs.practice.controls")}`} aria-describedby="fp-instructions" aria-disabled={!canTime} disabled={!open || !snapshotMatches || actionBusy || !["ready", "armed", "running"].includes(state.phase)}
-                onKeyDown={(event) => {
-                  if (event.code !== "Enter") return;
-                  event.preventDefault();
-                  if (event.repeat || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || !canTime) return;
-                  if (timer.getSnapshot().phase === "running") timer.stop();
-                  else if (timer.arm("activation", question)) timer.release("activation");
-                }}
-                onPointerDown={(event) => {
-                  if (!event.isPrimary || event.button !== 0 || !canTime) return;
-                  event.preventDefault();
-                  event.currentTarget.focus({ preventScroll: true });
-                  if (timer.getSnapshot().phase === "running") { timer.stop(); return; }
-                  if (timer.arm(`pointer:${event.pointerId}`, question)) event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerUp={(event) => {
-                  if (!event.isPrimary || event.button !== 0) return;
-                  event.preventDefault();
-                  if (canTime) timer.release(`pointer:${event.pointerId}`);
-                  else timer.cancelArm(`pointer:${event.pointerId}`);
-                  if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-                }}
-                onPointerCancel={(event) => timer.cancelArm(`pointer:${event.pointerId}`)}
-                onLostPointerCapture={(event) => timer.cancelArm(`pointer:${event.pointerId}`)}
-                onBlur={() => timer.cancelArm("keyboard")}
-                onClick={(event) => {
-                  // Native Enter/assistive activation has no pointer sequence. Space is handled on keyup.
-                  if (event.detail !== 0 || !canTime) return;
-                  if (timer.getSnapshot().phase === "running") timer.stop();
-                  else if (timer.arm("activation", question)) timer.release("activation");
-                }}>
-                <TimerDigits state={state} open={open} /><span className="fp-timer-label">{t(PHASE_LABELS[state.phase])}</span>
-              </button>
-              <p id="fp-instructions" className="fp-meta fp-instructions">{t("algs.practice.controls")}</p>
+              <PracticeTimerPanel timer={timer} state={state} open={open} controls={controls} buttonRef={timerButtonRef} />
               <div className="fp-actions fp-navigation">
                 <Button variant="outline" size="sm" disabled={locked} onClick={() => timer.navigate(-1)}>{t("algs.practice.previous")}</Button>
                 <Button variant="outline" size="sm" disabled={locked} onClick={() => timer.navigate(1)}>{t("algs.practice.next")}</Button>
-                {(running || state.phase === "armed") && <Button size="sm" variant="outline" onClick={() => timer.interrupt()}>{t("algs.practice.interrupt")}</Button>}
+                {timer.isActive() && <Button size="sm" variant="outline" onClick={() => timer.interrupt()}>{t("algs.practice.interrupt")}</Button>}
               </div>
               {state.interrupted && <p className="fp-meta" role="status">{t("algs.practice.interrupted")}</p>}
               <div className="fp-answer">
                 <Button size="sm" variant="ghost" disabled={locked} aria-expanded={answerVisible} onClick={() => setAnswerVisible(!answerVisible)}>{t(answerVisible ? "algs.practice.hideAnswer" : "algs.practice.showAnswer")}</Button>
                 <Button size="sm" variant="ghost" disabled={locked || state.phase !== "ready" || !prepared} onClick={showQuestion}>{t("algs.practice.questionDetail")}</Button>
-              {answerVisible && item && <div className="fp-answer-content">
-                <div><h3>{item.alg.name}</h3><p className="fp-meta">{item.setName} / {item.groupName}</p>{prepared?.parts.formula && <p className="fp-alg"><FormulaWithAuf parts={prepared.parts} /></p>}</div>
-              </div>}
+                {answerVisible && item && <div className="fp-answer-content">
+                  <div><h3>{item.alg.name}</h3><p className="fp-meta">{item.setName} / {item.groupName}</p>{prepared?.parts.formula && <p className="fp-alg"><FormulaWithAuf parts={prepared.parts} /></p>}</div>
+                </div>}
               </div>
             </section>
-            <aside className="fp-sidebar" inert={running || state.phase === "armed" ? true : undefined}>
+            <aside className="fp-sidebar" inert={timer.isActive() ? true : undefined}>
               <div className="fp-actions"><Button size="sm" variant="outline" disabled={locked} onClick={() => go("config")}>{t("algs.practice.config")}</Button><Button size="sm" variant="ghost" disabled={locked} onClick={() => { setPage(1); go("history"); }}>{t("algs.formulaPractice.viewAllHistory")} ({summary?.total ?? 0})</Button></div>
               <section className="fp-stats" aria-busy={summaryBusy}>
                 <p className="fp-meta">{tf("algs.practice.mean", { count: records.length })}</p><strong className="fp-mean">{mean === null ? "—" : formatPracticeTime(mean)}</strong>
-                <p className="fp-meta">{tf("algs.practice.statistics", { trim: effectiveTrim })}</p>
-                <dl className="fp-averages">{([50, 100, 1000] as const).map((n) => <div key={n}><dt>ao{n}</dt><dd>{averages[`ao${n}`] === null ? records.length < n ? tf("algs.practice.progress", { count: records.length, total: n }) : "—" : formatPracticeTime(averages[`ao${n}`]!)}</dd></div>)}</dl>
+                    <p className="fp-meta">{tf("algs.practice.statistics", { trim: effectiveTrim })}</p>
+                <dl className="fp-averages">{([5, 12, 50, 100, 1000] as const).map((n) => {
+                  const value = n === 5 || n === 12 ? practiceShortAverage(records, n) : n === 50 ? averages.ao50 : n === 100 ? averages.ao100 : averages.ao1000;
+                  return <div key={n}><dt>ao{n}</dt><dd>{value === null ? tf("algs.practice.progress", { count: records.length, total: n }) : formatPracticeTime(value)}</dd></div>;
+                })}</dl>
                 {effectiveTrim === 50 && records.length >= 50 && <p className="fp-meta">{t("algs.practice.trimUnavailable")}</p>}
               </section>
               {reminder && <section className="fp-reminder" aria-label={t("algs.formulaPractice.proficiencyRemindTitle")}>
