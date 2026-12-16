@@ -6,8 +6,9 @@ import { Box, Text, VStack, HStack } from "@chakra-ui/react";
 import { useMemo } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
-import { buildGroupKey } from "@/services/cubing-pro/algs/formulaPracticeSelection";
+import { buildFormulaKey, buildGroupKey } from "@/services/cubing-pro/algs/formulaPracticeSelection";
 import { collectVisibleFormulaKeys } from "../utils/algsFormulaFilter";
+import { groupFormulaItemsByCase, legacyFormulaKey } from "../utils/formulaPracticeCases";
 import "./algsFilter.css";
 
 interface AlgsFilterPanelProps {
@@ -52,7 +53,32 @@ export default function AlgsFilterPanel({
     () => collectVisibleFormulaKeys(data, selectedSets, selectedGroups),
     [data, selectedSets, selectedGroups],
   );
-  const visibleCount = scopeKeys.filter((k) => !hiddenSet.has(k)).length;
+  const formulaItemsByGroup = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof groupFormulaItemsByCase>>();
+    data.sets.forEach((set) => {
+      if (!selectedSets.includes(set.name)) return;
+      const gKeys = set.groups_keys ?? set.groups?.map((g) => g.name) ?? [];
+      const groups = set.groups ?? [];
+      gKeys.forEach((gName, gi) => {
+        if (!selectedGroups.includes(buildGroupKey(set.name, gName))) return;
+        const items = (groups[gi]?.algs ?? []).map((alg) => ({ alg, setName: set.name, groupName: gName }));
+        result.set(buildGroupKey(set.name, gName), groupFormulaItemsByCase(items));
+      });
+    });
+    return result;
+  }, [data, selectedSets, selectedGroups]);
+  const formulaCases = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof groupFormulaItemsByCase>[number]>();
+    formulaItemsByGroup.forEach((items) => items.forEach((item) => {
+      result.set(buildFormulaKey(item.setName, item.groupName, item.alg.name), item);
+    }));
+    return result;
+  }, [formulaItemsByGroup]);
+  const visibleCount = scopeKeys.filter((key) => {
+    if (hiddenSet.has(key)) return false;
+    const item = formulaCases.get(key);
+    return item?.variants?.some((variant) => !hiddenSet.has(legacyFormulaKey(variant))) ?? false;
+  }).length;
 
   return (
     <VStack className="algs-filter-panel" align="stretch" gap={3}>
@@ -157,9 +183,11 @@ export default function AlgsFilterPanel({
                           <Box key={buildGroupKey(setName, gName)} mb={2}>
                             <Text fontSize="2xs" color="fg.muted" mb={1}>{formatSuneLabel(gName, setName)}</Text>
                             <div className="algs-filter-grid">
-                              {algs.map((alg) => {
-                                const fKey = `${setName}:${gName}:${alg.name}`;
-                                const visible = !hiddenSet.has(fKey);
+                              {(formulaItemsByGroup.get(buildGroupKey(setName, gName)) ?? []).map((item) => {
+                                const { alg } = item;
+                                const fKey = buildFormulaKey(setName, gName, alg.name);
+                                const visible = !hiddenSet.has(fKey)
+                                  && (item.variants ?? [item]).some((variant) => !hiddenSet.has(legacyFormulaKey(variant)));
                                 return (
                                   <button
                                     key={fKey}

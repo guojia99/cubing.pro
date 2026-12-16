@@ -91,7 +91,8 @@ import { formatSuneLabel } from "./utils/twoByTwoCategories";
 import { splitInitialAuf } from "./utils/initialAuf";
 import { getAlgDisplayName } from "./utils/algDisplayName";
 import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
-import { collectVisibleFormulaKeys } from "./utils/algsFormulaFilter";
+import { collectFormulaVariantKeys, collectVisibleFormulaKeys, collectVisibleRawFormulaKeys } from "./utils/algsFormulaFilter";
+import { groupFormulaItemsByCase, legacyFormulaKey } from "./utils/formulaPracticeCases";
 import { parseFormulaDeepLink, resolveFormulaDeepLink } from "./utils/formulaDeepLink";
 import "./styles/algsDetail.css";
 import "./styles/algsUi.css";
@@ -278,9 +279,19 @@ export function AlgsDetailView({ cube, classId }: Props) {
       gNames.forEach((gName, gi) => {
         const gKey = buildGroupKey(set.name, gName);
         if (!selectedGroups.includes(gKey)) return;
-        const algs = (groups[gi]?.algs ?? []).filter((alg) => {
-          const fKey = `${set.name}:${gName}:${alg.name}`;
-          return !hiddenSet.has(fKey);
+        const formulaItems = (groups[gi]?.algs ?? []).map((alg) => ({
+          alg,
+          setName: set.name,
+          groupName: gName,
+        }));
+        const algs = groupFormulaItemsByCase(formulaItems).flatMap((item) => {
+          const caseKey = legacyFormulaKey(item);
+          if (hiddenSet.has(caseKey)) return [];
+          const visibleVariants = (item.variants ?? [item]).filter(
+            (variant) => !hiddenSet.has(legacyFormulaKey(variant)),
+          );
+          if (visibleVariants.length === 0) return [];
+          return groupFormulaItemsByCase(visibleVariants).map((visibleItem) => visibleItem.alg);
         });
         if (algs.length > 0) {
           result.push({
@@ -302,7 +313,12 @@ export function AlgsDetailView({ cube, classId }: Props) {
     const items: FormulaItem[] = [];
     visibleGroups.forEach((g) => {
       g.algs.forEach((alg) => {
-        items.push({ alg, setName: g.setName, groupName: g.groupName });
+        const variants = (alg.catalogVariants ?? [alg]).map((variant) => ({
+          alg: variant,
+          setName: g.setName,
+          groupName: g.groupName,
+        }));
+        items.push({ alg, setName: g.setName, groupName: g.groupName, variants });
       });
     });
     return items;
@@ -393,15 +409,18 @@ export function AlgsDetailView({ cube, classId }: Props) {
 
   const handleFormulaToggle = useCallback(
     (key: string) => {
+      const variantKeys = data ? collectFormulaVariantKeys(data, key) : [];
       setHiddenKeys((prev) => {
-        const next = prev.includes(key)
-          ? prev.filter((k) => k !== key)
-          : [...prev, key];
+        const isVisible = !prev.includes(key)
+          && variantKeys.some((variantKey) => !prev.includes(variantKey));
+        const next = isVisible
+          ? [...prev, key]
+          : prev.filter((hiddenKey) => hiddenKey !== key && !variantKeys.includes(hiddenKey));
         persistHiddenFormulaKeys(cube, classId, next);
         return next;
       });
     },
-    [cube, classId],
+    [cube, classId, data],
   );
 
   const handleSetSelectAll = useCallback(() => {
@@ -425,7 +444,10 @@ export function AlgsDetailView({ cube, classId }: Props) {
 
   const handleFormulaSelectAll = useCallback(() => {
     if (!data) return;
-    const scope = new Set(collectVisibleFormulaKeys(data, selectedSets, selectedGroups));
+    const scope = new Set([
+      ...collectVisibleFormulaKeys(data, selectedSets, selectedGroups),
+      ...collectVisibleRawFormulaKeys(data, selectedSets, selectedGroups),
+    ]);
     setHiddenKeys((previous) => {
       const next = previous.filter((key) => !scope.has(key));
       persistHiddenFormulaKeys(cube, classId, next);
@@ -435,19 +457,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
 
   const handleFormulaDeselectAll = useCallback(() => {
     if (!data) return;
-    const keys: string[] = [];
-    data.sets.forEach((set) => {
-      if (!selectedSets.includes(set.name)) return;
-      const gNames = set.groups_keys ?? set.groups.map((g) => g.name);
-      const groups = set.groups;
-      gNames.forEach((gName, gi) => {
-        const gKey = buildGroupKey(set.name, gName);
-        if (!selectedGroups.includes(gKey)) return;
-        (groups[gi]?.algs ?? []).forEach((alg) => {
-          keys.push(`${set.name}:${gName}:${alg.name}`);
-        });
-      });
-    });
+    const keys = collectVisibleFormulaKeys(data, selectedSets, selectedGroups);
     setHiddenKeys((previous) => {
       const next = [...new Set([...previous, ...keys])];
       persistHiddenFormulaKeys(cube, classId, next);

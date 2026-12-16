@@ -1,6 +1,7 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
 import type { Locale } from "@/i18n";
 import { formatSuneLabel } from "./twoByTwoCategories";
+import { getFormulaCaseName } from "./formulaPracticeCases";
 
 function pickString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -46,5 +47,5 @@ function localizedName(alg: AlgItem, locale: Locale): string {
 }
 
 export function getAlgDisplayName(alg: AlgItem, locale: Locale, setName = alg.name.split(" ")[0]): string {
-  return formatSuneLabel(localizedName(alg, locale), setName);
+  return formatSuneLabel(getFormulaCaseName(localizedName(alg, locale)), setName);
 }

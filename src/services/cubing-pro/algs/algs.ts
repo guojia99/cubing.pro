@@ -19,6 +19,8 @@ export type AlgItem = {
   solutionIds?: (string | null)[];
   image?: string;
   scrambles?: string[];
+  /** Raw catalog entries combined into this case for the algorithm library UI. */
+  catalogVariants?: AlgItem[];
   [key: string]: unknown;
 };
 
