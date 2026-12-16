@@ -39,7 +39,7 @@ export function Averages({ records }: { records: FormulaPracticeRecord[] }) {
   return <HStack gap="4" color="fg.muted" fontSize="xs">
     {([5, 12] as const).map(n => {
       const average = practiceShortAverage(records, n);
-      return <Text key={n}>{t(`algs.practice.ao${n}`)} <strong>{average === null ? "—" : formatPracticeTime(average)}</strong></Text>;
+      return <span key={n}>{t(`algs.practice.ao${n}`)} <strong>{average === null ? "—" : formatPracticeTime(average)}</strong></span>;
     })}
   </HStack>;
 }
@@ -85,7 +85,7 @@ export default function CspHistory({ history, name, levels, rate, onRemove }: {
     <Text color="fg.muted" fontSize="sm">{t("csp.practice.localOnly")}</Text>
     {total === 0 ? <Text textAlign="center" py="8">{t("algs.formulaPractice.historyEmpty")}</Text> : <>
       <Flex justify="space-between" wrap="wrap" align="center" gap="2">
-        <Text fontSize="sm">{tf("algs.formulaPractice.totalRecords", { total })}</Text>
+        <Text as="span" fontSize="sm">{tf("algs.formulaPractice.totalRecords", { total })}</Text>
         {page === 1 && <Averages records={records} />}
         <Button size="xs" colorPalette="red" variant="ghost" onClick={() => setConfirm("clear")}><LuTrash2 />{t("algs.practice.clearHistory")}</Button>
       </Flex>

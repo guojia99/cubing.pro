@@ -95,8 +95,11 @@ try {
     await time.press("Enter");
     await history(n).waitFor();
   }
-  await results.getByText("ao5 12.34").waitFor();
-  await results.getByText("ao12 12.34").waitFor();
+  const resultCenters = await Promise.all(["上次成绩", "12.34", "ao5 12.34", "ao12 12.34"].map(async label => {
+    const { y, height } = await results.getByText(label, { exact: true }).first().boundingBox();
+    return y + height / 2;
+  }));
+  assert.ok(Math.max(...resultCenters) - Math.min(...resultCenters) <= 1, "Result labels and times should be vertically centered");
   await history(13).click();
   assert.equal(await dialog.locator("summary").count(), 12);
   await button("下一页").click();

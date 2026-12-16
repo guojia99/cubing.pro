@@ -159,7 +159,7 @@ export default function CspTrainer({
     </HStack>
     {last && !active && <div className="csp-results">
       <Flex gap="2" wrap="wrap" align="center" justify="center">
-        <Text color="fg.muted" fontSize="xs">{t("algs.practice.lastSolve")}</Text>
+        <Text as="span" color="fg.muted" fontSize="xs">{t("algs.practice.lastSolve")}</Text>
         <strong>{formatPracticeTime(last.timeMs)}</strong>
         <span>{name(last)}</span>
         <PracticeProficiency value={levels[last.formulaKey]} disabled={locked} onChange={level => {
