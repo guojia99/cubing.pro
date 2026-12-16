@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Box,
   Button,
   Card,
   Checkbox,
@@ -15,12 +16,12 @@ import {
   Text,
   VStack,
 } from "@chakra-ui/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { LuEye, LuRefreshCw, LuShuffle } from "react-icons/lu";
 
 import { PageHeader } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
-import type { AlgClassDetail, AlgItem } from "@/services/cubing-pro/algs/algs";
+import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
@@ -34,6 +35,7 @@ type CspPracticeItem = {
   variant: string;
   groupName: string;
   setName: string;
+  image?: string;
   scrambles: string[];
 };
 
@@ -57,15 +59,15 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
       for (const item of group.algs ?? []) {
         const match = item.name.match(PARITY_SUFFIX);
         const shapeName = item.name.replace(PARITY_SUFFIX, "").trim();
-        const caseItem: AlgItem = item;
-        const scrambles = (caseItem.scrambles ?? []).filter((scramble) => typeof scramble === "string" && scramble.trim());
+        const scrambles = (item.scrambles ?? []).filter((scramble) => typeof scramble === "string" && scramble.trim());
         if (!scrambles.length) continue;
         items.push({
-          id: `${group.groupId ?? group.name}:${caseItem.caseId ?? caseItem.name}`,
+          id: `${group.groupId ?? group.name}:${item.caseId ?? item.name}`,
           shapeName,
           variant: match?.[1] ?? "",
           groupName: group.name,
           setName: set.name,
+          image: item.image,
           scrambles,
         });
       }
@@ -133,46 +135,112 @@ function scrambleForCase(item: CspPracticeItem, previousScramble?: string): stri
   return candidates[startIndex];
 }
 
-function GroupCheckbox({
-  label,
-  count,
-  items,
-  selectedIds,
-  onToggle,
-  detail,
-}: {
+function CaseSwitch<T extends string>({ label, value, options, onChange }: {
   label: string;
-  count: number;
-  items: CspPracticeItem[];
-  selectedIds: Set<string>;
-  onToggle: (items: CspPracticeItem[]) => void;
-  detail?: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
 }) {
-  const selectedCount = items.filter((item) => selectedIds.has(item.id)).length;
-  const checked = selectedCount === items.length && items.length > 0;
-  const indeterminate = selectedCount > 0 && !checked;
+  return (
+    <VStack gap="1.5" align="stretch" minW={0}>
+      <Text as="span" textAlign="center" fontSize="xs" color="fg.muted" fontWeight="medium">{label}</Text>
+      <SegmentGroup.Root
+        aria-label={label}
+        value={value}
+        onValueChange={({ value }) => {
+          const option = options.find((item) => item.value === value);
+          if (option) onChange(option.value);
+        }}
+        size="sm"
+        minW={0}
+        borderRadius="lg"
+        p="1"
+      >
+        <SegmentGroup.Indicator bg="segment.indicator" borderRadius="md" />
+        {options.map((item) => (
+          <SegmentGroup.Item
+            key={item.value}
+            value={item.value}
+            flex="1"
+            minW={0}
+            px="2"
+            minH="8"
+            h="auto"
+            cursor="pointer"
+            _checked={{ color: "segment.fg.selected", fontWeight: "semibold" }}
+          >
+            <SegmentGroup.ItemText>{item.label}</SegmentGroup.ItemText>
+            <SegmentGroup.ItemHiddenInput />
+          </SegmentGroup.Item>
+        ))}
+      </SegmentGroup.Root>
+    </VStack>
+  );
+}
 
+function groupSelection(group: CspCaseGroup, selectedIds: Set<string>) {
+  const count = group.items.filter((item) => selectedIds.has(item.id)).length;
+  const checked: boolean | "indeterminate" = count === 0 || count === group.items.length ? count > 0 : "indeterminate";
+  return { count, checked };
+}
+
+const CasePreview = memo(function CasePreview({ item }: { item: CspPracticeItem }) {
+  return (
+    <Box w="full" pointerEvents="none" aria-hidden="true">
+      <AlgsCubeDiagram
+        cube="sq1"
+        classId="CSP"
+        setName={item.setName}
+        groupName={item.groupName}
+        imageSvg={item.image}
+        scramble={item.scrambles[0]}
+        stateSource="scramble"
+        hideSetupDetails
+        maxWidth={116}
+        maxHeight={108}
+      />
+    </Box>
+  );
+});
+
+function CaseCard({ item, label, detail, checked, onToggle }: {
+  item: CspPracticeItem;
+  label: string;
+  detail: string;
+  checked: boolean | "indeterminate";
+  onToggle: () => void;
+}) {
   return (
     <Checkbox.Root
-      checked={indeterminate ? "indeterminate" : checked}
-      onCheckedChange={() => onToggle(items)}
-      alignItems="flex-start"
+      checked={checked}
+      onCheckedChange={onToggle}
+      colorPalette="brand"
+      cursor="pointer"
+      flexDirection="column"
+      alignItems="center"
+      gap="2"
       minW={0}
+      p="2.5"
+      borderWidth="1px"
+      borderRadius="lg"
+      borderColor={checked ? "brand.solid" : "border"}
+      bg={checked ? "brand.subtle" : "bg.elevated"}
+      _hover={{ borderColor: "brand.solid" }}
+      transition="border-color 0.15s, background-color 0.15s"
     >
       <Checkbox.HiddenInput />
-      <Checkbox.Control mt="1px"><Checkbox.Indicator /></Checkbox.Control>
-      <Checkbox.Label display="flex" minW={0} flex="1" alignItems="flex-start" justifyContent="space-between" gap="3">
-        <Text minW={0} overflowWrap="anywhere">{label}</Text>
-        <Text flexShrink={0} fontSize="xs" color="fg.muted">
-          {detail ?? `${selectedCount}/${count}`}
-        </Text>
+      <Checkbox.Control position="absolute" top="2.5" left="2.5"><Checkbox.Indicator /></Checkbox.Control>
+      <CasePreview item={item} />
+      <Checkbox.Label textAlign="center" overflowWrap="anywhere" fontWeight="semibold" fontSize="sm">
+        {label}
       </Checkbox.Label>
+      <Text as="span" mt="auto" fontSize="xs" color="fg.muted">{detail}</Text>
     </Checkbox.Root>
   );
 }
 
 export function CspPracticeView() {
-  const { t, tf } = useI18n();
+  const { locale, t, tf } = useI18n();
   const [items, setItems] = useState<CspPracticeItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [mode, setMode] = useState<CspPracticeMode>("slices");
@@ -212,43 +280,43 @@ export function CspPracticeView() {
   );
   const displayCaseName = useCallback((name: string, variant = "") => {
     const translated = caseNameStyle === "translated";
-    const displayedName = translated ? translateCspCaseName(name) : name;
-    const displayedVariant = translated ? translateCspCaseVariant(variant) : variant;
+    const displayedName = translated ? translateCspCaseName(name, locale) : name;
+    const displayedVariant = translated ? translateCspCaseVariant(variant, locale) : variant;
     return `${displayedName}${displayedVariant ? ` (${displayedVariant})` : ""}`;
-  }, [caseNameStyle]);
+  }, [caseNameStyle, locale]);
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const filteredShapeGroups = useMemo(
     () => normalizedSearch
       ? shapeGroups.filter((group) => (
         group.name.toLocaleLowerCase().includes(normalizedSearch)
-        || translateCspCaseName(group.name).toLocaleLowerCase().includes(normalizedSearch)
+        || translateCspCaseName(group.name, locale).toLocaleLowerCase().includes(normalizedSearch)
       ))
       : shapeGroups,
-    [normalizedSearch, shapeGroups],
-  );
-  const filteredSliceGroups = useMemo(
-    () => sliceGroups,
-    [sliceGroups],
+    [locale, normalizedSearch, shapeGroups],
   );
   const selectedCount = mode === "slices"
-    ? items.filter((item) => selectedIds.has(item.id)).length
+    ? selectedIds.size
     : shapeGroups.filter((group) => group.items.some((item) => selectedIds.has(item.id))).length;
   const displayedTotal = mode === "slices" ? items.length : shapeGroups.length;
+  const visibleItems = useMemo(() => {
+    const groups = mode === "slices" ? sliceGroups : filteredShapeGroups;
+    return groups.flatMap((group) => group.items);
+  }, [filteredShapeGroups, mode, sliceGroups]);
 
-  const updateItemSelection = useCallback((groupItems: CspPracticeItem[]) => {
-    const shouldSelect = !groupItems.every((item) => selectedIds.has(item.id));
+  const updateSelection = useCallback((
+    targets: CspPracticeItem[],
+    action: "toggle" | "all" | "invert" | "none" = "toggle",
+  ) => {
     setSelectedIds((current) => {
       const next = new Set(current);
-      for (const item of groupItems) {
-        if (shouldSelect) next.add(item.id);
+      const select = action === "all" || (action === "toggle" && !targets.every((item) => current.has(item.id)));
+      for (const item of targets) {
+        if (action === "invert" ? !current.has(item.id) : select) next.add(item.id);
         else next.delete(item.id);
       }
       return next;
     });
-  }, [selectedIds]);
-
-  const selectAll = useCallback(() => setSelectedIds(new Set(items.map((item) => item.id))), [items]);
-  const selectNone = useCallback(() => setSelectedIds(new Set()), []);
+  }, []);
 
   const newScramble = useCallback(() => {
     const available = items.filter((item) => selectedIds.has(item.id) && item.scrambles.length > 0);
@@ -285,22 +353,10 @@ export function CspPracticeView() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [inspectOpen, newScramble]);
 
-  const toggleGroup = useCallback((groupItems: CspPracticeItem[]) => {
-    const selected = groupItems.every((item) => selectedIds.has(item.id));
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      for (const item of groupItems) {
-        if (selected) next.delete(item.id);
-        else next.add(item.id);
-      }
-      return next;
-    });
-  }, [selectedIds]);
-
   const currentItem = question?.item;
 
   return (
-    <VStack align="stretch" gap="6" minW={0}>
+    <VStack align="stretch" gap="4" minW={0}>
       <PageHeader
         eyebrow="Square-1"
         title={t("csp.practice.title")}
@@ -308,44 +364,36 @@ export function CspPracticeView() {
       />
 
       <Card.Root variant="outline" borderRadius="xl">
-        <Card.Body gap="4">
-          <Flex justify="space-between" align={{ base: "stretch", sm: "center" }} gap="4" direction={{ base: "column", sm: "row" }}>
-            <VStack align="start" gap="1" minW={0}>
-              <Text fontSize="xs" color="fg.muted" fontWeight="semibold" letterSpacing=".08em">
-                {t("csp.practice.currentCase")}
-              </Text>
-              {currentItem ? (
-                <Text fontSize={{ base: "lg", md: "xl" }} fontWeight="bold">
-                  {t("csp.practice.caseReady")}
-                </Text>
-              ) : (
-                <Text fontSize="sm" color="fg.muted">{t("csp.practice.chooseCases")}</Text>
-              )}
-            </VStack>
-            <HStack flexWrap="wrap" gap="2">
-              <Button colorPalette="brand" onClick={newScramble} disabled={loading || selectedIds.size === 0}>
-                <LuShuffle aria-hidden="true" />{t("csp.practice.newScramble")}
-              </Button>
-              <Button variant="outline" onClick={repeatCase} disabled={!question}>
-                <LuRefreshCw aria-hidden="true" />{t("csp.practice.repeatCase")}
-              </Button>
-              <Button variant="outline" onClick={() => setInspectOpen(true)} disabled={!question}>
-                <LuEye aria-hidden="true" />{t("csp.practice.inspect")}
-              </Button>
-            </HStack>
-          </Flex>
-
+        <Card.Body alignItems="center" gap="3" p={{ base: "4", md: "5" }}>
+          {question && (
+            <Text as="span" fontSize="lg" fontWeight="semibold">{t("csp.practice.caseReady")}</Text>
+          )}
+          <HStack
+            justify="center"
+            flexWrap="wrap"
+            gap="2"
+            fontSize="sm"
+            css={{ "& > button": { px: { base: "2", sm: "3.5" }, gap: { base: "1", sm: "2" } } }}
+          >
+            <Button size="sm" colorPalette="brand" color="brand.contrast" onClick={newScramble} disabled={loading || selectedIds.size === 0}>
+              <LuShuffle aria-hidden="true" />{t("csp.practice.newScramble")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={repeatCase} disabled={!question}>
+              <LuRefreshCw aria-hidden="true" />{t("csp.practice.repeatCase")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setInspectOpen(true)} disabled={!question}>
+              <LuEye aria-hidden="true" />{t("csp.practice.inspect")}
+            </Button>
+          </HStack>
           {question ? (
-            <Card.Root variant="subtle" bg="bg.subtle">
-              <Card.Body gap="2">
-                <Text fontSize="xs" color="fg.muted" fontWeight="semibold">{t("csp.practice.scramble")}</Text>
-                <Text as="code" fontSize="sm" fontFamily="mono" overflowWrap="anywhere" whiteSpace="pre-wrap">
-                  {question.scramble}
-                </Text>
-              </Card.Body>
-            </Card.Root>
+            <VStack w="full" gap="1" bg="bg.subtle" borderRadius="lg" p="3">
+              <Text as="span" fontSize="xs" color="fg.muted" fontWeight="semibold">{t("csp.practice.scramble")}</Text>
+              <Text as="code" textAlign="center" fontSize="sm" fontFamily="mono" overflowWrap="anywhere" whiteSpace="pre-wrap">
+                {question.scramble}
+              </Text>
+            </VStack>
           ) : (
-            <Text textAlign="center" fontSize="sm" color="fg.muted" py="3">
+            <Text as="span" textAlign="center" fontSize="sm" color="fg.muted">
               {loading
                 ? <><Spinner size="xs" mr="2" />{t("csp.practice.loading")}</>
                 : selectedIds.size === 0
@@ -357,119 +405,125 @@ export function CspPracticeView() {
       </Card.Root>
 
       <Card.Root variant="outline" borderRadius="xl">
-        <Card.Header gap="4">
-          <Flex align="center" justify="space-between" gap="3" flexWrap="wrap">
-            <Text fontSize="lg" fontWeight="semibold">{t("csp.practice.chooseCases")}</Text>
-            <Text fontSize="sm" color="fg.muted">{tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}</Text>
-          </Flex>
-          <SegmentGroup.Root
-            value={mode}
-            onValueChange={({ value }) => { if (value === "slices" || value === "shapes") setMode(value); }}
-            size="sm"
-          >
-            <SegmentGroup.Indicator />
-            <SegmentGroup.Item value="slices">
-              <SegmentGroup.ItemText>{t("csp.practice.bySlices")}</SegmentGroup.ItemText>
-              <SegmentGroup.ItemHiddenInput />
-            </SegmentGroup.Item>
-            <SegmentGroup.Item value="shapes">
-              <SegmentGroup.ItemText>{t("csp.practice.byShape")}</SegmentGroup.ItemText>
-              <SegmentGroup.ItemHiddenInput />
-            </SegmentGroup.Item>
-          </SegmentGroup.Root>
-          <HStack gap="3" flexWrap="wrap" align="center">
-            <Text id="csp-case-name-style-label" fontSize="sm" color="fg.muted">
-              {t("csp.practice.caseNameStyle")}
+        <Card.Header gap="4" p={{ base: "4", md: "5" }}>
+          <Flex align="center" justify="space-between" gap="2" flexWrap="wrap">
+            <Text as="span" fontSize="lg" fontWeight="semibold">{t("csp.practice.chooseCases")}</Text>
+            <Text as="span" aria-live="polite" fontSize="sm" color="fg.muted">
+              {tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}
             </Text>
-            <SegmentGroup.Root
+          </Flex>
+          <SimpleGrid columns={{ base: 1, md: 2 }} w="full" maxW={{ base: "22rem", md: "34rem" }} mx="auto" gap={{ base: "3", md: "5" }}>
+            <CaseSwitch<CspPracticeMode>
+              label={t("csp.practice.classification")}
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "slices", label: t("csp.practice.bySlices") },
+                { value: "shapes", label: t("csp.practice.byShape") },
+              ]}
+            />
+            <CaseSwitch<CspCaseNameStyle>
+              label={t("csp.practice.caseNameStyle")}
               value={caseNameStyle}
-              onValueChange={({ value }) => {
-                if (value === "original" || value === "translated") setCaseNameStyle(value);
-              }}
-              size="sm"
-              aria-labelledby="csp-case-name-style-label"
-            >
-              <SegmentGroup.Indicator />
-              <SegmentGroup.Item value="original">
-                <SegmentGroup.ItemText>{t("csp.practice.caseNameOriginal")}</SegmentGroup.ItemText>
-                <SegmentGroup.ItemHiddenInput />
-              </SegmentGroup.Item>
-              <SegmentGroup.Item value="translated">
-                <SegmentGroup.ItemText>{t("csp.practice.caseNameTranslated")}</SegmentGroup.ItemText>
-                <SegmentGroup.ItemHiddenInput />
-              </SegmentGroup.Item>
-            </SegmentGroup.Root>
-          </HStack>
-          <HStack gap="2" flexWrap="wrap">
-            <Button size="xs" variant="outline" onClick={selectAll} disabled={loading || items.length === 0}>{t("csp.practice.selectAll")}</Button>
-            <Button size="xs" variant="outline" onClick={selectNone} disabled={loading || items.length === 0}>{t("csp.practice.selectNone")}</Button>
-            {mode === "shapes" && <Input
-              size="sm"
-              maxW={{ base: "full", sm: "280px" }}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={t("csp.practice.searchShapes")}
-              aria-label={t("csp.practice.searchShapes")}
-            />}
-          </HStack>
+              onChange={setCaseNameStyle}
+              options={[
+                { value: "original", label: t("csp.practice.caseNameOriginal") },
+                { value: "translated", label: t("csp.practice.caseNameTranslated") },
+              ]}
+            />
+          </SimpleGrid>
+          <Flex justify="center" align="center" gap="3" flexWrap="wrap" fontSize="sm">
+            <HStack justify="center" gap="2" flexWrap="wrap">
+              <Button size="sm" variant="outline" onClick={() => updateSelection(visibleItems, "all")} disabled={!visibleItems.length}>
+                {t("csp.practice.selectAll")}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => updateSelection(visibleItems, "invert")} disabled={!visibleItems.length}>
+                {t("csp.practice.invertSelection")}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => updateSelection(visibleItems, "none")} disabled={!visibleItems.some((item) => selectedIds.has(item.id))}>
+                {t("csp.practice.selectNone")}
+              </Button>
+            </HStack>
+            {mode === "shapes" && (
+              <Input
+                type="search"
+                size="sm"
+                w="full"
+                maxW={{ base: "22rem", md: "16rem" }}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t("csp.practice.searchShapes")}
+                aria-label={t("csp.practice.searchShapes")}
+              />
+            )}
+          </Flex>
         </Card.Header>
-        <Card.Body pt="0">
+        <Card.Body pt="0" px={{ base: "3", md: "5" }} gap="4">
           {loading ? (
             <Flex justify="center" py="10"><Spinner aria-label={t("csp.practice.loading")} /></Flex>
           ) : loadFailed ? (
             <Text role="alert" color="signal.destructive">{t("csp.practice.loadError")}</Text>
-          ) : mode === "slices" ? (
-            <VStack align="stretch" gap="4">
-              {filteredSliceGroups.map((group) => (
-                <Card.Root key={group.id} variant="subtle" bg="bg.subtle">
-                  <Card.Body gap="3">
-                    <GroupCheckbox
-                      label={displayCaseName(group.name)}
-                      count={group.items.length}
-                      items={group.items}
-                      selectedIds={selectedIds}
-                      onToggle={toggleGroup}
-                    />
-                    <SimpleGrid columns={{ base: 1, md: 2 }} gapX="5" gapY="2" pl="7">
-                      {group.items.map((item) => (
-                        <Checkbox.Root
-                          key={item.id}
-                          checked={selectedIds.has(item.id)}
-                          onCheckedChange={() => updateItemSelection([item])}
-                          alignItems="flex-start"
-                          minW={0}
-                        >
-                          <Checkbox.HiddenInput />
-                          <Checkbox.Control mt="1px"><Checkbox.Indicator /></Checkbox.Control>
-                          <Checkbox.Label minW={0} fontSize="sm" overflowWrap="anywhere">
-                            {displayCaseName(item.shapeName, item.variant)}
-                          </Checkbox.Label>
-                        </Checkbox.Root>
-                      ))}
-                    </SimpleGrid>
-                  </Card.Body>
-                </Card.Root>
-              ))}
-              {filteredSliceGroups.length === 0 && <Text color="fg.muted">{t("csp.practice.noMatches")}</Text>}
-            </VStack>
           ) : (
-            <SimpleGrid columns={{ base: 1, sm: 2, xl: 3 }} gap="3" maxH="560px" overflowY="auto" pr="1">
-              {filteredShapeGroups.map((group) => (
-                <Card.Root key={group.id} variant="subtle" bg="bg.subtle">
-                  <Card.Body p="3">
-                    <GroupCheckbox
-                      label={displayCaseName(group.name)}
-                      count={group.items.length}
-                      items={group.items}
-                      selectedIds={selectedIds}
-                      onToggle={toggleGroup}
-                      detail={tf("csp.practice.caseCount", { count: group.items.length })}
+            <>
+              {mode === "slices" && (
+                <Flex justify="center" gap="2" flexWrap="wrap">
+                  {sliceGroups.map((group) => {
+                    const { checked, count } = groupSelection(group, selectedIds);
+                    return (
+                      <Checkbox.Root
+                        key={group.id}
+                        colorPalette="brand"
+                        checked={checked}
+                        onCheckedChange={() => updateSelection(group.items)}
+                        cursor="pointer"
+                        size="sm"
+                        bg={checked ? "brand.subtle" : "bg.subtle"}
+                        borderRadius="md"
+                        p="2"
+                      >
+                        <Checkbox.HiddenInput />
+                        <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                        <Checkbox.Label>{displayCaseName(group.name)}</Checkbox.Label>
+                        <Text as="span" fontSize="xs" color="fg.muted">{count}/{group.items.length}</Text>
+                      </Checkbox.Root>
+                    );
+                  })}
+                </Flex>
+              )}
+              {visibleItems.length === 0 ? (
+                <Text textAlign="center" color="fg.muted">{t("csp.practice.noMatches")}</Text>
+              ) : (
+                <SimpleGrid
+                  key={mode}
+                  columns={{ base: 2, sm: 3, md: 4, lg: 5, xl: 6 }}
+                  gap={{ base: "2", md: "3" }}
+                  maxH="clamp(340px, 62vh, 640px)"
+                  overflowY="auto"
+                  alignContent="start"
+                  px="1"
+                >
+                  {mode === "slices" ? visibleItems.map((item) => (
+                    <CaseCard
+                      key={item.id}
+                      item={item}
+                      label={displayCaseName(item.shapeName, item.variant)}
+                      detail={displayCaseName(item.groupName)}
+                      checked={selectedIds.has(item.id)}
+                      onToggle={() => updateSelection([item])}
                     />
-                  </Card.Body>
-                </Card.Root>
-              ))}
-              {filteredShapeGroups.length === 0 && <Text color="fg.muted">{t("csp.practice.noMatches")}</Text>}
-            </SimpleGrid>
+                  )) : filteredShapeGroups.map((group) => (
+                    <CaseCard
+                      key={group.id}
+                      item={group.items[0]}
+                      label={displayCaseName(group.name)}
+                      detail={tf("csp.practice.caseCount", { count: group.items.length })}
+                      checked={groupSelection(group, selectedIds).checked}
+                      onToggle={() => updateSelection(group.items)}
+                    />
+                  ))}
+                </SimpleGrid>
+              )}
+            </>
           )}
         </Card.Body>
       </Card.Root>

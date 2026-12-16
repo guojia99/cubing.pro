@@ -14,6 +14,7 @@ import { translateWcaPuzzleExtra } from "./messages/wca-puzzle-extra";
 import { translateDomain, formatRoundName } from "./messages/domain";
 import { getSiteContent } from "./messages/site-content";
 import { tDetail, type DetailMessageKey } from "./messages/two-solver-detail";
+import { translateCspCaseName, translateCspCaseVariant } from "../views/CspPractice/caseNames";
 import { tm, type TeamMatchLocale } from "../views/TeamMatch/i18n";
 import { competitionPublicMessage } from "../views/Competition/i18n";
 
@@ -42,7 +43,7 @@ test("formatMessage selects grammar before one-pass literal interpolation", () =
 
 test("real root tf formats all registered plural keys with 1 and 2 while plain t stays raw", () => {
   const keys = [...Object.keys(pluralMessages), ...Object.keys(pluralFragments)] as MessageKey[];
-  assert.equal(new Set(keys).size, 120);
+  assert.equal(new Set(keys).size, 122);
   for (const { key: locale } of SUPPORTED_LOCALES) {
     for (const key of keys) {
       const source = catalogs[locale][key];
@@ -55,6 +56,22 @@ test("real root tf formats all registered plural keys with 1 and 2 while plain t
       }
     }
   }
+});
+
+test("CSP labels localize compound shapes, directions and parity while preserving numeric IDs", () => {
+  for (const [locale, name, parity] of [
+    ["zh-CN", "左拳形 / 右兵形", "奇数"], ["en-US", "Left Fist / Right Pawn", "Odd"],
+    ["ja", "左拳形 / 右ポーン形", "奇数"], ["yue-Hant-HK", "左拳形 / 右兵形", "奇數"],
+    ["ko", "왼쪽 주먹형 / 오른쪽 폰형", "홀수"], ["fr", "Poing gauche / Pion droit", "Impair"],
+    ["es", "Puño izquierdo / Peón derecho", "Impar"],
+  ] as const) {
+    assert.equal(translateCspCaseName("Left Fist / Right Pawn", locale), name);
+    assert.equal(translateCspCaseVariant("Odd", locale), parity);
+    assert.equal(translateCspCaseName("2-2-2 / 3-3", locale), "2-2-2 / 3-3");
+  }
+  assert.equal(translateCspCaseName("Left 4-2 / Kite", "zh-CN"), "左4-2 / 风筝形");
+  assert.equal(translateCspCaseName("1 Slice", "fr"), "1 tranche");
+  assert.equal(translateCspCaseName("2 Slices", "fr"), "2 tranches");
 });
 
 test("independent pure entry points produce singular/plural sentences", () => {
