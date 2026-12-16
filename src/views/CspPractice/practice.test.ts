@@ -1,12 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { matchesCspName, translateCspCaseName } from "./caseNames";
-import { cleanCustomNames, cloudSettings, DEFAULT_SETTINGS, filterPracticeItems, parseSettings } from "./practice";
+import { cleanCustomNames, cloudSettings, cspProficiencyStats, DEFAULT_SETTINGS, filterPracticeItems, parseSettings } from "./practice";
 
 const items = [
   { id: "barrel:odd", shapeName: "Barrel / Barrel" },
   { id: "barrel:even", shapeName: "Barrel / Barrel" },
 ];
+
+test("CSP counts the latest rating once per in-scope ID and separates one star from unrated", () => {
+  const odd = { ...items[0], variant: "Odd" };
+  const even = { ...items[1], variant: "Even" };
+  const levels = { [odd.id]: "unknown", gone: "skilled" } as const;
+  const stats = cspProficiencyStats([odd, even, odd], levels);
+  assert.equal(stats.total, 2);
+  assert.equal(stats.rated, 1);
+  assert.deepEqual(stats.rows.filter(row => row.items.length), [
+    { level: "unknown", items: [odd], odd: 1, even: 0 },
+    { level: "unrated", items: [even], odd: 0, even: 1 },
+  ]);
+  const selected = cspProficiencyStats([even], { ...levels, [even.id]: "mastered" });
+  assert.equal(selected.total, 1);
+  assert.equal(selected.rated, 1);
+  assert.deepEqual(selected.rows.filter(row => row.items.length), [{ level: "mastered", items: [even], odd: 0, even: 1 }]);
+  assert.equal(cspProficiencyStats([], levels).rated, 0);
+});
 
 test("CSP restores pre-timer preferences and keeps filtered-out but valid selections", () => {
   const legacy = {

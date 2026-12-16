@@ -3,6 +3,7 @@ import { LOCAL_PRACTICE_CUBE, type FormulaPracticeConfig } from "@/services/cubi
 import {
   appendFormulaPracticeRecord, clearFormulaPracticeHistory, createPracticeSession,
 } from "@/services/cubing-pro/algs/formulaPracticeHistory";
+import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
 import { PracticeTimer } from "@/views/Algs/components/formulaPracticeTimer";
 import { cspLayers, CUSTOM_NAME_LIMIT, type CspCustomNames } from "./caseNames";
@@ -71,6 +72,23 @@ export function filterPracticeItems<T extends Pick<CspPracticeItem, "shapeName" 
   const byLayer = mode === "shapes" && layerFilters.length > 0;
   return items.filter(item => (parity === "all" || item.variant === parity)
     && (!byLayer || cspLayers(item.shapeName).some(id => layerFilters.includes(id))));
+}
+
+export type CspRating = ProficiencyLevel | "unrated";
+
+/** A rating belongs to a catalog case (including its parity), independent of solve history. */
+export function cspProficiencyStats<T extends Pick<CspPracticeItem, "id" | "variant">>(
+  items: T[], levels: Record<string, ProficiencyLevel>,
+) {
+  const cases = new Map(items.map(item => [item.id, item]));
+  const groups: Record<CspRating, T[]> = { mastered: [], skilled: [], average: [], unskilled: [], unknown: [], unrated: [] };
+  for (const item of cases.values()) groups[levels[item.id] ?? "unrated"].push(item);
+  const rows = (Object.keys(groups) as CspRating[]).map(level => ({
+    level, items: groups[level],
+    odd: groups[level].filter(item => item.variant === "Odd").length,
+    even: groups[level].filter(item => item.variant === "Even").length,
+  }));
+  return { total: cases.size, rated: cases.size - groups.unrated.length, rows };
 }
 
 /** Only store a name for a single layer from the full catalog, independent of parity or position. */

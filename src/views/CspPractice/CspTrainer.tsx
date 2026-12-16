@@ -2,7 +2,7 @@
 
 import { Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { LuEye, LuHistory, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
+import { LuChartColumn, LuEye, LuHistory, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import type { FormulaPracticeRecord } from "@/services/cubing-pro/algs/formulaPracticeHistory";
@@ -14,10 +14,18 @@ import PracticeTimerPanel from "@/views/Algs/components/PracticeTimerPanel";
 import { usePracticeFullscreen } from "@/views/Algs/components/usePracticeFullscreen";
 import CspHistory, { Averages, useCspRecords } from "./CspHistory";
 import CspOptions from "./CspOptions";
+import CspProficiencyStats from "./CspProficiencyStats";
 import { CSP_SCOPE, type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus } from "./practice";
 import ScrambleText from "./ScrambleText";
 import "@/views/Algs/components/formulaPracticeModal.css";
 import "./cspTrainer.css";
+
+const dialogTitles = {
+  history: "algs.practice.history",
+  proficiency: "csp.practice.proficiencyStats",
+  options: "algs.practice.timerOptions",
+  inspect: "csp.practice.inspectTitle",
+} as const;
 
 type Props = {
   timer: PracticeTimer;
@@ -42,7 +50,7 @@ export default function CspTrainer({
 }: Props) {
   const { t } = useI18n();
   const state = useSyncExternalStore(timer.subscribe, timer.getSnapshot, timer.getSnapshot);
-  const [dialog, setDialog] = useState<"history" | "options" | "inspect" | null>(null);
+  const [dialog, setDialog] = useState<keyof typeof dialogTitles | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const history = useCspRecords(state.revision);
@@ -107,21 +115,30 @@ export default function CspTrainer({
 
   const stage = <div className={`csp-trainer ${fullscreen ? "csp-full" : ""} ${active ? "fp-active" : ""}`}>
     <Flex justify="space-between" align="center" gap="1" className="csp-tools" inert={active}>
-      <Button size="sm" variant="ghost" disabled={locked} onClick={() => setDialog("history")}>
-        <LuHistory /><span className="csp-history-label">{t("algs.practice.history")}</span>
-        <span className="csp-history-count">{history.data?.total ?? 0}</span>
-      </Button>
+      <HStack gap="1" minW="0">
+        <Button size="sm" variant="ghost" minW="0" flexShrink={1} disabled={locked} onClick={() => setDialog("history")}
+          title={t("algs.practice.history")} aria-label={`${t("algs.practice.history")} ${history.data?.total ?? 0}`}>
+          <LuHistory /><span className="csp-tool-label">{t("algs.practice.history")}</span>
+          <span className="csp-tool-short">{t("algs.formulaRandom.history")}</span>
+          <span className="csp-history-count">{history.data?.total ?? 0}</span>
+        </Button>
+        <Button size="sm" variant="ghost" aria-label={t("csp.practice.proficiencyStats")} title={t("csp.practice.proficiencyStats")}
+          disabled={locked || !items.length} onClick={() => setDialog("proficiency")}>
+          <LuChartColumn /><span className="csp-tool-label">{t("csp.practice.proficiencyStats")}</span>
+          <span className="csp-tool-short">{t("algs.proficiency")}</span>
+        </Button>
+      </HStack>
       <HStack gap="1">
         <Button size="sm" variant="ghost" aria-label={t("algs.practice.timerOptions")} title={t("algs.practice.timerOptions")}
           disabled={locked || !items.length} onClick={() => { onOpenOptions(); setDialog("options"); }}>
-          <LuSlidersHorizontal /><Box as="span" hideBelow="md">{t("algs.practice.timerOptions")}</Box>
+          <LuSlidersHorizontal /><Box as="span" hideBelow="lg">{t("algs.practice.timerOptions")}</Box>
         </Button>
         <Button size="sm" variant="ghost" aria-pressed={fullscreen} aria-label={t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")}
           disabled={fullscreen ? active : locked || !canDraw} onClick={() => {
             if (!fullscreen && !question) newScramble();
             void toggleFullscreen();
           }}>
-          {fullscreen ? <LuMinimize2 /> : <LuMaximize2 />}<Box as="span" hideBelow="sm">{t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")}</Box>
+          {fullscreen ? <LuMinimize2 /> : <LuMaximize2 />}<Box as="span" hideBelow="md">{t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")}</Box>
         </Button>
       </HStack>
     </Flex>
@@ -177,7 +194,8 @@ export default function CspTrainer({
         <Averages records={records} />
       </Flex>}
     </div>}
-    <Dialog.Root open={!!dialog} finalFocusEl={() => buttonRef.current} placement="center" motionPreset="none" scrollBehavior="inside" size={dialog === "history" ? "lg" : "md"}
+    <Dialog.Root open={!!dialog} finalFocusEl={() => buttonRef.current} placement="center" motionPreset="none" scrollBehavior="inside"
+      size={dialog === "history" || dialog === "proficiency" ? "lg" : "md"}
       onOpenChange={({ open }) => {
         if (!open) {
           setDialog(null);
@@ -189,11 +207,13 @@ export default function CspTrainer({
         <Dialog.Positioner>
           <Dialog.Content borderRadius="xl" className="csp-dialog">
             <Dialog.Header alignItems="center" justifyContent="space-between">
-              <Dialog.Title fontSize="md">{t(dialog === "history" ? "algs.practice.history" : dialog === "options" ? "algs.practice.timerOptions" : "csp.practice.inspectTitle")}</Dialog.Title>
+              <Dialog.Title fontSize="md">{dialog && t(dialogTitles[dialog])}</Dialog.Title>
               <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
             </Dialog.Header>
-            <Dialog.Body>
+            <Dialog.Body px={dialog === "proficiency" ? { base: "3", sm: "6" } : undefined}>
               {dialog === "options" && <CspOptions settings={settings} items={items} onChange={onSettingsChange} />}
+              {dialog === "proficiency" && <CspProficiencyStats items={items} selectedItems={selectedItems} levels={levels}
+                rate={rate} displayCaseName={displayCaseName} />}
               {dialog === "history" && <CspHistory history={history} name={name} levels={levels} rate={rate}
                 onRemove={id => { if (!id || id === state.lastRecord?.id) timer.navigate(0); }} />}
               {dialog === "inspect" && question && <VStack gap="3" fontSize="sm">

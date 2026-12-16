@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Box,
   Badge,
   Button,
   Card,
@@ -27,11 +26,11 @@ import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
-import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
 import type { CspScrambleRequest } from "./scramble";
 
+import CspCasePreview from "./CspCasePreview";
 import CspLayerFilter from "./CspLayerFilter";
 import CspNameEditor from "./CspNameEditor";
 import CspTrainer from "./CspTrainer";
@@ -148,25 +147,6 @@ function groupSelection(group: CspCaseGroup, selectedIds: Set<string>) {
   return { count, checked };
 }
 
-const CasePreview = memo(function CasePreview({ item }: { item: CspPracticeItem }) {
-  return (
-    <Box w="full" pointerEvents="none" aria-hidden="true">
-      <AlgsCubeDiagram
-        cube="sq1"
-        classId="CSP"
-        setName={item.setName}
-        groupName={item.groupName}
-        imageSvg={item.alg.image}
-        scramble={item.reference}
-        stateSource="scramble"
-        hideSetupDetails
-        maxWidth={116}
-        maxHeight={108}
-      />
-    </Box>
-  );
-});
-
 const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, checked, onToggle }: {
   group?: CspCaseGroup;
   item: CspPracticeItem;
@@ -196,7 +176,7 @@ const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, ch
     >
       <Checkbox.HiddenInput />
       <Checkbox.Control position="absolute" top="2.5" left="2.5"><Checkbox.Indicator /></Checkbox.Control>
-      <CasePreview item={item} />
+      <CspCasePreview item={item} />
       {rating && <Badge size="sm" colorPalette="brand"><LuStar aria-hidden />{rating}</Badge>}
       <Checkbox.Label textAlign="center" overflowWrap="anywhere" fontWeight="semibold" fontSize="sm">
         {label}
