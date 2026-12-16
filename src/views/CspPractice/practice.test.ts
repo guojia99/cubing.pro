@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { matchesCspName, translateCspCaseName } from "./caseNames";
-import { cleanCustomNames, cloudSettings, DEFAULT_SETTINGS, parseSettings } from "./practice";
+import { cleanCustomNames, cloudSettings, DEFAULT_SETTINGS, filterPracticeItems, parseSettings } from "./practice";
 
 const items = [
   { id: "barrel:odd", shapeName: "Barrel / Barrel" },
@@ -46,19 +46,45 @@ test("CSP keeps only named catalog layers and preserves local names with older b
   assert.deepEqual(parseSettings(bad, items).customNames, {});
 });
 
+test("CSP matches any chosen shape on either layer exactly once, within the active parity", () => {
+  const cases = [
+    { shapeName: "Barrel / Barrel", variant: "Even" },
+    { shapeName: "Barrel / Square", variant: "Odd" },
+    { shapeName: "Kite / Barrel", variant: "Odd" },
+    { shapeName: "Scallop / Kite", variant: "Even" },
+    { shapeName: "6-2 / Star", variant: "Even" },
+    { shapeName: "6 / Parallel Edges", variant: "Odd" },
+  ];
+  const scope = { mode: "shapes" as const, parity: "all" as const, layerFilters: ["Barrel", "Kite"] };
+  assert.deepEqual(filterPracticeItems(cases, scope), cases.slice(0, 4));
+  assert.deepEqual(filterPracticeItems(cases, { ...scope, parity: "Odd" }), cases.slice(1, 3));
+  assert.deepEqual(filterPracticeItems(cases, { ...scope, layerFilters: ["6"] }), [cases[5]]);
+  assert.deepEqual(filterPracticeItems(cases, { ...scope, layerFilters: [] }), cases);
+  assert.deepEqual(filterPracticeItems(cases, { ...scope, mode: "slices" }), cases);
+});
+
+test("CSP restores valid layer IDs once and leaves older backups unfiltered", () => {
+  const local = { ...DEFAULT_SETTINGS, layerFilters: ["Barrel"] };
+  const backup = cloudSettings(local);
+  const raw = JSON.stringify({ ...backup, layerFilters: ["gone", "Barrel", "Barrel", "桶"] });
+  assert.deepEqual(parseSettings(raw, items).layerFilters, ["Barrel"]);
+  assert.deepEqual(parseSettings(raw, items, DEFAULT_SETTINGS).layerFilters, ["Barrel"]);
+  assert.deepEqual(parseSettings(JSON.stringify({ ...backup, layerFilters: undefined }), items, local).layerFilters, []);
+});
+
 test("CSP cloud settings only contain selection, layer names and timer preferences", () => {
   const local = {
     ...DEFAULT_SETTINGS, selectedIds: new Set([items[0].id]), holdMs: 550 as const, inspection: true,
-    caseNameStyle: "custom" as const, customNames: { Barrel: "木桶" },
+    caseNameStyle: "custom" as const, customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"],
     search: "private", proficiency: "mastered", timeMs: 5200, history: [{ scramble: "private" }],
   };
   const cloud = cloudSettings(local);
   assert.deepEqual(cloud, {
     version: 1, mode: "slices", parity: "all", caseNameStyle: "custom", customNames: { Barrel: "木桶" },
-    selectedIds: [items[0].id], holdMs: 550, inspection: true,
+    selectedIds: [items[0].id], layerFilters: ["Barrel"], holdMs: 550, inspection: true,
   });
   assert.deepEqual(parseSettings(JSON.stringify({ ...cloud, search: "private", history: local.history }), items, DEFAULT_SETTINGS), {
-    ...DEFAULT_SETTINGS, selectedIds: local.selectedIds, holdMs: 550, inspection: true, caseNameStyle: "custom", customNames: { Barrel: "木桶" },
+    ...DEFAULT_SETTINGS, selectedIds: local.selectedIds, holdMs: 550, inspection: true, caseNameStyle: "custom", customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"],
   });
 });
 
@@ -67,6 +93,7 @@ test("CSP rejects missing, incompatible, and corrupt downloads instead of cleari
   for (const raw of ["", "[]", "null", "{}", ...[
     { version: 2 }, { mode: "bad" }, { parity: "even" }, { caseNameStyle: 1 },
     { selectedIds: [42] }, { holdMs: 1000 }, { inspection: null },
+    { layerFilters: [false] }, { layerFilters: {} },
     { customNames: [] }, { customNames: null }, { customNames: { Barrel: 4 } },
     { customNames: { Barrel: "x".repeat(33) } }, { customNames: { Barrel: "a\nb" } },
   ].map(patch => JSON.stringify({ ...valid, ...patch }))]) {

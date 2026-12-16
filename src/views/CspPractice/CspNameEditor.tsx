@@ -3,31 +3,9 @@
 import { Box, Button, CloseButton, Dialog, Flex, Input, Portal, SimpleGrid, Text } from "@chakra-ui/react";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
-import { renderSq1ScrambleSvg, SQ1_FACE_KEYS } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
-import { cspLayers, CUSTOM_NAME_LIMIT, matchesCspName, translateCspCaseName, type CspCustomNames } from "./caseNames";
+import { CspLayerPreview, layerPreviews } from "./CspLayerPreview";
+import { CUSTOM_NAME_LIMIT, matchesCspName, translateCspCaseName, type CspCustomNames } from "./caseNames";
 import { cleanCustomNames, type CspPracticeItem } from "./practice";
-
-const white = Object.fromEntries(SQ1_FACE_KEYS.map(face => [face, "#fff"]));
-
-function layerPreviews(items: CspPracticeItem[]) {
-  const layers = new Map<string, { image: string; position: string }>();
-  for (const item of items) {
-    const ids = cspLayers(item.shapeName);
-    if (ids.every(id => layers.has(id))) continue;
-    // Crop one face from the same monochrome SQ-1 drawing used by the cards.
-    let image = "";
-    try {
-      const svg = renderSq1ScrambleSvg(item.reference, white, { sideBySide: true }, false);
-      image = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-    } catch {
-      // An invalid reference should not prevent editing the name.
-    }
-    ids.forEach((id, index) => {
-      if (!layers.has(id)) layers.set(id, { image, position: index ? "right" : "left" });
-    });
-  }
-  return [...layers].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
-}
 
 type Props = {
   items: CspPracticeItem[];
@@ -56,8 +34,7 @@ function NameFields({ items, names, onSave }: Props) {
         {visible.map(([id, { image, position }]) => {
           const translated = translateCspCaseName(id, locale);
           return <Flex as="label" key={id} gap="3" align="center" borderWidth="1px" borderRadius="lg" p="2" minW="0">
-            <Box aria-hidden boxSize="14" flexShrink={0} bgRepeat="no-repeat" bgSize="auto 100%"
-              style={{ backgroundImage: image, backgroundPosition: position }} />
+            <CspLayerPreview image={image} position={position} />
             <Box flex="1" minW="0">
               <Text as="span" display="block" fontSize="xs" fontWeight="semibold" mb="1" overflowWrap="anywhere">
                 {translated}{translated !== id && <Text as="span" color="fg.muted" fontWeight="normal"> · {id}</Text>}

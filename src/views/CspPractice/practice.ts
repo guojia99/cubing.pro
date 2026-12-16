@@ -29,19 +29,20 @@ export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> &
   parity: "all" | "Odd" | "Even";
   caseNameStyle: "original" | "translated" | "custom";
   customNames: CspCustomNames;
+  layerFilters: string[];
   search: string;
   selectedIds: Set<string>;
 };
 
 export const DEFAULT_SETTINGS: CspSettings = {
-  mode: "slices", parity: "all", caseNameStyle: "original", customNames: {}, search: "", selectedIds: new Set(),
+  mode: "slices", parity: "all", caseNameStyle: "original", customNames: {}, layerFilters: [], search: "", selectedIds: new Set(),
   holdMs: 0, inspection: false,
 };
 
 // Explicit allowlist: even the free-text search stays on this device. Never use
 // the algorithm library backup here: that format includes solves and ratings.
-export function cloudSettings({ mode, parity, caseNameStyle, customNames, selectedIds, holdMs, inspection }: CspSettings) {
-  return { version: 1, mode, parity, caseNameStyle, customNames, selectedIds: [...selectedIds], holdMs, inspection };
+export function cloudSettings({ mode, parity, caseNameStyle, customNames, layerFilters, selectedIds, holdMs, inspection }: CspSettings) {
+  return { version: 1, mode, parity, caseNameStyle, customNames, layerFilters, selectedIds: [...selectedIds], holdMs, inspection };
 }
 
 /** Compare the last successful transfer for this account, so an unchanged backup
@@ -59,13 +60,26 @@ export function rememberCloudSync(userId: number, raw: string): boolean {
 
 type Catalog = Pick<CspPracticeItem, "id" | "shapeName">[];
 
+function catalogLayers(items: Catalog) {
+  return new Set(items.flatMap(item => cspLayers(item.shapeName)));
+}
+
+/** Match canonical layer IDs, keeping each case only once even if both faces match. */
+export function filterPracticeItems<T extends Pick<CspPracticeItem, "shapeName" | "variant">>(
+  items: T[], { mode, parity, layerFilters }: Pick<CspSettings, "mode" | "parity" | "layerFilters">,
+) {
+  const byLayer = mode === "shapes" && layerFilters.length > 0;
+  return items.filter(item => (parity === "all" || item.variant === parity)
+    && (!byLayer || cspLayers(item.shapeName).some(id => layerFilters.includes(id))));
+}
+
 /** Only store a name for a single layer from the full catalog, independent of parity or position. */
 export function cleanCustomNames(value: unknown, items: Catalog, strict = false): CspCustomNames {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     if (strict) throw new ClientMessageError("shared.error.backupFormat");
     return {};
   }
-  const layers = new Set(items.flatMap(item => cspLayers(item.shapeName)));
+  const layers = catalogLayers(items);
   const names: [string, string][] = [];
   for (const [id, name] of Object.entries(value)) {
     if (!layers.has(id)) continue;
@@ -88,17 +102,20 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
   }
   if (!data || typeof data !== "object" || Array.isArray(data) || (local && (
     data.version !== 1 || !Array.isArray(data.selectedIds) || data.selectedIds.some(id => typeof id !== "string")
+    || (data.layerFilters !== undefined && (!Array.isArray(data.layerFilters) || data.layerFilters.some(id => typeof id !== "string")))
     || (data.mode !== "shapes" && data.mode !== "slices")
     || (data.parity !== "all" && data.parity !== "Odd" && data.parity !== "Even")
     || (data.caseNameStyle !== "translated" && data.caseNameStyle !== "original" && data.caseNameStyle !== "custom")
     || (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550) || typeof data.inspection !== "boolean"
   ))) throw new ClientMessageError("shared.error.backupFormat");
   const ids = new Set(Array.isArray(data.selectedIds) ? data.selectedIds : []);
+  const layers = catalogLayers(items);
   return {
     mode: data.mode === "shapes" ? "shapes" : "slices",
     parity: data.parity === "Odd" || data.parity === "Even" ? data.parity : "all",
     caseNameStyle: data.caseNameStyle === "translated" || data.caseNameStyle === "custom" ? data.caseNameStyle : "original",
     customNames: data.customNames === undefined ? local?.customNames ?? {} : cleanCustomNames(data.customNames, items, !!local),
+    layerFilters: Array.isArray(data.layerFilters) ? [...new Set(data.layerFilters)].filter(id => layers.has(id)) : [],
     search: local?.search ?? (typeof data.search === "string" ? data.search : ""),
     selectedIds: new Set(items.map(item => item.id).filter(id => ids.has(id))),
     holdMs: data.holdMs === 300 || data.holdMs === 550 ? data.holdMs : 0,

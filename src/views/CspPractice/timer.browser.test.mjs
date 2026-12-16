@@ -128,6 +128,7 @@ try {
   await dialog.locator("summary").first().getByText("木桶 / 木桶 (偶)").waitFor();
   await dialog.locator('[data-part="close-trigger"]').click();
   await choose("按上下层形态");
+  await button("木桶").click();
   await page.getByRole("searchbox").fill("barrel");
   await button("计时器选项").click();
   await button("上传").waitFor();
@@ -140,7 +141,7 @@ try {
   assert.deepEqual(metadata, { key: "csp_practice_config", type: 3 });
   assert.deepEqual(JSON.parse(value), {
     version: 1, mode: "shapes", parity: "Even", selectedIds: ["g5:Even"], caseNameStyle: "custom",
-    customNames: { Barrel: "木桶" }, holdMs: 0, inspection: false,
+    customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"], holdMs: 0, inspection: false,
   });
   assert.equal(reads, 1);
   backup = cloud;
@@ -149,14 +150,16 @@ try {
   assert.equal(await dialog.getByRole("combobox").inputValue(), "300");
   await close();
   assert.equal(await page.getByRole("searchbox").inputValue(), "barrel");
+  assert.equal(await button("桶").getAttribute("aria-pressed"), "false");
   await results.getByText("桶 / 桶 (偶)").waitFor();
   await history(12).waitFor();
   assert.equal(reads, 2);
   await choose("自定义");
   await results.getByText("木桶 / 木桶 (偶)").waitFor();
-  backup = { ...cloud, caseNameStyle: "custom", customNames: { Barrel: "油桶" } };
+  backup = { ...cloud, caseNameStyle: "custom", customNames: { Barrel: "油桶" }, layerFilters: ["Barrel"] };
   await page.reload();
   await results.getByText("油桶 / 油桶 (偶)").waitFor();
+  assert.equal(await button("油桶").getAttribute("aria-pressed"), "true");
   assert.equal(reads, 3);
   assert.equal(await page.getByRole("searchbox").inputValue(), "barrel");
   await page.getByText("已选 1/1 个 case").waitFor();

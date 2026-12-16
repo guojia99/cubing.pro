@@ -32,10 +32,11 @@ import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@
 
 import type { CspScrambleRequest } from "./scramble";
 
+import CspLayerFilter from "./CspLayerFilter";
 import CspNameEditor from "./CspNameEditor";
 import CspTrainer from "./CspTrainer";
 import {
-  cloudSettings, createCspTimer, CSP_SCOPE, DEFAULT_SETTINGS, parseSettings, rememberCloudSync, SETTINGS_KEY,
+  cloudSettings, createCspTimer, CSP_SCOPE, DEFAULT_SETTINGS, filterPracticeItems, parseSettings, rememberCloudSync, SETTINGS_KEY,
   type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus,
 } from "./practice";
 
@@ -210,7 +211,7 @@ export function CspPracticeView() {
   const userId = useAuth().currentUser?.id;
   const [items, setItems] = useState<CspPracticeItem[]>([]);
   const [settings, restoreSettings] = useState(DEFAULT_SETTINGS);
-  const { selectedIds, mode, parity, caseNameStyle, customNames, search } = settings;
+  const { selectedIds, mode, parity, caseNameStyle, customNames, layerFilters, search } = settings;
   const [editingNames, setEditingNames] = useState(false);
   const [syncOnEntry, setSyncOnEntry] = useState(true);
   const loadedLocalSettings = useRef(false);
@@ -227,7 +228,7 @@ export function CspPracticeView() {
   const [levels, setLevels] = useState<Record<string, ProficiencyLevel>>({});
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [question, setQuestion] = useState<PracticeQuestion | null>(null);
+  const [drawnQuestion, setQuestion] = useState<PracticeQuestion | null>(null);
   const [scrambleStatus, setScrambleStatus] = useState<ScrambleStatus>("idle");
   const generating = scrambleStatus === "new" || scrambleStatus === "repeat";
   const worker = useRef<Worker | null>(null);
@@ -301,22 +302,27 @@ export function CspPracticeView() {
   };
   const rating = (item: CspPracticeItem) => levels[item.id] && t(`algs.formulaPractice.proficiency.${levels[item.id]}`);
 
-  // Filter catalog variants before grouping: the same shape can have different slice counts for Odd and Even.
-  const parityItems = useMemo(
-    () => parity === "all" ? items : items.filter((item) => item.variant === parity),
-    [items, parity],
+  // The layer and parity filters scope both practice and selection. Search only narrows the card list.
+  const practiceItems = useMemo(
+    () => filterPracticeItems(items, { mode, parity, layerFilters }),
+    [items, mode, parity, layerFilters],
   );
   const selectedItems = useMemo(
-    () => parityItems.filter((item) => selectedIds.has(item.id)),
-    [parityItems, selectedIds],
+    () => practiceItems.filter((item) => selectedIds.has(item.id)),
+    [practiceItems, selectedIds],
   );
+  // Disable timing and repeat in the same render that filters out the question.
+  const question = drawnQuestion && selectedItems.includes(drawnQuestion.item) ? drawnQuestion : null;
+  useEffect(() => {
+    if (drawnQuestion && !question) setQuestion(null);
+  }, [drawnQuestion, question]);
   const sliceGroups = useMemo(
-    () => groupItems(parityItems, (item) => item.groupName).sort((a, b) => sliceCount(a.name) - sliceCount(b.name)),
-    [parityItems],
+    () => groupItems(practiceItems, (item) => item.groupName).sort((a, b) => sliceCount(a.name) - sliceCount(b.name)),
+    [practiceItems],
   );
   const shapeGroups = useMemo(
-    () => groupItems(parityItems, (item) => item.shapeName).sort((a, b) => a.name.localeCompare(b.name)),
-    [parityItems],
+    () => groupItems(practiceItems, (item) => item.shapeName).sort((a, b) => a.name.localeCompare(b.name)),
+    [practiceItems],
   );
   const displayCaseName = useCallback((name: string, variant = "") => {
     const translated = caseNameStyle !== "original";
@@ -333,7 +339,7 @@ export function CspPracticeView() {
   const selectedCount = mode === "slices"
     ? selectedItems.length
     : shapeGroups.filter((group) => group.items.some((item) => selectedIds.has(item.id))).length;
-  const displayedTotal = mode === "slices" ? parityItems.length : shapeGroups.length;
+  const displayedTotal = mode === "slices" ? practiceItems.length : shapeGroups.length;
   const visibleItems = useMemo(() => {
     const groups = mode === "slices" ? sliceGroups : filteredShapeGroups;
     return groups.flatMap((group) => group.items);
@@ -392,10 +398,6 @@ export function CspPracticeView() {
     requestScramble(item, "new");
   }, [question, requestScramble, selectedItems]);
 
-  useEffect(() => {
-    if (question && !selectedItems.includes(question.item)) setQuestion(null);
-  }, [question, selectedItems]);
-
   return (
     <VStack align="stretch" gap="4" minW={0}>
       <Box as="header">
@@ -405,7 +407,7 @@ export function CspPracticeView() {
 
       <CspTrainer
         timer={timer} items={items} settings={settings} levels={levels} rate={rate}
-        question={question} loading={loading} canDraw={selectedItems.length > 0}
+        question={question} loading={loading} selectedItems={selectedItems}
         status={scrambleStatus} newScramble={newScramble}
         repeat={(item) => requestScramble(item, "repeat")}
         displayCaseName={displayCaseName}
@@ -462,6 +464,10 @@ export function CspPracticeView() {
               ]}
             />
           </SimpleGrid>
+          {mode === "shapes" && items.length > 0 && (
+            <CspLayerFilter items={items} selected={layerFilters} displayName={displayCaseName}
+              onChange={layerFilters => setSettings({ ...settings, layerFilters })} />
+          )}
           <Flex justify="center" align="center" gap="3" flexWrap="wrap" fontSize="sm">
             <HStack justify="center" gap="2" flexWrap="wrap">
               <Button size="sm" variant="outline" onClick={() => updateSelection(visibleItems, "all")} disabled={!visibleItems.length}>

@@ -153,6 +153,55 @@ try {
   await page.getByRole("searchbox").clear();
   await page.getByText("桶 / 方", { exact: true }).waitFor();
   console.log("PASS one name per layer, shared across both positions, filtering, switching styles, cancel, reload and clear");
+
+  // Layer filters scope practice without overwriting cases selected outside their union.
+  await selected(0, 4);
+  await page.getByText("方 / 方", { exact: true }).click();
+  await button("桶").click();
+  await selected(0, 3);
+  assert.equal(await page.getByRole("checkbox").count(), 3);
+  assert.ok(await button("新打乱").isDisabled());
+  await button("全选").click();
+  await selected(3, 3);
+  await button("方").press("Space");
+  await selected(4, 4);
+  assert.equal(await page.getByRole("checkbox").count(), 4);
+  assert.equal(await page.getByText("桶 / 方", { exact: true }).count(), 1);
+  assert.ok(await button("查看打乱").isDisabled());
+  await choose("原ID");
+  await page.reload();
+  await selected(4, 4);
+  for (const layer of ["Barrel", "Square"]) assert.equal(await button(layer).getAttribute("aria-pressed"), "true");
+  await button("Barrel").click();
+  await selected(2, 2);
+  await page.getByRole("searchbox").fill("桶");
+  await button("反选").click();
+  await selected(1, 2);
+  await page.getByRole("searchbox").clear();
+  await button("新打乱").click();
+  await inspect("Square / Square (Odd)");
+  await button("Barrel").click();
+  await button("Square").click();
+  await selected(2, 3);
+  assert.ok(await button("重做本题").isDisabled());
+  await choose("偶数");
+  await selected(2, 2);
+  await button("Scallop").click();
+  await button("Barrel").click();
+  await selected(1, 1);
+  assert.equal(await button("重练上一题").count(), 0);
+  await choose("奇数");
+  await selected(0, 0);
+  assert.ok(await button("新打乱").isDisabled());
+  await choose("全部");
+  await choose("按中层转动次数");
+  await selected(4, 5);
+  await choose("按上下层形态");
+  await selected(1, 1);
+  await button("清除形态筛选").click();
+  await selected(3, 4);
+  await button("重练上一题").waitFor();
+  console.log("PASS layer union, keyboard, search, parity, selection, draw and repeat scope, persistence and slice mode");
 } finally {
   await browser.close();
 }

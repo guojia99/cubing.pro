@@ -27,7 +27,7 @@ type Props = {
   levels: Record<string, ProficiencyLevel>;
   rate: (key: string, level: ProficiencyLevel) => void;
   loading: boolean;
-  canDraw: boolean;
+  selectedItems: CspPracticeItem[];
   status: ScrambleStatus;
   newScramble: () => void;
   repeat: (item: CspPracticeItem) => void;
@@ -37,7 +37,7 @@ type Props = {
 };
 
 export default function CspTrainer({
-  timer, question, items, settings, levels, rate, loading, canDraw, status,
+  timer, question, items, settings, levels, rate, loading, selectedItems, status,
   newScramble, repeat, displayCaseName, onOpenOptions, onSettingsChange,
 }: Props) {
   const { t, tf } = useI18n();
@@ -48,7 +48,8 @@ export default function CspTrainer({
   const history = useCspRecords(state.revision);
   const records = history.data?.records ?? [];
   const last = records[0];
-  const lastItem = last && items.find(item => item.id === last.formulaKey);
+  const canDraw = selectedItems.length > 0;
+  const lastItem = last && selectedItems.find(item => item.id === last.formulaKey);
   const name = (record: FormulaPracticeRecord) => {
     const item = items.find(item => item.id === record.formulaKey);
     return item ? displayCaseName(item.shapeName, item.variant) : record.formulaName;
@@ -170,7 +171,7 @@ export default function CspTrainer({
           rate(last.formulaKey, level);
           requestAnimationFrame(() => buttonRef.current?.focus({ preventScroll: true }));
         }} />
-        {lastItem && settings.selectedIds.has(lastItem.id) && (settings.parity === "all" || settings.parity === lastItem.variant) &&
+        {lastItem &&
           <Button size="xs" variant="ghost" aria-label={t("csp.practice.repeatLast")} title={t("csp.practice.repeatLast")}
             disabled={locked} onClick={() => repeat(lastItem)}><LuRefreshCw /></Button>}
       </Flex>
