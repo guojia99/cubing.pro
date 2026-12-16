@@ -15,21 +15,30 @@ try {
   const page = await browser.newPage({ locale: "zh-CN" });
   let catalog = groups;
   await page.route("**/public/algorithm/sq1/CSP*", (route) => route.fulfill({
-    json: { name: "CSP", sets: [{ name: "CSP", groups: catalog }] },
+    json: { name: "CSP", sets: [{ name: "Cubeshape Parity", groups: catalog }] },
   }));
   await page.goto(`${process.env.ALGS_TEST_URL ?? "http://127.0.0.1:3000"}/tools/csp-practice/`);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const choose = (name) => page.getByRole("radiogroup").getByText(name, { exact: true }).click();
   const selected = (count, total) => page.getByText(`已选 ${count}/${total} 个 case`, { exact: true }).waitFor();
+  const checkDiagram = async (container) => {
+    const svg = container.locator(".puzzle-diagram svg").first();
+    await svg.waitFor();
+    const colors = await svg.locator("path[data-sid]").evaluateAll((paths) =>
+      [...new Set(paths.map((path) => `${getComputedStyle(path).fill} / ${getComputedStyle(path).stroke}`))]);
+    assert.deepEqual(colors, ["rgb(255, 255, 255) / rgb(0, 0, 0)"]);
+  };
   const inspect = async (expected) => {
     await button("查看打乱").click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText(expected, { exact: true }).waitFor();
+    await checkDiagram(dialog);
     await dialog.getByRole("button").click();
     await dialog.waitFor({ state: "hidden" });
   };
 
   await selected(0, 3);
+  await checkDiagram(page);
   await choose("奇数");
   await selected(0, 2);
   assert.equal(await page.getByRole("checkbox", { name: "5 Slices" }).count(), 0);
@@ -50,6 +59,7 @@ try {
 
   await choose("按上下层形态");
   await selected(1, 1);
+  await checkDiagram(page);
   assert.equal(await page.getByText("Square / Square", { exact: true }).count(), 0);
   await choose("奇数");
   await selected(1, 2);
