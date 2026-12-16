@@ -90,7 +90,7 @@ test("CSP uses short SQ-1 preset names for both layers and keeps the catalog's E
   assert.equal(normalizeCspSearch("i"), "parallel edges");
 });
 
-test("CSP slice groups count slash moves, not top and bottom turns", () => {
+test("CSP slice groups use localized singular and plural labels", () => {
   for (const [locale, one, two] of [
     ["zh-CN", "中层转动 1 次", "中层转动 2 次"], ["en-US", "1 slice", "2 slices"],
     ["ja", "スライス1回", "スライス2回"], ["yue-Hant-HK", "中層轉動 1 次", "中層轉動 2 次"],
@@ -98,7 +98,6 @@ test("CSP slice groups count slash moves, not top and bottom turns", () => {
   ] as const) {
     assert.equal(translateCspCaseName("1 Slice", locale), one);
     assert.equal(translateCspCaseName("2 Slices", locale), two);
-    assert.match(translate(locale, "csp.practice.subtitle"), /\//);
   }
 });
 

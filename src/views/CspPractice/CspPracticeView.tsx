@@ -400,10 +400,7 @@ export function CspPracticeView() {
 
   return (
     <VStack align="stretch" gap="4" minW={0}>
-      <Box as="header">
-        <Heading as="h1" size={{ base: "xl", md: "2xl" }}>{t("csp.practice.title")}</Heading>
-        <Text fontSize="sm" color="fg.muted" mt="1">{t("csp.practice.subtitle")}</Text>
-      </Box>
+      <Heading as="h1" size={{ base: "xl", md: "2xl" }}>{t("csp.practice.title")}</Heading>
 
       <CspTrainer
         timer={timer} items={items} settings={settings} levels={levels} rate={rate}

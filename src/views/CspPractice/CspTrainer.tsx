@@ -40,7 +40,7 @@ export default function CspTrainer({
   timer, question, items, settings, levels, rate, loading, selectedItems, status,
   newScramble, repeat, displayCaseName, onOpenOptions, onSettingsChange,
 }: Props) {
-  const { t, tf } = useI18n();
+  const { t } = useI18n();
   const state = useSyncExternalStore(timer.subscribe, timer.getSnapshot, timer.getSnapshot);
   const [dialog, setDialog] = useState<"history" | "options" | "inspect" | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
@@ -126,12 +126,7 @@ export default function CspTrainer({
       </HStack>
     </Flex>
     <div className="csp-setup">
-      {question ? <>
-        <Text fontSize="xs" color="fg.muted" fontWeight="medium" mb="1">
-          {t("csp.practice.scramble")} · {tf("csp.practice.slices", { count: question.scramble.split("/").length - 1 })}
-        </Text>
-        <ScrambleText scramble={question.scramble} />
-      </> : <Text fontSize="sm" color="fg.muted">
+      {question ? <ScrambleText scramble={question.scramble} /> : <Text fontSize="sm" color="fg.muted">
         {loading || generating ? <Spinner size="sm" aria-label={t("csp.practice.loading")} /> : t(canDraw ? "csp.practice.spaceHint" : "csp.practice.noSelection")}
       </Text>}
     </div>

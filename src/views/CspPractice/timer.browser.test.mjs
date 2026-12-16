@@ -63,6 +63,7 @@ try {
   await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
   await ready.waitFor();
   const scramble = await setup.textContent();
+  assert.equal(await page.locator(".csp-setup").textContent(), scramble);
   await page.keyboard.press("Space");
   await page.locator(".fp-timer-running").waitFor();
   await page.keyboard.press("Space");
@@ -85,6 +86,7 @@ try {
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
   await ready.waitFor();
+  assert.equal(await page.locator(".csp-setup").textContent(), await setup.textContent());
   console.log("PASS fullscreen solve, automatic draw, rating focus, cancellation, nested history and exact case details");
 
   await button("手动输入成绩").click();
