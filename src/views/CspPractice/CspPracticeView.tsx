@@ -53,6 +53,7 @@ type PracticeQuestion = {
   scramble: string;
 };
 
+const SETTINGS_KEY = "cubing.pro.csp-practice.settings.v1";
 const PARITY_SUFFIX = /\s*\((Odd|Even)\)\s*$/i;
 
 function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
@@ -239,12 +240,25 @@ export function CspPracticeView() {
 
   useEffect(() => {
     let active = true;
+    let savedIds = new Set<string>();
+    try {
+      const saved: Record<string, unknown> | null = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null");
+      if (saved?.mode === "shapes") setMode(saved.mode);
+      if (saved?.parity === "Odd" || saved?.parity === "Even") setParity(saved.parity);
+      if (saved?.caseNameStyle === "translated") setCaseNameStyle(saved.caseNameStyle);
+      if (typeof saved?.search === "string") setSearch(saved.search);
+      if (Array.isArray(saved?.selectedIds)) savedIds = new Set(saved.selectedIds);
+    } catch {
+      // Missing storage access or corrupt preferences should not block practice.
+    }
+
     void getAlgCubeClass("sq1", "CSP")
       .then((data) => {
         if (!active) return;
         const loadedItems = flattenCspData(data);
         setItems(loadedItems);
-        setSelectedIds(new Set());
+        // Restore from the full catalog, including selections hidden by parity or search.
+        setSelectedIds(new Set(loadedItems.map((item) => item.id).filter((id) => savedIds.has(id))));
         setLoadFailed(loadedItems.length === 0);
       })
       .catch(() => {
@@ -255,6 +269,18 @@ export function CspPracticeView() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    // Never replace saved selections with the empty initial state or a failed catalog load.
+    if (loading || loadFailed) return;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        mode, parity, caseNameStyle, search, selectedIds: [...selectedIds],
+      }));
+    } catch {
+      // Keep using the in-memory settings when storage is disabled or full.
+    }
+  }, [caseNameStyle, loadFailed, loading, mode, parity, search, selectedIds]);
 
   // Filter catalog variants before grouping: the same shape can have different slice counts for Odd and Even.
   const parityItems = useMemo(

@@ -13,8 +13,9 @@ const groups = [
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ locale: "zh-CN" });
+  let catalog = groups;
   await page.route("**/public/algorithm/sq1/CSP*", (route) => route.fulfill({
-    json: { name: "CSP", sets: [{ name: "CSP", groups }] },
+    json: { name: "CSP", sets: [{ name: "CSP", groups: catalog }] },
   }));
   await page.goto(`${process.env.ALGS_TEST_URL ?? "http://127.0.0.1:3000"}/tools/csp-practice/`);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -62,6 +63,23 @@ try {
   await inspect("桶 / 桶 (奇)");
   await button("重做本题").click();
   await inspect("桶 / 桶 (奇)");
+
+  // A failed catalog load must not erase the selection, including the hidden Even case.
+  catalog = [{ name: "2 Slices", algs: [] }];
+  await page.reload();
+  await page.getByRole("alert").filter({ hasText: "CSP case 加载失败" }).waitFor();
+  catalog = groups;
+  await page.reload();
+  await selected(1, 2);
+  for (const name of ["按上下层形态", "奇数", "译名"]) {
+    assert.ok(await page.getByRole("radio", { name, exact: true }).isChecked());
+  }
+  assert.equal(await page.getByRole("searchbox").inputValue(), "桶/桶");
+  assert.ok(await page.getByRole("checkbox", { name: "桶 / 桶" }).isChecked());
+  assert.ok(await button("重做本题").isDisabled());
+  assert.ok(await button("查看打乱").isDisabled());
+  await button("新打乱").click();
+  await inspect("桶 / 桶 (奇)");
   await choose("全部");
   await selected(1, 2);
   await choose("按中层转动次数");
@@ -71,7 +89,12 @@ try {
   await choose("全部");
   await selected(1, 3);
   assert.ok(await page.getByRole("checkbox", { name: "桶 / 桶 (奇)" }).isChecked());
-  console.log("PASS CSP parity in both views, filtered selection, new scrambles, Space and repeat");
+  await button("全不选").click();
+  await selected(0, 3);
+  await page.reload();
+  await selected(0, 3);
+  assert.ok(await button("新打乱").isDisabled());
+  console.log("PASS CSP parity, filtered selection, saved preferences, new scrambles, Space and repeat");
 } finally {
   await browser.close();
 }
