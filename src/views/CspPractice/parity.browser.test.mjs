@@ -109,6 +109,50 @@ try {
   await selected(0, 3);
   assert.ok(await button("新打乱").isDisabled());
   console.log("PASS CSP parity, filtered selection, saved preferences, new scrambles, Space and repeat");
+
+  catalog = [...groups, { name: "4 Slices", algs: [
+    { name: "Scallop / Barrel (Even)", algs: [], scrambles: ["/(3,3)/(1,0)/(-4,0)/"] },
+    { name: "Barrel / Square (Odd)", algs: [], scrambles: ["/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(-2,0)/(0,-1)"] },
+  ] }];
+  await page.reload();
+  await selected(0, 5);
+  await choose("奇数");
+  await choose("自定义");
+  const editor = page.getByRole("dialog", { name: "自定义形态名称" });
+  await editor.waitFor();
+  // Each layer gets exactly one input, even those hidden by a parity filter.
+  assert.equal(await editor.getByRole("textbox").count(), 3);
+  await editor.getByRole("searchbox").fill("桶");
+  const barrel = editor.getByRole("textbox", { name: "Barrel", exact: true });
+  await barrel.fill("  木桶  ");
+  await button("保存").click();
+  await editor.waitFor({ state: "hidden" });
+  await choose("全部");
+  await choose("按上下层形态");
+  await page.getByRole("searchbox").fill("木桶");
+  for (const label of ["木桶 / 木桶", "木桶 / 方", "贝壳 / 木桶"]) {
+    await page.getByText(label, { exact: true }).waitFor();
+  }
+  await choose("原ID");
+  await page.getByText("Barrel / Square", { exact: true }).waitFor();
+  await choose("译名");
+  await page.getByText("桶 / 方", { exact: true }).waitFor();
+  await choose("自定义");
+  await button("自定义形态名称").click();
+  assert.equal(await barrel.inputValue(), "木桶");
+  await button("重置").click();
+  assert.equal(await barrel.inputValue(), "");
+  await button("取消").click();
+  await editor.waitFor({ state: "hidden" });
+  await page.reload();
+  await page.getByText("木桶 / 木桶", { exact: true }).waitFor();
+  await button("自定义形态名称").click();
+  await barrel.clear();
+  await button("保存").click();
+  await editor.waitFor({ state: "hidden" });
+  await page.getByRole("searchbox").clear();
+  await page.getByText("桶 / 方", { exact: true }).waitFor();
+  console.log("PASS one name per layer, shared across both positions, filtering, switching styles, cancel, reload and clear");
 } finally {
   await browser.close();
 }

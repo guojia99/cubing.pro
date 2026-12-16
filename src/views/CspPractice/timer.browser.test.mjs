@@ -14,6 +14,10 @@ const browser = await chromium.launch();
 const errors = [];
 const writes = [];
 const cloud = { version: 1, mode: "shapes", parity: "Odd", selectedIds: ["g2:Odd"], caseNameStyle: "translated", holdMs: 300, inspection: true };
+const isConfig = res => res.url().endsWith("/user/kv/csp_practice_config");
+let reads = 0;
+let backup;
+let delayRead;
 try {
   const page = await browser.newPage({ locale: "zh-CN", hasTouch: true });
   page.setDefaultTimeout(12000);
@@ -27,7 +31,12 @@ try {
     let data = {};
     if (req.method() === "POST") writes.push({ path, body: req.postDataJSON() });
     if (path.endsWith("/auth/current")) data = { id: 123, name: "Tester" };
-    if (path.endsWith("/user/kv/csp_practice_config")) data = { value: JSON.stringify(cloud) };
+    if (isConfig(req)) {
+      reads++;
+      await delayRead;
+      if (!backup) return route.fulfill({ status: 404, json: { code: "NOT_FOUND" } });
+      data = { value: JSON.stringify(backup) };
+    }
     return route.fulfill({ json: { code: "OK", data } });
   });
   const button = name => page.getByRole("button", { name, exact: true });
@@ -97,10 +106,27 @@ try {
   await history(12).waitFor();
   console.log("PASS manual times, ao5/ao12, pagination, confirmed deletion and last-page recovery");
 
+  assert.equal(reads, 0);
   await page.evaluate(() => localStorage.setItem("authToken_cubing_pro", JSON.stringify({ token: "mock" })));
+  const missing = page.waitForResponse(isConfig);
   await page.reload();
+  assert.equal((await missing).status(), 404);
   await history(12).waitFor();
+  assert.equal(reads, 1);
+  assert.ok(await page.getByRole("radio", { name: "偶数", exact: true }).isChecked());
   assert.equal(await button("熟练").getAttribute("aria-pressed"), "true");
+  await choose("自定义");
+  await page.getByRole("textbox", { name: "Barrel" }).fill("木桶");
+  await button("保存").click();
+  await results.getByText("木桶 / 木桶 (偶)").waitFor();
+  await button("新打乱").click();
+  await ready.waitFor();
+  await button("查看打乱").click();
+  await dialog.getByText("木桶 / 木桶 (偶)").waitFor();
+  await dialog.getByRole("button").click();
+  await history(12).click();
+  await dialog.locator("summary").first().getByText("木桶 / 木桶 (偶)").waitFor();
+  await dialog.locator('[data-part="close-trigger"]').click();
   await choose("按上下层形态");
   await page.getByRole("searchbox").fill("barrel");
   await button("计时器选项").click();
@@ -113,8 +139,11 @@ try {
   const { value, ...metadata } = writes[0].body;
   assert.deepEqual(metadata, { key: "csp_practice_config", type: 3 });
   assert.deepEqual(JSON.parse(value), {
-    version: 1, mode: "shapes", parity: "Even", selectedIds: ["g5:Even"], caseNameStyle: "original", holdMs: 0, inspection: false,
+    version: 1, mode: "shapes", parity: "Even", selectedIds: ["g5:Even"], caseNameStyle: "custom",
+    customNames: { Barrel: "木桶" }, holdMs: 0, inspection: false,
   });
+  assert.equal(reads, 1);
+  backup = cloud;
   await button("下载").click();
   await dialog.locator('input[type="checkbox"]:checked').waitFor({ state: "attached" });
   assert.equal(await dialog.getByRole("combobox").inputValue(), "300");
@@ -122,11 +151,18 @@ try {
   assert.equal(await page.getByRole("searchbox").inputValue(), "barrel");
   await results.getByText("桶 / 桶 (偶)").waitFor();
   await history(12).waitFor();
+  assert.equal(reads, 2);
+  await choose("自定义");
+  await results.getByText("木桶 / 木桶 (偶)").waitFor();
+  backup = { ...cloud, caseNameStyle: "custom", customNames: { Barrel: "油桶" } };
   await page.reload();
+  await results.getByText("油桶 / 油桶 (偶)").waitFor();
+  assert.equal(reads, 3);
+  assert.equal(await page.getByRole("searchbox").inputValue(), "barrel");
   await page.getByText("已选 1/1 个 case").waitFor();
   await history(12).waitFor();
   assert.ok(await page.getByRole("radio", { name: "奇数", exact: true }).isChecked());
-  console.log("PASS signed-out gating, reload, settings-only upload, restored selection, local search and records retained");
+  console.log("PASS signed-out gating, missing backup, custom names in solves and preview, preferences-only upload and auto restore");
 
   await button("新打乱").click();
   await ready.waitFor();
@@ -142,7 +178,7 @@ try {
   await page.locator(".fp-timer-running").waitFor();
   await page.keyboard.press("Space");
   await history(13).waitFor();
-  await results.getByText("桶 / 桶 (奇)").waitFor();
+  await results.getByText("油桶 / 油桶 (奇)").waitFor();
   assert.equal(await button("熟练").getAttribute("aria-pressed"), "false");
   await ready.waitFor();
   await history(13).click();
@@ -163,9 +199,46 @@ try {
   await history(1).waitFor();
   await ready.waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(reads, 3);
+  const unchanged = page.waitForResponse(isConfig);
+  await page.reload();
+  await (await unchanged).finished();
+  await results.getByText("油桶 / 油桶 (奇)").waitFor();
+  await button("计时器选项").click();
+  assert.equal(await dialog.getByRole("combobox").inputValue(), "0");
+  assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
+  await dialog.locator('[data-part="close-trigger"]').click();
+  backup = { ...cloud, customNames: { Barrel: false } };
+  const malformed = page.waitForResponse(isConfig);
+  await page.reload();
+  await malformed;
+  await results.getByText("油桶 / 油桶 (奇)").waitFor();
+  backup = { ...cloud, customNames: { Barrel: "旧名称" } };
+  let release;
+  delayRead = new Promise(resolve => { release = resolve; });
+  const waiting = page.waitForRequest(isConfig);
+  await page.reload();
+  await waiting;
+  await button("自定义形态名称").click();
+  await page.getByRole("textbox", { name: "Barrel" }).fill("本机");
+  await button("保存").click();
+  const delayed = page.waitForResponse(isConfig);
+  release();
+  await (await delayed).finished();
+  await history(1).click();
+  await dialog.getByText("本机 / 本机 (奇)").waitFor();
+  await dialog.locator('[data-part="close-trigger"]').click();
+  assert.equal(reads, 6);
+  // Deleting only the local settings must not let an orphaned sync marker hide the backup.
+  backup = { ...cloud, caseNameStyle: "custom", customNames: { Barrel: "油桶" } };
+  await page.evaluate(() => localStorage.removeItem("cubing.pro.csp-practice.settings.v1"));
+  await page.reload();
+  await results.getByText("油桶 / 油桶 (奇)").waitFor();
+  await history(1).waitFor();
+  assert.equal(reads, 7);
   assert.equal(writes.length, 1);
   assert.deepEqual(errors, []);
-  console.log("PASS inspection, hold, parity-specific ratings, clear, touch timing and no automatic uploads");
+  console.log("PASS inspection, parity ratings, touch timing, invalid and late backups, no automatic uploads");
 } finally {
   await browser.close();
 }

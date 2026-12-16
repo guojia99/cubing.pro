@@ -32,12 +32,13 @@ type Props = {
   newScramble: () => void;
   repeat: (item: CspPracticeItem) => void;
   displayCaseName: (name: string, variant?: string) => string;
+  onOpenOptions: () => void;
   onSettingsChange: (settings: CspSettings, restored?: boolean) => void;
 };
 
 export default function CspTrainer({
   timer, question, items, settings, levels, rate, loading, canDraw, status,
-  newScramble, repeat, displayCaseName, onSettingsChange,
+  newScramble, repeat, displayCaseName, onOpenOptions, onSettingsChange,
 }: Props) {
   const { t, tf } = useI18n();
   const state = useSyncExternalStore(timer.subscribe, timer.getSnapshot, timer.getSnapshot);
@@ -111,7 +112,7 @@ export default function CspTrainer({
       </Button>
       <HStack gap="1">
         <Button size="sm" variant="ghost" aria-label={t("algs.practice.timerOptions")} title={t("algs.practice.timerOptions")}
-          disabled={locked || !items.length} onClick={() => setDialog("options")}>
+          disabled={locked || !items.length} onClick={() => { onOpenOptions(); setDialog("options"); }}>
           <LuSlidersHorizontal /><Box as="span" hideBelow="md">{t("algs.practice.timerOptions")}</Box>
         </Button>
         <Button size="sm" variant="ghost" aria-pressed={fullscreen} aria-label={t(fullscreen ? "algs.practice.exitFullscreen" : "algs.practice.fullscreen")}

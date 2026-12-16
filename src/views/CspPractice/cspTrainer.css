@@ -1,5 +1,6 @@
 /* Use the shared practice clock without bringing the library's dark stage into the tool. */
 .csp-trainer, .csp-dialog {
+  overflow-wrap: anywhere;
   --stage-muted: var(--muted-foreground);
   --stage-accent: var(--accent);
   --fp-ink: var(--foreground);

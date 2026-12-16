@@ -5,9 +5,11 @@ import {
 } from "@/services/cubing-pro/algs/formulaPracticeHistory";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
 import { PracticeTimer } from "@/views/Algs/components/formulaPracticeTimer";
+import { cspLayers, CUSTOM_NAME_LIMIT, type CspCustomNames } from "./caseNames";
 
 export const CSP_SCOPE = [LOCAL_PRACTICE_CUBE, "CSP"] as const;
 export const SETTINGS_KEY = "cubing.pro.csp-practice.settings.v1";
+const LAST_SYNC_KEY = `${SETTINGS_KEY}.last-sync`;
 
 export type CspPracticeItem = {
   id: string;
@@ -25,42 +27,79 @@ export type ScrambleStatus = "idle" | "new" | "repeat" | "error";
 export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & {
   mode: "slices" | "shapes";
   parity: "all" | "Odd" | "Even";
-  caseNameStyle: "original" | "translated";
+  caseNameStyle: "original" | "translated" | "custom";
+  customNames: CspCustomNames;
   search: string;
   selectedIds: Set<string>;
 };
 
 export const DEFAULT_SETTINGS: CspSettings = {
-  mode: "slices", parity: "all", caseNameStyle: "original", search: "", selectedIds: new Set(),
+  mode: "slices", parity: "all", caseNameStyle: "original", customNames: {}, search: "", selectedIds: new Set(),
   holdMs: 0, inspection: false,
 };
 
 // Explicit allowlist: even the free-text search stays on this device. Never use
 // the algorithm library backup here: that format includes solves and ratings.
-export function cloudSettings({ mode, parity, caseNameStyle, selectedIds, holdMs, inspection }: CspSettings) {
-  return { version: 1, mode, parity, caseNameStyle, selectedIds: [...selectedIds], holdMs, inspection };
+export function cloudSettings({ mode, parity, caseNameStyle, customNames, selectedIds, holdMs, inspection }: CspSettings) {
+  return { version: 1, mode, parity, caseNameStyle, customNames, selectedIds: [...selectedIds], holdMs, inspection };
 }
 
-export function parseSettings(raw: string, items: Pick<CspPracticeItem, "id">[], cloud = false): CspSettings {
+/** Compare the last successful transfer for this account, so an unchanged backup
+ * cannot overwrite newer local edits on every visit. Manual downloads always apply. */
+export function rememberCloudSync(userId: number, raw: string): boolean {
+  const snapshot = `${userId}:${raw}`;
+  try {
+    if (localStorage.getItem(LAST_SYNC_KEY) === snapshot) return false;
+    localStorage.setItem(LAST_SYNC_KEY, snapshot);
+  } catch {
+    // Sync still works without browser storage.
+  }
+  return true;
+}
+
+type Catalog = Pick<CspPracticeItem, "id" | "shapeName">[];
+
+/** Only store a name for a single layer from the full catalog, independent of parity or position. */
+export function cleanCustomNames(value: unknown, items: Catalog, strict = false): CspCustomNames {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    if (strict) throw new ClientMessageError("shared.error.backupFormat");
+    return {};
+  }
+  const layers = new Set(items.flatMap(item => cspLayers(item.shapeName)));
+  const names: [string, string][] = [];
+  for (const [id, name] of Object.entries(value)) {
+    if (!layers.has(id)) continue;
+    if (typeof name !== "string" || name.length > CUSTOM_NAME_LIMIT || /[\r\n]/.test(name)) {
+      if (strict) throw new ClientMessageError("shared.error.backupFormat");
+      continue;
+    }
+    if (name.trim()) names.push([id, name.trim()]);
+  }
+  return Object.fromEntries(names);
+}
+
+/** Pass current settings when restoring a cloud backup. Older backups have no layer names. */
+export function parseSettings(raw: string, items: Catalog, local?: CspSettings): CspSettings {
   let data: Partial<Record<keyof CspSettings | "version", unknown>>;
   try {
     data = JSON.parse(raw);
   } catch {
     throw new ClientMessageError("shared.error.backupFormat");
   }
-  if (!data || typeof data !== "object" || Array.isArray(data) || (cloud && (
+  if (!data || typeof data !== "object" || Array.isArray(data) || (local && (
     data.version !== 1 || !Array.isArray(data.selectedIds) || data.selectedIds.some(id => typeof id !== "string")
     || (data.mode !== "shapes" && data.mode !== "slices")
     || (data.parity !== "all" && data.parity !== "Odd" && data.parity !== "Even")
-    || (data.caseNameStyle !== "translated" && data.caseNameStyle !== "original")
+    || (data.caseNameStyle !== "translated" && data.caseNameStyle !== "original" && data.caseNameStyle !== "custom")
     || (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550) || typeof data.inspection !== "boolean"
   ))) throw new ClientMessageError("shared.error.backupFormat");
   const ids = new Set(Array.isArray(data.selectedIds) ? data.selectedIds : []);
   return {
     mode: data.mode === "shapes" ? "shapes" : "slices",
     parity: data.parity === "Odd" || data.parity === "Even" ? data.parity : "all",
-    caseNameStyle: data.caseNameStyle === "translated" ? "translated" : "original",
-    search: !cloud && typeof data.search === "string" ? data.search : "",
+    caseNameStyle: data.caseNameStyle === "translated" || data.caseNameStyle === "custom" ? data.caseNameStyle : "original",
+    customNames: data.customNames === undefined ? local?.customNames ?? {} : cleanCustomNames(data.customNames, items, !!local),
+    search: local?.search ?? (typeof data.search === "string" ? data.search : ""),
     selectedIds: new Set(items.map(item => item.id).filter(id => ids.has(id))),
     holdMs: data.holdMs === 300 || data.holdMs === 550 ? data.holdMs : 0,
     inspection: data.inspection === true,

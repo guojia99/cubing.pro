@@ -9,6 +9,7 @@ import {
   Flex,
   HStack,
   Heading,
+  IconButton,
   Input,
   SegmentGroup,
   SimpleGrid,
@@ -16,22 +17,25 @@ import {
   Text,
   VStack,
 } from "@chakra-ui/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { LuStar } from "react-icons/lu";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type SetStateAction } from "react";
+import { LuPencil, LuStar } from "react-icons/lu";
 
 import { toaster } from "@/components/ui/toaster";
+import { useAuth } from "@/contexts/AuthProvider";
 import { getFormulaProficiency, setFormulaProficiency, type ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
+import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
 import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
-import { normalizeCspSearch, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
+import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
 import type { CspScrambleRequest } from "./scramble";
 
+import CspNameEditor from "./CspNameEditor";
 import CspTrainer from "./CspTrainer";
 import {
-  cloudSettings, createCspTimer, CSP_SCOPE, DEFAULT_SETTINGS, parseSettings, SETTINGS_KEY,
+  cloudSettings, createCspTimer, CSP_SCOPE, DEFAULT_SETTINGS, parseSettings, rememberCloudSync, SETTINGS_KEY,
   type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus,
 } from "./practice";
 
@@ -87,8 +91,9 @@ function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-function CaseSwitch<T extends string>({ label, value, options, onChange, disabled }: {
+function CaseSwitch<T extends string>({ label, value, options, onChange, disabled, action }: {
   label: string;
+  action?: ReactNode;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -96,7 +101,10 @@ function CaseSwitch<T extends string>({ label, value, options, onChange, disable
 }) {
   return (
     <VStack gap="1.5" align="stretch" minW={0}>
-      <Text as="span" textAlign="center" fontSize="xs" color="fg.muted" fontWeight="medium">{label}</Text>
+      <HStack justify="center" gap="1" minH="6">
+        <Text as="span" textAlign="center" fontSize="xs" color="fg.muted" fontWeight="medium">{label}</Text>
+        {action}
+      </HStack>
       <SegmentGroup.Root
         aria-label={label}
         value={value}
@@ -124,7 +132,7 @@ function CaseSwitch<T extends string>({ label, value, options, onChange, disable
             cursor="pointer"
             _checked={{ color: "segment.fg.selected", fontWeight: "semibold" }}
           >
-            <SegmentGroup.ItemText>{item.label}</SegmentGroup.ItemText>
+            <SegmentGroup.ItemText overflowWrap="anywhere">{item.label}</SegmentGroup.ItemText>
             <SegmentGroup.ItemHiddenInput />
           </SegmentGroup.Item>
         ))}
@@ -199,9 +207,21 @@ const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, ch
 
 export function CspPracticeView() {
   const { locale, t, tf } = useI18n();
+  const userId = useAuth().currentUser?.id;
   const [items, setItems] = useState<CspPracticeItem[]>([]);
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const { selectedIds, mode, parity, caseNameStyle, search } = settings;
+  const [settings, restoreSettings] = useState(DEFAULT_SETTINGS);
+  const { selectedIds, mode, parity, caseNameStyle, customNames, search } = settings;
+  const [editingNames, setEditingNames] = useState(false);
+  const [syncOnEntry, setSyncOnEntry] = useState(true);
+  const loadedLocalSettings = useRef(false);
+  const setSettings = useCallback((next: SetStateAction<CspSettings>) => {
+    setSyncOnEntry(false);
+    restoreSettings(next);
+  }, []);
+  const editNames = () => {
+    setSyncOnEntry(false);
+    setEditingNames(true);
+  };
   const [timer] = useState(createCspTimer);
   const locked = useSyncExternalStore(timer.subscribe, () => timer.isBlocked(), () => false);
   const [levels, setLevels] = useState<Record<string, ProficiencyLevel>>({});
@@ -229,7 +249,10 @@ export function CspPracticeView() {
         // Restore from the full catalog, including selections hidden by parity or search.
         try {
           const saved = localStorage.getItem(SETTINGS_KEY);
-          if (saved) setSettings(parseSettings(saved, loadedItems));
+          if (saved) {
+            restoreSettings(parseSettings(saved, loadedItems));
+            loadedLocalSettings.current = true;
+          }
         } catch {
           // Missing storage access or corrupt preferences should not block practice.
         }
@@ -243,6 +266,21 @@ export function CspPracticeView() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!syncOnEntry || !userId || !items.length) return;
+    // Restore once after both auth and the full catalog are ready. Local edits,
+    // starting practice or leaving the page invalidate a slow response.
+    let active = true;
+    void getUserKv(USER_KV_KEYS.csp_practice_config).then(({ value }) => {
+      if (!active || !value) return;
+      const restored = parseSettings(value, items, settings);
+      if (rememberCloudSync(userId, value) || !loadedLocalSettings.current) setSettings(restored);
+    }).catch(() => {
+      // No backup, offline or invalid backup: continue with the browser preferences.
+    });
+    return () => { active = false; };
+  }, [userId, items, settings, syncOnEntry, setSettings]);
 
   useEffect(() => {
     // Never replace saved selections with the empty initial state or a failed catalog load.
@@ -281,20 +319,16 @@ export function CspPracticeView() {
     [parityItems],
   );
   const displayCaseName = useCallback((name: string, variant = "") => {
-    const translated = caseNameStyle === "translated";
-    const displayedName = translated ? translateCspCaseName(name, locale) : name;
+    const translated = caseNameStyle !== "original";
+    const displayedName = translated ? translateCspCaseName(name, locale, caseNameStyle === "custom" ? customNames : undefined) : name;
     const displayedVariant = translated ? translateCspCaseVariant(variant, locale) : variant;
     return `${displayedName}${displayedVariant ? ` (${displayedVariant})` : ""}`;
-  }, [caseNameStyle, locale]);
-  const normalizedSearch = normalizeCspSearch(search);
+  }, [caseNameStyle, customNames, locale]);
   const filteredShapeGroups = useMemo(
-    () => normalizedSearch
-      ? shapeGroups.filter((group) => (
-        group.name.toLowerCase().includes(normalizedSearch)
-        || translateCspCaseName(group.name, locale).toLowerCase().includes(normalizedSearch)
-      ))
+    () => search.trim()
+      ? shapeGroups.filter(group => matchesCspName(group.name, search, locale, customNames))
       : shapeGroups,
-    [locale, normalizedSearch, shapeGroups],
+    [locale, customNames, search, shapeGroups],
   );
   const selectedCount = mode === "slices"
     ? selectedItems.length
@@ -319,11 +353,12 @@ export function CspPracticeView() {
       }
       return { ...prev, selectedIds: next };
     });
-  }, []);
+  }, [setSettings]);
 
   const requestScramble = useCallback((item: CspPracticeItem, action: "new" | "repeat") => {
     // Only one outstanding request, including Space presses before React re-renders.
     if (timer.isBlocked() || worker.current?.onmessage) return;
+    setSyncOnEntry(false);
     setScrambleStatus(action);
     const fail = () => {
       worker.current?.terminate();
@@ -374,6 +409,7 @@ export function CspPracticeView() {
         status={scrambleStatus} newScramble={newScramble}
         repeat={(item) => requestScramble(item, "repeat")}
         displayCaseName={displayCaseName}
+        onOpenOptions={() => setSyncOnEntry(false)}
         onSettingsChange={(next, restored) => {
           if (restored) setQuestion(null);
           setSettings(next);
@@ -388,7 +424,7 @@ export function CspPracticeView() {
               {tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}
             </Text>
           </Flex>
-          <SimpleGrid columns={{ base: 1, md: 3 }} w="full" maxW={{ base: "22rem", md: "52rem" }} mx="auto" gap={{ base: "2", md: "4" }}>
+          <SimpleGrid templateColumns={{ base: "1fr", md: "1fr 1fr 1.3fr" }} w="full" maxW={{ base: "22rem", md: "58rem" }} mx="auto" gap={{ base: "2", md: "4" }}>
             <CaseSwitch<CspSettings["mode"]>
               label={t("csp.practice.classification")}
               value={mode}
@@ -412,10 +448,17 @@ export function CspPracticeView() {
             <CaseSwitch<CspSettings["caseNameStyle"]>
               label={t("csp.practice.caseNameStyle")}
               value={caseNameStyle}
-              onChange={caseNameStyle => setSettings({ ...settings, caseNameStyle })}
+              disabled={!items.length}
+              action={<IconButton aria-label={t("csp.practice.editNames")} title={t("csp.practice.editNames")}
+                size="2xs" variant="ghost" disabled={!items.length} onClick={editNames}><LuPencil /></IconButton>}
+              onChange={caseNameStyle => {
+                if (caseNameStyle === "custom" && !Object.keys(customNames).length) editNames();
+                else setSettings({ ...settings, caseNameStyle });
+              }}
               options={[
                 { value: "original", label: t("csp.practice.caseNameOriginal") },
                 { value: "translated", label: t("csp.practice.caseNameTranslated") },
+                { value: "custom", label: t("csp.practice.caseNameCustom") },
               ]}
             />
           </SimpleGrid>
@@ -521,6 +564,11 @@ export function CspPracticeView() {
           )}
         </Card.Body>
       </Card.Root>
+      <CspNameEditor open={editingNames} names={customNames} items={items} onClose={() => setEditingNames(false)}
+        onSave={names => {
+          setSettings({ ...settings, customNames: names, caseNameStyle: "custom" });
+          setEditingNames(false);
+        }} />
     </VStack>
   );
 }

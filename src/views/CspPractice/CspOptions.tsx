@@ -7,7 +7,7 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { useI18n } from "@/contexts/I18nProvider";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
 import { USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
-import { cloudSettings, parseSettings, type CspPracticeItem, type CspSettings } from "./practice";
+import { cloudSettings, parseSettings, rememberCloudSync, type CspPracticeItem, type CspSettings } from "./practice";
 
 export default function CspOptions({ settings, items, onChange }: {
   settings: CspSettings;
@@ -42,15 +42,19 @@ export default function CspOptions({ settings, items, onChange }: {
     </Flex>
     <Separator />
     <Text fontWeight="semibold">{t("algs.cloud.title")}</Text>
+    {currentUser?.id && <Text color="fg.muted">{t("csp.practice.cloudHint")}</Text>}
     <Text color="fg.muted">{t("csp.practice.localOnly")}</Text>
     {currentUser?.id ? <UserCloudKvPanel
       embedded kvKey={USER_KV_KEYS.csp_practice_config}
       uploadButtonText={t("algs.cloud.upload")} syncButtonText={t("algs.cloud.sync")}
       getPayloadForUpload={() => JSON.stringify(cloudSettings(settings))}
+      onUploaded={raw => rememberCloudSync(currentUser.id, raw)}
       applyCloudPayload={raw => {
         // Don't replace a new question if the user left settings during a download.
         if (!open.current) throw new ClientMessageError("shared.cloud.syncFailed");
-        onChange({ ...parseSettings(raw, items, true), search: settings.search }, true);
+        const restored = parseSettings(raw, items, settings);
+        rememberCloudSync(currentUser.id, raw);
+        onChange(restored, true);
       }}
     /> : <Text color="fg.muted">{t("algs.cloud.loginHint")}</Text>}
   </VStack>;
