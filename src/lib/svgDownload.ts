@@ -16,7 +16,7 @@ function exportableSvg(svg: SVGSVGElement, size: SvgSize): { markup: string; wid
   return { markup: new XMLSerializer().serializeToString(clone), width, height };
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
+export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   try {

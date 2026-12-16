@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSuneLabel } from "../utils/twoByTwoCategories";
+
 import {
   Box,
   Button,
@@ -147,7 +149,7 @@ export default function AlgsModal({
   }, []);
 
   const diagramName = useMemo(
-    () => [cube, setName, groupName, alg ? getAlgDisplayName(alg, locale) : ""].filter(Boolean).join("-"),
+    () => [cube, setName, groupName, alg ? getAlgDisplayName(alg, locale, setName) : ""].filter(Boolean).join("-"),
     [cube, setName, groupName, alg, locale],
   );
 
@@ -337,7 +339,7 @@ export default function AlgsModal({
             py="10px"
           >
             <Dialog.Title fontSize="15px" lineHeight={1.5} fontWeight="semibold" minW={0} overflowWrap="anywhere">
-              {alg ? getAlgDisplayName(alg, locale) : ""}
+              {alg ? getAlgDisplayName(alg, locale, setName) : ""}
             </Dialog.Title>
             <Dialog.CloseTrigger asChild>
               <CloseButton className="algs-formula-detail-modal__close" size="sm" flexShrink={0}>
@@ -359,7 +361,7 @@ export default function AlgsModal({
             {!alg ? null : (
               <Box className="algs-formula-detail-modal__layout">
                 <VStack className="algs-formula-detail-modal__preview" gap={3} align="stretch" minW={0}>
-                <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {groupName}</Text>
+                <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {formatSuneLabel(groupName, setName)}</Text>
 
                 {(setupLoading || diagramSetup !== null || (variantReady && !prepared)) && (
                   <Box>

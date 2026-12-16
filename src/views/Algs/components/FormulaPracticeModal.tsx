@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSuneLabel } from "../utils/twoByTwoCategories";
+
 import { Button, CloseButton, Dialog } from "@chakra-ui/react";
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuEye, LuEyeOff, LuHistory, LuInfo, LuMaximize2, LuMinimize2, LuSlidersHorizontal, LuStar, LuTimer, LuTrash2 } from "react-icons/lu";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -173,8 +175,8 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     cube, classId, groupName: item?.groupName, formulas: item?.alg.algs ?? [], scrambles: item?.alg.scrambles, removeInitialAuf,
   });
   const scramble = prepared?.setup ?? "";
-  const answerParts = useMemo(() => item?.alg.algs.map((formula) => splitInitialAuf(cube, classId, formula, removeInitialAuf)).filter((parts) => parts.formula) ?? [], [cube, classId, item, removeInitialAuf]);
-  const question: PreparedQuestion | null = prepared && item ? { scramble, algs: item.alg.algs.filter((formula) => formula.trim()) } : null;
+  const answerParts = prepared?.parts.formula ? [prepared.parts] : [];
+  const question: PreparedQuestion | null = prepared && item ? { scramble, algs: answerParts.map(({ formula }) => formula) } : null;
   const running = state.phase === "running";
   const canTime = open && view === "main" && snapshotMatches && !actionBusy && question !== null;
   const controls = useRef({ canTime, question });
@@ -507,7 +509,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
                 <div className="fp-question">
                   <div className="fp-question-caption">
                     <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span>
-                    <span title={item ? `${item.setName} / ${item.groupName}` : ""}>{item?.alg.name}</span>
+                    <span title={item ? `${item.setName} / ${item.groupName}` : ""}>{item && formatSuneLabel(item.alg.name, item.setName)}</span>
                   </div>
                   <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : t("algs.formulaPractice.noScramble")}</p>
                 </div>
@@ -521,7 +523,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
                   previousTime={records[0]?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined} />
               </div>
               {answerVisible && item && !active && <div className="fp-answer-content" role="status">
-                <h3>{t("algs.practice.answer")} · {item.alg.name}</h3>
+                <h3>{t("algs.practice.answer")} · {formatSuneLabel(item.alg.name, item.setName)}</h3>
                 {answerParts.map((parts, index) => <p className="fp-alg" key={index}><FormulaWithAuf parts={parts} /></p>)}
               </div>}
               <div className="fp-controls">

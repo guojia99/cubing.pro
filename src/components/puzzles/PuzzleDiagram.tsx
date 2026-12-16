@@ -88,7 +88,7 @@ export default function PuzzleDiagram({
   const host = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const key = JSON.stringify([cube, classId, setName, groupName, formula, scramble, stateSource, solvedSetup, preferences.bottom, preferences.front, netView]);
+  const key = JSON.stringify([cube, classId, setName, groupName, formula, scramble, stateSource, solvedSetup, preferences.bottom, preferences.front, preferences.palette, netView]);
   const prepared = result?.key === key ? result.prepared : undefined;
   const error = result?.key === key ? result.unsupported ? extra(locale, "puzzleExtra.unsupported") : result.error : undefined;
   const twoLayer = prepared?.puzzle === "2x2x2";

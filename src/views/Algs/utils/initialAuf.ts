@@ -46,7 +46,7 @@ function splitSquare1(source: string): InitialAufParts | null {
 
 function aufMoveLength(source: string): number {
   const match = MOVE_RE.exec(source);
-  if (!match || match[1] || match[2] !== "U" || match[3]) return 0;
+  if (!match || match[1] || !/[Uy]/.test(match[2]) || match[3]) return 0;
   const rest = source.slice(match[0].length);
   if (/^[a-zA-Z]/.test(rest) && !MOVE_RE.test(rest)) return 0;
   // Accept the imported library's alternate U'2 spelling and grip marks.
@@ -72,8 +72,8 @@ function aufGroupLength(source: string): number {
   return group[0].length;
 }
 
-function splitUps(source: string): InitialAufParts | null {
-  const start = /^\s*(?:y(?:[‘’′']\d+|\d*[‘’′']?)[↑↓·]*\s*)*/.exec(source)![0].length;
+function splitTopAdjustments(source: string): InitialAufParts | null {
+  const start = source.length - source.trimStart().length;
   let end = start;
   while (end < source.length) {
     const rest = source.slice(end);
@@ -84,18 +84,13 @@ function splitUps(source: string): InitialAufParts | null {
   return end > start && source.slice(end).trim() ? splitAt(source, start, end) : null;
 }
 
-export function splitInitialAuf(cube: string, classId: string, rawFormula: string, removeInitialAuf = true): InitialAufParts {
+export function splitInitialAuf(cube: string, _classId: string, rawFormula: string, removeInitialAuf = true): InitialAufParts {
   const unchanged = { formula: rawFormula, beforeAuf: "", leadingAuf: "", afterAuf: rawFormula };
   if (!removeInitialAuf) return unchanged;
 
   const puzzle = cube.toLowerCase().replace(/[\s_-]/g, "");
-  const category = classId.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (puzzle === "sq1" || puzzle === "square1") return splitSquare1(rawFormula) ?? unchanged;
 
-  // Last-slot turns can move the pieces being inserted. Keep them executable.
-  const lastSlot = /^(?:f2l|advancedf2l|advf2l|psf2l|pseudoslotting|zbls|vls|sbls|cls|wv|sv|ls\d*|eg[12]ls|egls[12]?)$/;
-  if (lastSlot.test(category)) return unchanged;
-
   const topLayer = /^(?:2x2(?:x2)?|3x3(?:x3)?(?:oh)?|([4-7])x\1(?:x\1)?|222|333(?:oh)?|444|555|666|777|bigcube|minx|megaminx)$/;
-  return topLayer.test(puzzle) ? splitUps(rawFormula) ?? unchanged : unchanged;
+  return topLayer.test(puzzle) ? splitTopAdjustments(rawFormula) ?? unchanged : unchanged;
 }

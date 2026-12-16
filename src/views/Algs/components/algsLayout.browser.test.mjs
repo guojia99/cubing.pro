@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PDFDocument } from 'pdf-lib';
+import { unzipSync } from 'fflate';
 import { Alg } from 'cubing/alg';
 import { cube3x3x3 } from 'cubing/puzzles';
 import { chromium } from 'playwright';
@@ -33,6 +36,9 @@ try {
     localStorage.setItem('algs_use_visualcube_renderer', '0');
     localStorage.setItem('algs_columns_per_row_by_repo', JSON.stringify({ '333::PLL': 8 }));
     localStorage.setItem('algs_formula_font_size', '18');
+    const key = '333-PLL-Main-Group_B-Case_18';
+    localStorage.setItem(`algs_custom_${key}`, JSON.stringify(["U y R2 F2 R2"]));
+    localStorage.setItem('algs_user_selection', JSON.stringify({ [key]: { source: 'custom', index: 0 } }));
     localStorage.setItem('algs-layout-seeded', '1');
   }, formulaWithAuf);
   await page.goto(`${origin}/algs/333/PLL/`, { waitUntil: 'domcontentloaded' });
@@ -142,10 +148,15 @@ try {
   const aufSwitch = drawer.getByRole('checkbox', { name: '移除公式起手 AUF', exact: true });
   const firstFormula = page.locator('.algs-formula-card').first().locator('.algs-formula-card-formula');
   assert.equal(await aufSwitch.isChecked(), true, 'initial AUF removal is enabled by default');
-  assert.equal(await firstFormula.locator('span > span').count(), 1, 'the removed leading AUF remains visible as a separate segment');
+  assert.equal(await firstFormula.innerText(), formulaWithAuf.slice(3), 'the displayed formula matches the copied formula');
+  const yellow = drawer.locator('input[type=color][aria-label=黄色]');
+  assert.equal(await drawer.locator('input[type=color]').count(), 6);
+  const initialYellow = await yellow.inputValue();
+  await yellow.fill('#a21fea');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('algs_puzzle_preferences_v1'))?.palette?.yellow === '#a21fea');
   await aufSwitch.press('Space');
   await page.waitForFunction(() => localStorage.getItem('algs_remove_initial_auf') === '0');
-  assert.equal(await firstFormula.locator('span > span').count(), 0, 'disabling AUF removal restores the original formula text');
+  assert.equal(await firstFormula.innerText(), formulaWithAuf, 'disabling AUF removal restores the original formula text');
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await page.locator('.algs-formula-card').first().click();
@@ -157,6 +168,7 @@ try {
   const persistedAufSwitch = drawer.getByRole('checkbox', { name: '移除公式起手 AUF', exact: true });
   await persistedAufSwitch.waitFor();
   assert.equal(await persistedAufSwitch.isChecked(), false, 'AUF preference persists after reload');
+  assert.equal(await yellow.inputValue(), '#a21fea', 'custom sticker color persists across reloads');
   await persistedAufSwitch.press('Space');
   await page.waitForFunction(() => localStorage.getItem('algs_remove_initial_auf') === '1');
   await drawer.getByRole('tab', { name: '练习工具' }).click();
@@ -188,6 +200,61 @@ try {
   const searched = await measure();
   assert.ok(searched.grids[0].cards[0].width < searched.grids[0].width, 'a partial row keeps the common card width instead of stretching one card');
   await page.getByRole('searchbox').fill('');
+
+  async function download(format, count, extension) {
+    await header.getByRole('button', { name: '导出公式' }).click();
+    const dialog = page.getByRole('dialog', { name: '导出公式' });
+    await dialog.getByText(`当前筛选的 ${count} 个情况`).waitFor();
+    const pending = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: format }).click();
+    const file = await pending;
+    assert.ok(file.suggestedFilename().endsWith(extension), file.suggestedFilename());
+    await dialog.waitFor({ state: 'hidden' });
+    return readFile(await file.path());
+  }
+  await page.waitForFunction(() => document.querySelectorAll('.algs-formula-card').length === 19);
+  const pdf = await PDFDocument.load(await download(/PDF/, 19, '.pdf'));
+  assert.ok(pdf.getPageCount() > 1);
+  const pngs = Object.values(unzipSync(await download(/PNG/, 19, '.zip')));
+  assert.equal(pngs.length, pdf.getPageCount());
+  const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (const png of pngs) assert.deepEqual([...png.slice(0, 8)], pngSignature);
+  await page.getByRole('searchbox').fill('Case 18');
+  await page.waitForFunction(() => document.querySelectorAll('.algs-formula-card').length === 1);
+  assert.equal(await firstFormula.innerText(), 'R2 F2 R2');
+  // Check the text being painted as well as the actual pixels encoded in the file.
+  await page.evaluate(() => {
+    window.exportText = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      window.exportText.push(args[0]);
+      return fillText.apply(this, args);
+    };
+  });
+  const single = await download(/PNG/, 1, '.png');
+  assert.deepEqual([...single.slice(0, 8)], pngSignature);
+  assert.ok(await page.evaluate(() => window.exportText.includes('R2 F2 R2')), 'export uses the selected custom formula without initial AUF');
+  const palettePixels = await page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    image.close();
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 0xa2 && pixels[i + 1] === 0x1f && pixels[i + 2] === 0xea) count++;
+    }
+    return count;
+  }, single.toString('base64'));
+  assert.ok(palettePixels > 100, 'the exported diagram contains the custom sticker color');
+  await page.getByRole('searchbox').fill('');
+  await config.click();
+  await drawer.getByRole('button', { name: '恢复默认配色' }).click();
+  assert.equal(await yellow.inputValue(), initialYellow);
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({ state: 'hidden' });
 
   for (const columns of [2, 4, 8]) {
     await page.evaluate((columns) => {

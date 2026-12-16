@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSuneLabel } from "../utils/twoByTwoCategories";
+
 import { Box, Text, VStack, HStack } from "@chakra-ui/react";
 import { useMemo } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -104,7 +106,7 @@ export default function AlgsFilterPanel({
                             onClick={() => onGroupToggle(key)}
                           >
                             <span className="algs-filter-check" aria-hidden="true" />
-                            <span className="algs-filter-label">{gName}</span>
+                            <span className="algs-filter-label">{formatSuneLabel(gName, setName)}</span>
                           </button>
                         );
                       })}
@@ -153,7 +155,7 @@ export default function AlgsFilterPanel({
                         if (algs.length === 0) return null;
                         return (
                           <Box key={buildGroupKey(setName, gName)} mb={2}>
-                            <Text fontSize="2xs" color="fg.muted" mb={1}>{gName}</Text>
+                            <Text fontSize="2xs" color="fg.muted" mb={1}>{formatSuneLabel(gName, setName)}</Text>
                             <div className="algs-filter-grid">
                               {algs.map((alg) => {
                                 const fKey = `${setName}:${gName}:${alg.name}`;
@@ -164,11 +166,11 @@ export default function AlgsFilterPanel({
                                     type="button"
                                     className="algs-filter-choice"
                                     aria-pressed={visible}
-                                    title={alg.name}
+                                    title={formatSuneLabel(alg.name, setName)}
                                     onClick={() => onFormulaToggle(fKey)}
                                   >
                                     <span className="algs-filter-check" aria-hidden="true" />
-                                    <span className="algs-filter-label">{alg.name}</span>
+                                    <span className="algs-filter-label">{formatSuneLabel(alg.name, setName)}</span>
                                   </button>
                                 );
                               })}

@@ -79,7 +79,9 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".algs-formula-card").filter({ hasText: "Exact case" }).click();
   await modal.waitFor();
-  await page.waitForFunction(() => document.querySelector(".algs-formula-detail-modal__preview")?.textContent.includes("U2 R2 F2"));
+  await page.waitForFunction(() => document.querySelector(".algs-formula-detail-modal__preview")?.textContent.includes("R2 F2"));
+  assert.ok(!(await preview.innerText()).includes("U2 R2 F2"), "custom preview removes the initial AUF");
+  assert.equal(JSON.parse((await snapshot())[2])[0], "U2 R2 F2", "preview preserves the raw saved formula");
   assert.deepEqual(errors, []);
   console.log("PASS exact variant, hidden target, no preference writes, close, query changes, history and translated failures");
 } finally {

@@ -4,6 +4,7 @@ import { cube2x2x2, puzzles } from "cubing/puzzles";
 import type { PuzzleID } from "cubing/twisty";
 import { normalizeLibraryNotation, normalizeLibrarySetup } from "./libraryNotation";
 import { normalizeSquare1Notation, splitSquare1Annotation } from "./square1Notation";
+import { orientTwoByTwo } from "./twoByTwoFrame";
 import { usesTwoByTwo3D } from "@/views/Algs/utils/twoByTwoCategories";
 
 const NATIVE_SETUP_PREFIX = "// cubing-pro:native\n";
@@ -132,7 +133,8 @@ export async function preparePuzzle(puzzle: PuzzleID, formula: string, scramble:
     if ((source === "scramble" && (scramble.trim() || identity)) || !formula.trim()) state = fromSetup();
     else {
       const setup = solution.invert();
-      state = { setup, pattern: applyPuzzleAlg(kpuzzle.defaultPattern(), setup, puzzle) };
+      const pattern = applyPuzzleAlg(kpuzzle.defaultPattern(), setup, puzzle);
+      state = puzzle === "2x2x2" ? await orientTwoByTwo(pattern, setup) : { setup, pattern };
     }
     // Playback must be legal from the exact displayed state, including SQ1 cuts.
     applyPuzzleAlg(state.pattern, solution, puzzle);

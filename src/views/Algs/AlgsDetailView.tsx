@@ -49,6 +49,7 @@ import {
 import { SetDiscussionButton, DiscussionButton, ForumScope } from "./forum/ForumScope";
 import AlgsFormulaCard from "./components/AlgsFormulaCard";
 import AlgsFormulaCardWide from "./components/AlgsFormulaCardWide";
+import FormulaExportDialog from "./components/FormulaExportDialog";
 import AlgsFilterPanel from "./components/AlgsFilterPanel";
 import AlgsPageSettingsPanel from "./components/AlgsPageSettingsPanel";
 import AlgsModal from "./components/AlgsModal";
@@ -76,7 +77,6 @@ import {
   setHideFormulaDiagram as persistHideFormulaDiagram,
   getRemoveInitialAuf,
   setRemoveInitialAuf as persistRemoveInitialAuf,
-  getAlgsSelection,
   buildAlgsKey,
 } from "./utils/storage";
 import {
@@ -86,6 +86,9 @@ import {
 } from "./utils/formulaFontFamily";
 import { useReleaseOverlayOnUnmount } from "@/lib/overlayCleanup";
 import { isVisualCubeCube } from "./utils/visualCubeCube";
+import { selectedFormula } from "./utils/selectedFormula";
+import { formatSuneLabel } from "./utils/twoByTwoCategories";
+import { splitInitialAuf } from "./utils/initialAuf";
 import { getAlgDisplayName } from "./utils/algDisplayName";
 import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
 import { collectVisibleFormulaKeys } from "./utils/algsFormulaFilter";
@@ -313,12 +316,15 @@ export function AlgsDetailView({ cube, classId }: Props) {
     return visibleGroups.flatMap((group) => {
       const algs = group.algs.filter((alg) => {
         const custom = getCustomAlgs(buildAlgsKey(cube, classId, group.setName, group.groupName, alg.name));
-        return [group.setName, group.groupName, alg.name, getAlgDisplayName(alg, locale), ...alg.algs, ...custom]
+        const formulas = [...alg.algs, ...custom];
+        return [group.setName, group.groupName, formatSuneLabel(group.groupName, group.setName), alg.name,
+          getAlgDisplayName(alg, locale, group.setName), ...formulas,
+          ...formulas.map((text) => splitInitialAuf(cube, classId, text, removeInitialAuf).formula)]
           .some((value) => value.toLocaleLowerCase().includes(query));
       });
       return algs.length ? [{ ...group, algs }] : [];
     });
-  }, [visibleGroups, deferredSearch, cube, classId, locale, refreshVersion]);
+  }, [visibleGroups, deferredSearch, cube, classId, locale, refreshVersion, removeInitialAuf]);
   const displayedCount = displayedGroups.reduce((count, group) => count + group.algs.length, 0);
 
   const settingsPreview = useMemo(() => {
@@ -334,20 +340,10 @@ export function AlgsDetailView({ cube, classId }: Props) {
         groupName: "",
       };
     }
-    const sel = getAlgsSelection(
-      buildAlgsKey(cube, classId, first.setName, first.groupName, first.alg.name),
-      first.alg,
-    );
-    const formulas = sel?.source === "custom"
-      ? getCustomAlgs(buildAlgsKey(cube, classId, first.setName, first.groupName, first.alg.name))
-      : first.alg.algs;
-    const idx = sel?.index ?? 0;
-    const formula = formulas[idx] ?? formulas[0] ?? "";
-    const scramble =
-      first.alg.scrambles?.[sel?.source === "custom" ? 0 : idx] ?? first.alg.scrambles?.[0] ?? "";
+    const { formula, scramble } = selectedFormula(cube, classId, first.setName, first.groupName, first.alg);
     return {
       formula,
-      name: getAlgDisplayName(first.alg, locale),
+      name: getAlgDisplayName(first.alg, locale, first.setName),
       imageSvg: first.alg.image ?? "",
       scramble,
       setName: first.setName,
@@ -586,9 +582,9 @@ export function AlgsDetailView({ cube, classId }: Props) {
               color="fg.muted"
               lineHeight="22px"
               truncate
-              title={group.groupName}
+              title={formatSuneLabel(group.groupName, group.setName)}
             >
-              {group.groupName}
+              {formatSuneLabel(group.groupName, group.setName)}
             </Heading>
             {group.groupId && <DiscussionButton kind="group" id={group.groupId} />}
             <Text fontSize="11px" lineHeight="22px" color="fg.muted" ml="auto" flexShrink={0}>
@@ -773,6 +769,8 @@ export function AlgsDetailView({ cube, classId }: Props) {
             <Button size="sm" fontSize="xs" colorPalette="brand" disabled={!allModalItems.length} onClick={() => setFormulaPracticeOpen(true)}>
               {t("algs.formulaPractice.title")}
             </Button>
+            <FormulaExportDialog cube={cube} classId={classId} title={data.name} groups={displayedGroups}
+              locale={locale} removeInitialAuf={removeInitialAuf} />
             <IconButton size="sm" variant="outline" aria-haspopup="dialog" aria-label={t("algs.config")} title={t("algs.config")} onClick={(event) => openSettings("appearance", event.currentTarget)}>
               <LuSettings aria-hidden="true" />
             </IconButton>
@@ -924,7 +922,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                               document.getElementById(anchor)?.scrollIntoView({ block: "start" });
                             });
                           }}>
-                            <span>{group.setName} · {group.groupName}</span><span>{group.algs.length}</span>
+                            <span>{group.setName} · {formatSuneLabel(group.groupName, group.setName)}</span><span>{group.algs.length}</span>
                           </a>
                         );
                       })}
@@ -1191,7 +1189,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                               transition="background 0.15s"
                             >
                               <Text fontSize="sm" color="fg.muted">
-                                {group.name}
+                                {formatSuneLabel(group.name, set.name)}
                               </Text>
                               <Badge
                                 variant="outline"

@@ -1,5 +1,6 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
 import type { Locale } from "@/i18n";
+import { formatSuneLabel } from "./twoByTwoCategories";
 
 function pickString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -16,7 +17,7 @@ function readLocalizedField(alg: AlgItem, keys: string[]): string | undefined {
 }
 
 /** 中文名优先字段；无则回退英文名 / `name`。 */
-export function getAlgDisplayName(alg: AlgItem, locale: Locale): string {
+function localizedName(alg: AlgItem, locale: Locale): string {
   const language = locale === "yue-Hant-HK" ? "yue" : locale.split("-")[0];
   const localized = readLocalizedField(alg, [
     `name_${locale}`, `name_${language}`, `name${language[0].toUpperCase()}${language.slice(1)}`,
@@ -42,4 +43,8 @@ export function getAlgDisplayName(alg: AlgItem, locale: Locale): string {
     return zh ?? en ?? fallback;
   }
   return en ?? zh ?? fallback;
+}
+
+export function getAlgDisplayName(alg: AlgItem, locale: Locale, setName = alg.name.split(" ")[0]): string {
+  return formatSuneLabel(localizedName(alg, locale), setName);
 }

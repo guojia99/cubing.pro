@@ -1,12 +1,13 @@
 "use client";
 
-import { Box, Field, Grid, NativeSelect, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Field, Flex, Grid, NativeSelect, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { useState } from "react";
 
 import { useI18n } from "@/contexts/I18nProvider";
 import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import {
   CUBE_COLORS,
+  CUBE_COLOR_HEX,
   cubeFaceColors,
   normalizePuzzlePreferences,
   usePuzzlePreferences,
@@ -100,6 +101,30 @@ export default function PuzzlePreferencesPanel() {
       <Text fontSize="xs" color="fg.muted">
         {extra(locale, "puzzleExtra.colorHint")}
       </Text>
+      <Flex align="center" justify="space-between" gap={2}>
+        <Text fontSize="sm" fontWeight="semibold">{extra(locale, "puzzleExtra.palette")}</Text>
+        <Button size="xs" variant="ghost" disabled={!preferences.palette} onClick={() => save({ ...preferences, palette: undefined })}>
+          {extra(locale, "puzzleExtra.resetPalette")}
+        </Button>
+      </Flex>
+      <SimpleGrid columns={{ base: 2, md: 3 }} gap={2}>
+        {CUBE_COLORS.map((color) => {
+          const hex = preferences.palette?.[color] ?? CUBE_COLOR_HEX[color];
+          return (
+            <Flex key={color} as="label" align="center" gap={2} cursor="pointer">
+              <input
+                type="color" aria-label={colorLabel(color)} value={hex}
+                style={{ width: 40, height: 36, cursor: "pointer", background: "transparent", border: 0 }}
+                onChange={(event) => save({ ...preferences, palette: { ...preferences.palette, [color]: event.target.value } })}
+              />
+              <Box>
+                <Text fontSize="xs">{colorLabel(color)}</Text>
+                <Text fontSize="xs" fontFamily="mono" color="fg.muted">{hex}</Text>
+              </Box>
+            </Flex>
+          );
+        })}
+      </SimpleGrid>
       <Box p={3} borderRadius="lg" borderWidth="1px" borderColor="border" bg="bg.muted">
         <Text fontSize="xs" color="fg.muted" mb={2}>
           {extra(locale, "puzzleExtra.colorPreview")}

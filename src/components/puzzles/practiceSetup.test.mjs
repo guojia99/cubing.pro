@@ -244,7 +244,7 @@ test('modal lazily prepares only the current question and discards stale setup r
       ['inverse:D2 R'], 'a stale inverse must not start a solver for the previous question');
     assert.equal(await page.locator('.fp-scramble').textContent(), 'independent:D2 R', 'a stale completion cannot replace the current setup');
     assert.deepEqual(await page.evaluate(() => window.setupDraft.algs.map(item => item.alg)), [
-      {name: 'Latest', algs: ['invalid', 'D2 R', 'L'], scrambles: [], custom: {preserve: true}},
+      {name: 'Latest', algs: ['invalid', 'D2 R', 'L'], scrambles: undefined, caseId: undefined, solutionIds: undefined, image: undefined, custom: {preserve: true}},
     ], 'session snapshots preserve metadata appended to each formula');
     await page.getByRole('button', {name: '题目详情', exact: true}).click();
     assert.deepEqual(await page.locator('.fp-detail .fp-alg').allTextContents(), ['D2 R'], 'the prepared answer comes from one valid library variant');

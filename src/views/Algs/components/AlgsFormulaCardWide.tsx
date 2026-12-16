@@ -3,8 +3,7 @@
 import { Box, Card, Text } from "@chakra-ui/react";
 import { useMemo } from "react";
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
-import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
-import { getAlgsSelection, buildAlgsKey } from "../utils/storage";
+import { selectedFormula } from "../utils/selectedFormula";
 import { getFormulaFontFamilyCSSValue, type FormulaFontFamilyId } from "../utils/formulaFontFamily";
 import { getAlgDisplayName } from "../utils/algDisplayName";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -52,24 +51,10 @@ export default function AlgsFormulaCardWide({
   onOpenModal,
 }: AlgsFormulaCardWideProps) {
   const { locale } = useI18n();
-  const storageKey = buildAlgsKey(cube, classId, setName, groupName, alg.name);
-  const selection = getAlgsSelection(storageKey, alg);
-
-  const activeSource = selection?.source ?? "library";
-  const selectedIdx = selection?.index ?? 0;
-  const libraryFormulas = alg.algs;
-  const customFormulas = useMemo(() => {
+  const { formulas, selectedIdx, formula: displayFormula, scramble: displayScramble } = useMemo(() => {
     void refreshVersion;
-    return getCustomAlgs(storageKey);
-  }, [storageKey, refreshVersion]);
-  const formulas = activeSource === "custom" ? customFormulas : libraryFormulas;
-
-  const displayScramble = useMemo(() => {
-    const idx = activeSource === "library" ? selectedIdx : 0;
-    return alg.scrambles?.[idx] ?? alg.scrambles?.[0] ?? "";
-  }, [activeSource, alg.scrambles, selectedIdx]);
-
-  const displayFormula = formulas[selectedIdx] ?? formulas[0] ?? "";
+    return selectedFormula(cube, classId, setName, groupName, alg);
+  }, [cube, classId, setName, groupName, alg, refreshVersion]);
   const previewFormula = useMemo(
     () => splitInitialAuf(cube, classId, displayFormula, removeInitialAuf).formula,
     [cube, classId, displayFormula, removeInitialAuf],
@@ -89,7 +74,7 @@ export default function AlgsFormulaCardWide({
   }, [formulas, selectedIdx, hideAltFormulas]);
 
   const fontCss = getFormulaFontFamilyCSSValue(formulaFontFamily);
-  const displayName = getAlgDisplayName(alg, locale);
+  const displayName = getAlgDisplayName(alg, locale, setName);
   const diagramDims = getDiagramDimensions(diagramSize, "square");
 
   return (
@@ -128,23 +113,26 @@ export default function AlgsFormulaCardWide({
           </button>
 
           <Box className="algs-formula-wide-formulas">
-            {formulaRows.map((row, i) => (
-              <Text
-                key={row.isSel ? "selected" : `alt-${i}`}
-                fontFamily={fontCss}
-                className="algs-formula-card-formula"
-                title={row.text}
-                fontSize={`${row.isSel ? formulaFontSize : Math.max(8, formulaFontSize - ALT_FORMULA_FONT_OFFSET)}px`}
-                lineHeight={1.45}
-                fontWeight={row.isSel ? "semibold" : "normal"}
-                color={row.isSel ? "accent" : "fg.muted"}
-                overflowWrap="anywhere"
-                whiteSpace="normal"
-                userSelect="text"
-              >
-                <span><FormulaWithAuf parts={splitInitialAuf(cube, classId, row.text, removeInitialAuf)} /></span>
-              </Text>
-            ))}
+            {formulaRows.map((row, i) => {
+              const parts = splitInitialAuf(cube, classId, row.text, removeInitialAuf);
+              return (
+                <Text
+                  key={row.isSel ? "selected" : `alt-${i}`}
+                  fontFamily={fontCss}
+                  className="algs-formula-card-formula"
+                  title={parts.formula}
+                  fontSize={`${row.isSel ? formulaFontSize : Math.max(8, formulaFontSize - ALT_FORMULA_FONT_OFFSET)}px`}
+                  lineHeight={1.45}
+                  fontWeight={row.isSel ? "semibold" : "normal"}
+                  color={row.isSel ? "accent" : "fg.muted"}
+                  overflowWrap="anywhere"
+                  whiteSpace="normal"
+                  userSelect="text"
+                >
+                  <span><FormulaWithAuf parts={parts} /></span>
+                </Text>
+              );
+            })}
           </Box>
       </Card.Body>
     </Card.Root>
