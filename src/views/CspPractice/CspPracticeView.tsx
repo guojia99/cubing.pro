@@ -16,7 +16,7 @@ import {
   Text,
   VStack,
 } from "@chakra-ui/react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuEye, LuRefreshCw, LuShuffle } from "react-icons/lu";
 
 import { PageHeader } from "@/components/ui/page";
@@ -25,6 +25,8 @@ import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { normalizeCspSearch, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
+
+import type { CspScrambleRequest } from "./scramble";
 
 type CspPracticeMode = "slices" | "shapes";
 type CspCaseNameStyle = "original" | "translated";
@@ -36,7 +38,7 @@ type CspPracticeItem = {
   groupName: string;
   setName: string;
   image?: string;
-  scrambles: string[];
+  reference: string;
 };
 
 type CspCaseGroup = {
@@ -59,8 +61,8 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
       for (const item of group.algs ?? []) {
         const match = item.name.match(PARITY_SUFFIX);
         const shapeName = item.name.replace(PARITY_SUFFIX, "").trim();
-        const scrambles = (item.scrambles ?? []).filter((scramble) => typeof scramble === "string" && scramble.trim());
-        if (!scrambles.length) continue;
+        const reference = item.scrambles?.find((scramble) => typeof scramble === "string" && scramble.trim());
+        if (!reference) continue;
         items.push({
           id: `${group.groupId ?? group.name}:${item.caseId ?? item.name}`,
           shapeName,
@@ -68,7 +70,7 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
           groupName: group.name,
           setName: set.name,
           image: item.image,
-          scrambles,
+          reference,
         });
       }
     }
@@ -95,44 +97,18 @@ function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-const SQ1_START_ROTATIONS = [0, 3, -3, 6] as const;
-
-function rotationText(top: number, bottom: number): string {
-  return top === 0 && bottom === 0 ? "" : `(${top}, ${bottom})`;
-}
-
-/**
- * Build a fresh scramble for the same catalog case by rotating the solved
- * square-square start and the case solution's initial orientation. These are
- * the same layer rotations used by Squanmate's case-by-case generator.
- */
-function scrambleForCase(item: CspPracticeItem, previousScramble?: string): string {
-  const candidates: string[] = [];
-  for (const baseScramble of item.scrambles) {
-    for (const startTop of SQ1_START_ROTATIONS) {
-      for (const startBottom of SQ1_START_ROTATIONS) {
-        for (const caseTop of SQ1_START_ROTATIONS) {
-          for (const caseBottom of SQ1_START_ROTATIONS) {
-            if (startTop === 0 && startBottom === 0 && caseTop === 0 && caseBottom === 0) continue;
-            const parts = [
-              rotationText(startTop, startBottom),
-              baseScramble.trim(),
-              rotationText(-caseTop, -caseBottom),
-            ].filter(Boolean);
-            candidates.push(parts.join(" "));
-          }
-        }
-      }
-    }
-  }
-
-  if (!candidates.length) return item.scrambles[0] ?? "";
-  const startIndex = randomInt(0, candidates.length - 1);
-  for (let offset = 0; offset < candidates.length; offset += 1) {
-    const candidate = candidates[(startIndex + offset) % candidates.length];
-    if (candidate !== previousScramble) return candidate;
-  }
-  return candidates[startIndex];
+// Keep each (top, bottom) / together when a long scramble wraps on mobile.
+function ScrambleText({ scramble }: { scramble: string }) {
+  return (
+    <Text as="code" textAlign="center" fontSize="sm" fontFamily="mono" lineHeight="tall">
+      {scramble.split("/ ").map((step, i, steps) => (
+        <Fragment key={i}>
+          {i > 0 && " "}
+          <Box as="span" whiteSpace="nowrap">{step}{i < steps.length - 1 && "/"}</Box>
+        </Fragment>
+      ))}
+    </Text>
+  );
 }
 
 function CaseSwitch<T extends string>({ label, value, options, onChange }: {
@@ -193,7 +169,7 @@ const CasePreview = memo(function CasePreview({ item }: { item: CspPracticeItem 
         setName={item.setName}
         groupName={item.groupName}
         imageSvg={item.image}
-        scramble={item.scrambles[0]}
+        scramble={item.reference}
         stateSource="scramble"
         hideSetupDetails
         maxWidth={116}
@@ -250,6 +226,11 @@ export function CspPracticeView() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [question, setQuestion] = useState<PracticeQuestion | null>(null);
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [scrambleStatus, setScrambleStatus] = useState<"idle" | "new" | "repeat" | "error">("idle");
+  const generating = scrambleStatus === "new" || scrambleStatus === "repeat";
+  const worker = useRef<Worker | null>(null);
+
+  useEffect(() => () => worker.current?.terminate(), []);
 
   useEffect(() => {
     let active = true;
@@ -318,8 +299,35 @@ export function CspPracticeView() {
     });
   }, []);
 
+  const requestScramble = useCallback((item: CspPracticeItem, action: "new" | "repeat") => {
+    // Only one outstanding request, including Space presses before React re-renders.
+    if (worker.current?.onmessage) return;
+    setInspectOpen(false);
+    setScrambleStatus(action);
+    const fail = () => {
+      worker.current?.terminate();
+      worker.current = null;
+      setScrambleStatus("error");
+    };
+    try {
+      // Reuse csTimer's search tables between questions without blocking the UI.
+      worker.current ??= new Worker(new URL("./scramble.worker.ts", import.meta.url), { type: "module" });
+      const instance = worker.current;
+      instance.onerror = fail;
+      instance.onmessage = ({ data }: MessageEvent<string | null>) => {
+        instance.onmessage = null;
+        if (!data) return fail();
+        setQuestion({ item, scramble: data });
+        setScrambleStatus("idle");
+      };
+      instance.postMessage({ reference: item.reference, previous: question?.scramble } satisfies CspScrambleRequest);
+    } catch {
+      fail();
+    }
+  }, [question?.scramble]);
+
   const newScramble = useCallback(() => {
-    const available = items.filter((item) => selectedIds.has(item.id) && item.scrambles.length > 0);
+    const available = items.filter((item) => selectedIds.has(item.id));
     if (!available.length) return;
 
     let candidates = available;
@@ -329,15 +337,8 @@ export function CspPracticeView() {
     }
 
     const item = candidates[randomInt(0, candidates.length - 1)];
-    setQuestion({ item, scramble: scrambleForCase(item, question?.scramble) });
-    setInspectOpen(false);
-  }, [items, question, selectedIds]);
-
-  const repeatCase = useCallback(() => {
-    if (!question) return;
-    setQuestion({ ...question, scramble: scrambleForCase(question.item, question.scramble) });
-    setInspectOpen(false);
-  }, [question]);
+    requestScramble(item, "new");
+  }, [items, question, requestScramble, selectedIds]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -375,22 +376,31 @@ export function CspPracticeView() {
             fontSize="sm"
             css={{ "& > button": { px: { base: "2", sm: "3.5" }, gap: { base: "1", sm: "2" } } }}
           >
-            <Button size="sm" colorPalette="brand" color="brand.contrast" onClick={newScramble} disabled={loading || selectedIds.size === 0}>
+            <Button
+              size="sm" colorPalette="brand" color="brand.contrast" onClick={newScramble}
+              loading={scrambleStatus === "new"} disabled={generating || loading || selectedIds.size === 0}
+            >
               <LuShuffle aria-hidden="true" />{t("csp.practice.newScramble")}
             </Button>
-            <Button size="sm" variant="outline" onClick={repeatCase} disabled={!question}>
+            <Button
+              size="sm" variant="outline" onClick={() => question && requestScramble(question.item, "repeat")}
+              loading={scrambleStatus === "repeat"} disabled={generating || !question}
+            >
               <LuRefreshCw aria-hidden="true" />{t("csp.practice.repeatCase")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setInspectOpen(true)} disabled={!question}>
+            <Button size="sm" variant="outline" onClick={() => setInspectOpen(true)} disabled={generating || !question}>
               <LuEye aria-hidden="true" />{t("csp.practice.inspect")}
             </Button>
           </HStack>
+          {scrambleStatus === "error" && (
+            <Text role="alert" color="signal.destructive" fontSize="sm">{t("csp.practice.scrambleError")}</Text>
+          )}
           {question ? (
             <VStack w="full" gap="1" bg="bg.subtle" borderRadius="lg" p="3">
-              <Text as="span" fontSize="xs" color="fg.muted" fontWeight="semibold">{t("csp.practice.scramble")}</Text>
-              <Text as="code" textAlign="center" fontSize="sm" fontFamily="mono" overflowWrap="anywhere" whiteSpace="pre-wrap">
-                {question.scramble}
+              <Text as="span" fontSize="xs" color="fg.muted" fontWeight="semibold">
+                {t("csp.practice.scramble")} · {tf("csp.practice.slices", { count: question.scramble.split("/").length - 1 })}
               </Text>
+              <ScrambleText scramble={question.scramble} />
             </VStack>
           ) : (
             <Text as="span" textAlign="center" fontSize="sm" color="fg.muted">
@@ -555,9 +565,7 @@ export function CspPracticeView() {
                     maxWidth={280}
                     maxHeight={280}
                   />
-                  <Text as="code" fontSize="sm" fontFamily="mono" overflowWrap="anywhere" whiteSpace="pre-wrap">
-                    {question.scramble}
-                  </Text>
+                  <ScrambleText scramble={question.scramble} />
                 </VStack>
               </Dialog.Body>
             </Dialog.Content>
