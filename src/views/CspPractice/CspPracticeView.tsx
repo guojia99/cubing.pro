@@ -29,6 +29,7 @@ import { normalizeCspSearch, translateCspCaseName, translateCspCaseVariant } fro
 import type { CspScrambleRequest } from "./scramble";
 
 type CspPracticeMode = "slices" | "shapes";
+type CspParityFilter = "all" | "Odd" | "Even";
 type CspCaseNameStyle = "original" | "translated";
 
 type CspPracticeItem = {
@@ -59,14 +60,14 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
   for (const set of data.sets ?? []) {
     for (const group of set.groups ?? []) {
       for (const item of group.algs ?? []) {
-        const match = item.name.match(PARITY_SUFFIX);
+        const parity = item.name.match(PARITY_SUFFIX)?.[1].toLowerCase();
         const shapeName = item.name.replace(PARITY_SUFFIX, "").trim();
         const reference = item.scrambles?.find((scramble) => typeof scramble === "string" && scramble.trim());
         if (!reference) continue;
         items.push({
           id: `${group.groupId ?? group.name}:${item.caseId ?? item.name}`,
           shapeName,
-          variant: match?.[1] ?? "",
+          variant: parity === "odd" ? "Odd" : parity === "even" ? "Even" : "",
           groupName: group.name,
           setName: set.name,
           image: item.image,
@@ -111,11 +112,12 @@ function ScrambleText({ scramble }: { scramble: string }) {
   );
 }
 
-function CaseSwitch<T extends string>({ label, value, options, onChange }: {
+function CaseSwitch<T extends string>({ label, value, options, onChange, disabled }: {
   label: string;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   return (
     <VStack gap="1.5" align="stretch" minW={0}>
@@ -123,11 +125,13 @@ function CaseSwitch<T extends string>({ label, value, options, onChange }: {
       <SegmentGroup.Root
         aria-label={label}
         value={value}
+        disabled={disabled}
         onValueChange={({ value }) => {
           const option = options.find((item) => item.value === value);
           if (option) onChange(option.value);
         }}
-        size="sm"
+        size={{ base: "sm", md: "xs", lg: "sm" }}
+        flex="1"
         minW={0}
         borderRadius="lg"
         p="1"
@@ -139,7 +143,7 @@ function CaseSwitch<T extends string>({ label, value, options, onChange }: {
             value={item.value}
             flex="1"
             minW={0}
-            px="2"
+            px="1"
             minH="8"
             h="auto"
             cursor="pointer"
@@ -220,6 +224,7 @@ export function CspPracticeView() {
   const [items, setItems] = useState<CspPracticeItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [mode, setMode] = useState<CspPracticeMode>("slices");
+  const [parity, setParity] = useState<CspParityFilter>("all");
   const [caseNameStyle, setCaseNameStyle] = useState<CspCaseNameStyle>("original");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -251,13 +256,22 @@ export function CspPracticeView() {
     return () => { active = false; };
   }, []);
 
+  // Filter catalog variants before grouping: the same shape can have different slice counts for Odd and Even.
+  const parityItems = useMemo(
+    () => parity === "all" ? items : items.filter((item) => item.variant === parity),
+    [items, parity],
+  );
+  const selectedItems = useMemo(
+    () => parityItems.filter((item) => selectedIds.has(item.id)),
+    [parityItems, selectedIds],
+  );
   const sliceGroups = useMemo(
-    () => groupItems(items, (item) => item.groupName).sort((a, b) => sliceCount(a.name) - sliceCount(b.name)),
-    [items],
+    () => groupItems(parityItems, (item) => item.groupName).sort((a, b) => sliceCount(a.name) - sliceCount(b.name)),
+    [parityItems],
   );
   const shapeGroups = useMemo(
-    () => groupItems(items, (item) => item.shapeName).sort((a, b) => a.name.localeCompare(b.name)),
-    [items],
+    () => groupItems(parityItems, (item) => item.shapeName).sort((a, b) => a.name.localeCompare(b.name)),
+    [parityItems],
   );
   const displayCaseName = useCallback((name: string, variant = "") => {
     const translated = caseNameStyle === "translated";
@@ -276,9 +290,9 @@ export function CspPracticeView() {
     [locale, normalizedSearch, shapeGroups],
   );
   const selectedCount = mode === "slices"
-    ? selectedIds.size
+    ? selectedItems.length
     : shapeGroups.filter((group) => group.items.some((item) => selectedIds.has(item.id))).length;
-  const displayedTotal = mode === "slices" ? items.length : shapeGroups.length;
+  const displayedTotal = mode === "slices" ? parityItems.length : shapeGroups.length;
   const visibleItems = useMemo(() => {
     const groups = mode === "slices" ? sliceGroups : filteredShapeGroups;
     return groups.flatMap((group) => group.items);
@@ -327,18 +341,14 @@ export function CspPracticeView() {
   }, [question?.scramble]);
 
   const newScramble = useCallback(() => {
-    const available = items.filter((item) => selectedIds.has(item.id));
-    if (!available.length) return;
-
-    let candidates = available;
-    if (question && available.length > 1) {
-      const otherCases = available.filter((item) => item.id !== question.item.id);
-      if (otherCases.length) candidates = otherCases;
-    }
+    if (!selectedItems.length) return;
+    const candidates = question && selectedItems.length > 1
+      ? selectedItems.filter((item) => item.id !== question.item.id)
+      : selectedItems;
 
     const item = candidates[randomInt(0, candidates.length - 1)];
     requestScramble(item, "new");
-  }, [items, question, requestScramble, selectedIds]);
+  }, [question, requestScramble, selectedItems]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -378,7 +388,7 @@ export function CspPracticeView() {
           >
             <Button
               size="sm" colorPalette="brand" color="brand.contrast" onClick={newScramble}
-              loading={scrambleStatus === "new"} disabled={generating || loading || selectedIds.size === 0}
+              loading={scrambleStatus === "new"} disabled={generating || loading || selectedItems.length === 0}
             >
               <LuShuffle aria-hidden="true" />{t("csp.practice.newScramble")}
             </Button>
@@ -406,7 +416,7 @@ export function CspPracticeView() {
             <Text as="span" textAlign="center" fontSize="sm" color="fg.muted">
               {loading
                 ? <><Spinner size="xs" mr="2" />{t("csp.practice.loading")}</>
-                : selectedIds.size === 0
+                : selectedItems.length === 0
                   ? t("csp.practice.noSelection")
                   : t("csp.practice.spaceHint")}
             </Text>
@@ -422,7 +432,7 @@ export function CspPracticeView() {
               {tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}
             </Text>
           </Flex>
-          <SimpleGrid columns={{ base: 1, md: 2 }} w="full" maxW={{ base: "22rem", md: "34rem" }} mx="auto" gap={{ base: "3", md: "5" }}>
+          <SimpleGrid columns={{ base: 1, md: 3 }} w="full" maxW={{ base: "22rem", md: "52rem" }} mx="auto" gap={{ base: "2", md: "4" }}>
             <CaseSwitch<CspPracticeMode>
               label={t("csp.practice.classification")}
               value={mode}
@@ -430,6 +440,20 @@ export function CspPracticeView() {
               options={[
                 { value: "slices", label: t("csp.practice.bySlices") },
                 { value: "shapes", label: t("csp.practice.byShape") },
+              ]}
+            />
+            <CaseSwitch<CspParityFilter>
+              label={t("csp.practice.parity")}
+              value={parity}
+              disabled={generating}
+              onChange={(next) => {
+                setParity(next);
+                if (next !== "all" && question?.item.variant !== next) setQuestion(null);
+              }}
+              options={[
+                { value: "all", label: t("csp.practice.parityAll") },
+                { value: "Odd", label: t("csp.practice.parityOdd") },
+                { value: "Even", label: t("csp.practice.parityEven") },
               ]}
             />
             <CaseSwitch<CspCaseNameStyle>
