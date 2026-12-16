@@ -24,7 +24,7 @@ import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
-import { translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
+import { normalizeCspSearch, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
 type CspPracticeMode = "slices" | "shapes";
 type CspCaseNameStyle = "original" | "translated";
@@ -284,12 +284,12 @@ export function CspPracticeView() {
     const displayedVariant = translated ? translateCspCaseVariant(variant, locale) : variant;
     return `${displayedName}${displayedVariant ? ` (${displayedVariant})` : ""}`;
   }, [caseNameStyle, locale]);
-  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const normalizedSearch = normalizeCspSearch(search);
   const filteredShapeGroups = useMemo(
     () => normalizedSearch
       ? shapeGroups.filter((group) => (
-        group.name.toLocaleLowerCase().includes(normalizedSearch)
-        || translateCspCaseName(group.name, locale).toLocaleLowerCase().includes(normalizedSearch)
+        group.name.toLowerCase().includes(normalizedSearch)
+        || translateCspCaseName(group.name, locale).toLowerCase().includes(normalizedSearch)
       ))
       : shapeGroups,
     [locale, normalizedSearch, shapeGroups],
@@ -458,7 +458,7 @@ export function CspPracticeView() {
             )}
           </Flex>
         </Card.Header>
-        <Card.Body pt="0" px={{ base: "3", md: "5" }} gap="4">
+        <Card.Body pt="0" px={{ base: "1.5", sm: "3", md: "5" }} gap="4">
           {loading ? (
             <Flex justify="center" py="10"><Spinner aria-label={t("csp.practice.loading")} /></Flex>
           ) : loadFailed ? (
@@ -479,11 +479,15 @@ export function CspPracticeView() {
                         size="sm"
                         bg={checked ? "brand.subtle" : "bg.subtle"}
                         borderRadius="md"
-                        p="2"
+                        w={{ base: "calc(50% - 0.25rem)", sm: "auto" }}
+                        justifyContent="center"
+                        gap={{ base: "1", sm: "2" }}
+                        px={{ base: "0", sm: "2" }}
+                        py="2"
                       >
                         <Checkbox.HiddenInput />
                         <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
-                        <Checkbox.Label>{displayCaseName(group.name)}</Checkbox.Label>
+                        <Checkbox.Label fontSize={{ base: "xs", sm: "sm" }}>{displayCaseName(group.name)}</Checkbox.Label>
                         <Text as="span" fontSize="xs" color="fg.muted">{count}/{group.items.length}</Text>
                       </Checkbox.Root>
                     );

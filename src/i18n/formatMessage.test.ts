@@ -14,7 +14,7 @@ import { translateWcaPuzzleExtra } from "./messages/wca-puzzle-extra";
 import { translateDomain, formatRoundName } from "./messages/domain";
 import { getSiteContent } from "./messages/site-content";
 import { tDetail, type DetailMessageKey } from "./messages/two-solver-detail";
-import { translateCspCaseName, translateCspCaseVariant } from "../views/CspPractice/caseNames";
+import { normalizeCspSearch, translateCspCaseName, translateCspCaseVariant } from "../views/CspPractice/caseNames";
 import { tm, type TeamMatchLocale } from "../views/TeamMatch/i18n";
 import { competitionPublicMessage } from "../views/Competition/i18n";
 
@@ -60,18 +60,46 @@ test("real root tf formats all registered plural keys with 1 and 2 while plain t
 
 test("CSP labels localize compound shapes, directions and parity while preserving numeric IDs", () => {
   for (const [locale, name, parity] of [
-    ["zh-CN", "左拳形 / 右兵形", "奇数"], ["en-US", "Left Fist / Right Pawn", "Odd"],
-    ["ja", "左拳形 / 右ポーン形", "奇数"], ["yue-Hant-HK", "左拳形 / 右兵形", "奇數"],
-    ["ko", "왼쪽 주먹형 / 오른쪽 폰형", "홀수"], ["fr", "Poing gauche / Pion droit", "Impair"],
-    ["es", "Puño izquierdo / Peón derecho", "Impar"],
+    ["zh-CN", "左拳 / 右爪", "奇"], ["en-US", "Left Fist / Right Pawn", "Odd"],
+    ["ja", "左の拳 / 右の爪", "奇数"], ["yue-Hant-HK", "左拳 / 右爪", "奇"],
+    ["ko", "왼쪽 주먹 / 오른발", "홀수"], ["fr", "Poing gauche / Patte droite", "Impair"],
+    ["es", "Puño izquierdo / Pata derecha", "Impar"],
   ] as const) {
     assert.equal(translateCspCaseName("Left Fist / Right Pawn", locale), name);
     assert.equal(translateCspCaseVariant("Odd", locale), parity);
     assert.equal(translateCspCaseName("2-2-2 / 3-3", locale), "2-2-2 / 3-3");
   }
-  assert.equal(translateCspCaseName("Left 4-2 / Kite", "zh-CN"), "左4-2 / 风筝形");
-  assert.equal(translateCspCaseName("1 Slice", "fr"), "1 tranche");
-  assert.equal(translateCspCaseName("2 Slices", "fr"), "2 tranches");
+});
+
+test("CSP uses short SQ-1 preset names for both layers and keeps the catalog's English aliases", () => {
+  for (const [id, name] of [
+    ["Barrel / Barrel", "桶 / 桶"], ["Scallop / Shield", "贝壳 / 盾"],
+    ["Muffin / Square", "蘑菇 / 方"], ["Left Pawn / Right Fist", "左爪 / 右拳"],
+    ["Kite / Barrel", "风筝 / 桶"], ["8 / Star", "8 / 星"],
+    ["Left 4-2 / Paired Edges", "左4-2 / 对"], ["Right 5-1 / Perpendicular Edges", "右5-1 / L"],
+    ["3-3 / Parallel Edges", "3-3 / I"],
+  ]) {
+    assert.equal(translateCspCaseName(id, "zh-CN"), name);
+    assert.equal(translateCspCaseName(id, "en-US"), id);
+  }
+  assert.equal(translateCspCaseName("8 / Star", "yue-Hant-HK"), "8 / 星");
+  assert.equal(translateCspCaseName("Muffin / Square", "yue-Hant-HK"), "蘑菇 / 方");
+  assert.equal(translateCspCaseVariant("Even", "zh-CN"), "偶");
+  assert.equal(normalizeCspSearch(" 桶/桶 "), "桶 / 桶");
+  assert.equal(normalizeCspSearch("L"), "perpendicular edges");
+  assert.equal(normalizeCspSearch("i"), "parallel edges");
+});
+
+test("CSP slice groups count slash moves, not top and bottom turns", () => {
+  for (const [locale, one, two] of [
+    ["zh-CN", "中层转动 1 次", "中层转动 2 次"], ["en-US", "1 slice", "2 slices"],
+    ["ja", "スライス1回", "スライス2回"], ["yue-Hant-HK", "中層轉動 1 次", "中層轉動 2 次"],
+    ["ko", "슬래시 1회", "슬래시 2회"], ["fr", "1 slash", "2 slashs"], ["es", "1 corte", "2 cortes"],
+  ] as const) {
+    assert.equal(translateCspCaseName("1 Slice", locale), one);
+    assert.equal(translateCspCaseName("2 Slices", locale), two);
+    assert.match(translate(locale, "csp.practice.subtitle"), /\//);
+  }
 });
 
 test("independent pure entry points produce singular/plural sentences", () => {
