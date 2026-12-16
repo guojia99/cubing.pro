@@ -4,6 +4,9 @@
 
 import { ClientMessageError } from '../clientError';
 
+// Reserved namespace for standalone tools excluded from algorithm library backups.
+export const LOCAL_PRACTICE_CUBE = 'local-tools';
+
 const LS_KEY_PREFIX = 'algs:formula_practice_config:';
 
 export interface FormulaPracticeConfig {

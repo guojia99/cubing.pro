@@ -6,16 +6,20 @@ export type SessionRow = Omit<PracticeSession, 'records'> & { scope: string };
 export type RecordRow = FormulaPracticeRecord & { scope: string; sessionId: string };
 export interface HistorySnapshot { version: 2; sessions: PracticeSession[] }
 
-let database: Promise<IDBDatabase> | undefined;
+// The library backup enumerates every row in its database. Keep standalone
+// trainers in a separate database, not just another exportable library scope.
+const databases = new Map<string, Promise<IDBDatabase>>();
 
-export function openHistoryDb(): Promise<IDBDatabase> {
+export function openHistoryDb(localOnly = false): Promise<IDBDatabase> {
+  const name = localOnly ? 'cubing-pro-local-practice-history' : 'cubing-pro-formula-practice-history';
+  let database = databases.get(name);
   if (!database) {
     database = new Promise<IDBDatabase>((resolve, reject) => {
       if (typeof indexedDB === 'undefined') {
         reject(new ClientMessageError('shared.error.databaseUnavailable'));
         return;
       }
-      const request = indexedDB.open('cubing-pro-formula-practice-history', 1);
+      const request = indexedDB.open(name, 1);
       let blocked = false;
       request.onupgradeneeded = () => {
         const db = request.result;
@@ -35,10 +39,11 @@ export function openHistoryDb(): Promise<IDBDatabase> {
       request.onsuccess = () => {
         const db = request.result;
         if (blocked) { db.close(); return; }
-        db.onversionchange = () => { db.close(); database = undefined; };
+        db.onversionchange = () => { db.close(); databases.delete(name); };
         resolve(db);
       };
-    }).catch((error) => { database = undefined; throw error; });
+    }).catch((error) => { databases.delete(name); throw error; });
+    databases.set(name, database);
   }
   return database;
 }

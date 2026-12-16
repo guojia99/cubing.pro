@@ -102,7 +102,7 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
         return;
       }
       const phase = timer.getSnapshot().phase;
-      if (phase === "running") {
+      if (phase === "running" || (event.code === "Escape" && timer.isActive())) {
         event.preventDefault();
         event.stopPropagation();
         if (event.code === "Escape") timer.interrupt();
@@ -110,7 +110,7 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
       } else if ((event.code === "Space" || event.code === "Enter") && (phase === "ready" || phase === "inspecting" || phase === "armed" || phase === "holding")) {
         event.preventDefault();
         timer.arm(event.code, controls.current.question);
-      } else if (phase === "ready" && (event.code === "ArrowUp" || event.code === "ArrowDown")) {
+      } else if (phase === "ready" && !controls.current.question?.source && (event.code === "ArrowUp" || event.code === "ArrowDown")) {
         event.preventDefault();
         timer.navigate(event.code === "ArrowUp" ? -1 : 1);
       }
@@ -141,7 +141,7 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
     }}>
       {manual ? <LuTimer /> : <LuKeyboard />}<span>{t(manual ? "algs.formulaPractice.timerZone" : "algs.practice.manual")}</span>
     </Button>
-    {manual ? <ManualEntry key={`${state.sessionId}:${state.index}`} timer={timer} controls={controls} state={state} /> :
+    {manual ? <ManualEntry key={`${state.sessionId}:${state.index}:${question?.source ? question.scramble : ""}`} timer={timer} controls={controls} state={state} /> :
       <button type="button" ref={buttonRef} className={`fp-timer fp-timer-${phase}`} aria-label={solved ? `${label} ${formatPracticeTime(state.elapsed)}` : label} aria-describedby="fp-instructions"
         aria-disabled={!canTime} disabled={!open || (!timer.isActive() && phase !== "ready")}
         onPointerDown={(event) => {

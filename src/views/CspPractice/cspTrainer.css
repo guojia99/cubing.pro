@@ -1,0 +1,110 @@
+/* Use the shared practice clock without bringing the library's dark stage into the tool. */
+.csp-trainer, .csp-dialog {
+  overflow-wrap: anywhere;
+  --stage-muted: var(--muted-foreground);
+  --stage-accent: var(--accent);
+  --fp-ink: var(--foreground);
+  --fp-gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.csp-trainer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  min-width: 0;
+  font-size: 14px;
+  padding: 10px clamp(8px, 2vw, 24px) 18px;
+  gap: 8px;
+}
+.csp-tools .chakra-button { padding-inline: 8px; color: var(--muted-foreground); }
+.csp-tool-label, .csp-tool-short { overflow: hidden; text-overflow: ellipsis; }
+.csp-tool-short { display: none; }
+.csp-history-count { padding-inline: 7px; border-radius: 6px; background: var(--muted); }
+.csp-trainer.fp-active .csp-tools { visibility: hidden; }
+.csp-setup { padding: 10px; background: var(--muted); border-radius: 12px; font-size: clamp(15px, 1.35vw, 19px); }
+.csp-setup code { display: block; max-width: 66em; margin-inline: auto; }
+.csp-idle, .csp-trainer .fp-digits { font-weight: 550; letter-spacing: -.035em; }
+.csp-idle { font-family: 'Helvetica Neue', Arial, sans-serif; line-height: 1.2; font-size: clamp(60px, 6vw, 84px); }
+.csp-idle span { font-size: .78em; }
+.csp-idle:disabled { color: var(--muted-foreground); }
+.csp-trainer :is(.csp-idle:enabled, .fp-timer[aria-disabled=false], .fp-proficiency button), .csp-dialog .fp-proficiency button { cursor: pointer; }
+.csp-trainer .fp-clock { flex: 0 0 190px; padding-top: 0; }
+.csp-trainer .fp-timer { --hint-space: 38px; }
+.csp-trainer .fp-clock-holding { --time-color: #d97706; }
+.csp-trainer .fp-clock-armed { --time-color: #159656; }
+.csp-trainer .fp-clock-inspecting { --time-color: var(--accent); }
+.csp-trainer .fp-clock-error, .csp-trainer .fp-comparison .fp-slower { --time-color: #e35d47; color: var(--time-color); }
+.csp-trainer .fp-input-switch { color: var(--muted-foreground); top: 0; right: 0; }
+.csp-trainer .fp-manual { gap: 6px; padding-block: 0; }
+.csp-trainer .fp-manual label { font-size: 14px; }
+.csp-trainer .fp-manual .fp-meta { font-size: 12px; }
+.csp-trainer .fp-manual input { background: var(--muted); color: var(--foreground); font-size: 36px; padding-block: 2px; }
+.csp-trainer .fp-manual input::placeholder { color: var(--muted-foreground); }
+.csp-trainer .fp-manual .fp-primary { color: var(--accent-foreground); }
+.csp-trainer .fp-manual [aria-invalid=true] + .fp-meta { color: #dc5345; }
+.csp-results { margin-top: 8px; border-top: 1px solid var(--border-default); padding-top: 12px; display: flex; justify-content: space-around; gap: 8px 20px; flex-wrap: wrap; }
+.csp-results strong, .csp-record strong { color: var(--foreground); }
+.csp-results .fp-proficiency { margin-inline-start: 4px; }
+:is(.csp-dialog, .csp-trainer) .fp-proficiency { justify-content: center; }
+:is(.csp-dialog, .csp-trainer) .fp-proficiency button { height: 32px; width: 30px; }
+.csp-record { display: flex; gap: 4px 12px; align-items: center; cursor: pointer; flex-wrap: wrap; }
+.csp-record::before { content: '›'; color: var(--muted-foreground); font-size: 20px; line-height: 1; }
+[open] > .csp-record::before { transform: rotate(90deg); }
+.csp-record time { margin-inline-start: auto; color: var(--muted-foreground); font-size: 12px; }
+.csp-stats { width: 100%; table-layout: fixed; font-size: 14px; }
+.csp-stats th { font-weight: 500; }
+.csp-stats thead { color: var(--muted-foreground); font-size: 12px; }
+.csp-stats thead th { padding-block: 6px; }
+.csp-stats thead th:first-child { width: 32%; padding-inline-start: 8px; text-align: start; }
+.csp-stats thead th:last-child { width: 26%; }
+.csp-stats tr > :not(:first-child) { text-align: center; }
+.csp-stat-row { position: relative; border-top: 1px solid var(--border-default); }
+.csp-stat-row:has(button:enabled:hover, button[aria-expanded=true]) { background: var(--accent-soft); }
+.csp-stat-row button { display: flex; align-items: center; gap: 8px; text-align: start; padding: 8px; min-height: 44px; }
+.csp-stat-row button:enabled { cursor: pointer; }
+.csp-stat-row button::after { content: ''; position: absolute; inset: 0; }
+.csp-stat-row button svg { position: absolute; inset-inline-end: 4px; color: var(--muted-foreground); }
+.csp-stat-row button[aria-expanded=true] svg { transform: rotate(180deg); }
+.csp-stats thead th:last-child, .csp-stat-row td:last-child { padding-inline-end: 20px; }
+.csp-stat-row td:last-child { color: var(--muted-foreground); white-space: nowrap; }
+.csp-stats .fp-proficiency-current { display: none; }
+.csp-stats .fp-proficiency button { cursor: pointer; }
+.csp-full { min-height: 100%; padding: max(10px, env(safe-area-inset-top)) max(12px, 3vw) max(18px, env(safe-area-inset-bottom)); }
+.csp-full .csp-setup { font-size: clamp(16px, 2.1vw, 36px); }
+.csp-full .fp-clock, .csp-full .csp-idle { flex: 1 0 200px; }
+.csp-full .fp-timer { --hint-space: clamp(46px, 8dvh, 96px); }
+.csp-full .fp-instructions { font-size: clamp(14px, 2.2cqh, 20px); }
+.csp-full .fp-manual { gap: 14px; }
+.csp-full .fp-manual input { font-size: clamp(34px, 6vw, 68px); }
+.csp-full .fp-clock-running { position: fixed; inset: 0 0 64px; background: var(--card); z-index: 1; }
+.csp-full.fp-active .csp-actions { position: relative; z-index: 2; }
+.csp-full .fp-clock-running ~ .csp-actions { position: fixed; bottom: 16px; inset-inline: 0; }
+@media (max-height: 510px) and (min-width: 550px) {
+  .csp-full { gap: 4px; padding-block: 6px; }
+  .csp-full .csp-setup { padding-block: 6px; font-size: 15px; }
+  .csp-full .fp-clock:has(.fp-timer) { flex-basis: 136px; }
+  .csp-full .fp-timer { --hint-space: 34px; }
+  .csp-full .csp-results { margin-top: 2px; padding-top: 4px; }
+}
+@media (max-width: 600px) {
+  .csp-tools .chakra-button { padding-inline: 5px; gap: 4px; }
+  .csp-tool-label { display: none; }
+  .csp-tool-short { display: inline; }
+  .csp-stats { font-size: 12px; }
+  .csp-stat-row button { gap: 5px; padding-inline: 4px; }
+  .csp-stats thead th:first-child { padding-inline-start: 4px; }
+  .csp-stats thead th:last-child, .csp-stat-row td:last-child { padding-inline-end: 14px; }
+  .csp-stat-row button svg { inset-inline-end: 0; }
+  .csp-actions .chakra-button { padding-inline: 8px; gap: 4px; }
+  .csp-actions .chakra-button svg { width: 15px; }
+  .csp-trainer .fp-timer { --hint-space: 48px; }
+  .csp-trainer .fp-instructions { padding-inline: 4px; font-size: 12px; }
+  .csp-trainer .fp-clock .fp-input-switch { top: -4px; width: 36px; height: 36px; padding-inline: 0; }
+  .csp-trainer .fp-clock .fp-input-switch span { display: none; }
+  .csp-record time { width: 100%; padding-inline-start: 18px; }
+}
+@media (max-width: 380px) {
+  .csp-tools .chakra-button { font-size: 12px; padding-inline: 3px; }
+  .csp-actions .chakra-button svg { display: none; }
+}

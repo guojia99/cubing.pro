@@ -1,6 +1,8 @@
 import { readStoredLocale } from "@/i18n";
 import { translateShared } from "@/i18n/messages/shared";
 
+import { LOCAL_PRACTICE_CUBE } from "./formulaPracticeConfig";
+
 const KEY_PREFIX = "algs:formula_practice_proficiency:";
 
 export type ProficiencyLevel = "mastered" | "skilled" | "average" | "unskilled" | "unknown";
@@ -30,6 +32,7 @@ export function getProficiencyLabel(level: ProficiencyLevel, locale: string = re
 type ProficiencyMap = Record<string, ProficiencyLevel>;
 
 function storageKey(cube: string, classId: string): string {
+  if (cube === LOCAL_PRACTICE_CUBE) return `cubing.pro.local-practice.proficiency:${encodeURIComponent(classId)}`;
   return `${KEY_PREFIX}${encodeURIComponent(cube)}-${encodeURIComponent(classId)}`;
 }
 
@@ -57,14 +60,15 @@ export function setFormulaProficiency(
   classId: string,
   formulaKey: string,
   level: ProficiencyLevel,
-): void {
-  if (!cube || !classId) return;
+): boolean {
+  if (!cube || !classId) return false;
   const map = getFormulaProficiency(cube, classId);
   map[formulaKey] = level;
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") return false;
   try {
     localStorage.setItem(storageKey(cube, classId), JSON.stringify(map));
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 
 export function getProficiencyLevel(

@@ -17,6 +17,7 @@ export type UserCloudKvPanelProps = {
   userKvType?: number;
   embedded?: boolean;
   getPayloadForUpload: () => string | Promise<string>;
+  onUploaded?: (raw: string) => void;
   applyCloudPayload: (raw: string) => void | Promise<void>;
   uploadOkText?: string;
   syncOkText?: string;
@@ -31,6 +32,7 @@ export function UserCloudKvPanel({
   userKvType = 3,
   embedded = false,
   getPayloadForUpload,
+  onUploaded,
   applyCloudPayload,
   uploadOkText,
   syncOkText,
@@ -47,6 +49,7 @@ export function UserCloudKvPanel({
       await setUserKv(kvKey, raw, userKvType, {
         onUploadProgress: (p) => setUploadPercent(p),
       });
+      onUploaded?.(raw);
       setUploadPercent(100);
       toaster.create({ title: uploadOkText ?? t({ id: "shared.cloud.uploaded" }), type: "success" });
     } catch (e) {

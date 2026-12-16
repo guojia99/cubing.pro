@@ -102,7 +102,8 @@ const bundle = await build({
       else if (kind === 'pyraminx') host.innerHTML = renderPuzzleIsoSvg('pyraminx', setup, undefined, 240);
       else if (kind === 'square1') {
         const ids = sq1StageHiddenStickerIds(stage);
-        const colors = stage === 'CS' ? Object.fromEntries([...'UDLBRF'].map(face => [face,'#dddddd'])) : palette;
+        const shapeFill = {CS:'#dddddd', CSP:'#ffffff'}[stage];
+        const colors = shapeFill ? Object.fromEntries([...'UDLBRF'].map(face => [face,shapeFill])) : palette;
         host.innerHTML = renderSq1ScrambleSvg(setup, colors, {stickerIds:true,compactFaces:!['CS','CSP'].includes(stage),
           ...(ids ? {mask:{ids,color:'transparent'}} : {})}, !['CS','CSP','PARITY'].includes(stage) && !ids);
       } else if (kind === 'fto') host.innerHTML = renderFtoEifSvg(setup);
@@ -744,10 +745,11 @@ try {
     assert.notDeepEqual(shapes[1],shapes[2],'a different legal cut changes physical silhouette again');
   });
 
-  await check('SQ1 CP set overrides CPEP class and non-CS masks respect the selected palette', async () => {
+  await check('SQ1 resolves catalog set names and respects stage-specific palettes', async () => {
     const setup = '/ (3,0) /';
     for (const [classId,setName,stage,visible,middle] of [
       ['CPEP','CP','CP',32,0],['CPEP','EP','EP',40,0],['CO','CP','CP',32,0],['CPEP','','CPEP',40,4],
+      ['CSP','Cubeshape Parity','CSP',40,0],
     ]) {
       await select(cases[6],{classId,setName,formula:'',scramble:setup,stateSource:'scramble',maxWidth:300,maxHeight:300});
       await readySVG(); await readySVG(page.getByTestId('native'));

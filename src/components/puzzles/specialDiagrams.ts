@@ -85,7 +85,7 @@ export async function renderSpecialDiagram(
   const fail = (move: unknown): never => { throw new Error(`Unsupported ${puzzle} diagram action: ${move}`); };
 
   if (puzzle === "square1") {
-    const { renderSq1ScrambleSvg } = await import("@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg");
+    const { renderSq1ScrambleSvg, SQ1_FACE_KEYS } = await import("@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg");
     const { sq1StageHiddenStickerIds } = await import("@/vendor/puzzle-drawing/puzzle-render-core/src/support/sq1-stage-mask");
     const setup = moves.map(move => {
       if (move.quantum.toString() === "U_SQ_") return `(${move.amount % 12},0)`;
@@ -94,15 +94,18 @@ export async function renderSpecialDiagram(
       return fail(move);
     }).join(" ");
     const stageOf = (value: string) => /(?:^|[^A-Z0-9])(CPEP|CSP|CS|CO|EO|CP|EP|OBL|PARITY)(?:$|[^A-Z0-9])/i.exec(value)?.[1].toUpperCase();
-    const stage = stageOf(setName) ?? stageOf(classId);
+    // CSP's catalog set is named "Cubeshape Parity", not the separate PARITY stage.
+    const classStage = stageOf(classId);
+    const stage = classStage === "CSP" ? classStage : stageOf(setName) ?? classStage;
     const ids = sq1StageHiddenStickerIds(stage ?? "");
-    // Default upstream U=yellow / D=white. CS recognizes shape alone.
-    const palette = stage === "CS" ? Object.fromEntries(["U", "D", "L", "B", "R", "F"].map(face => [face, "#dddddd"])) : colors;
+    // Show the shape and black piece boundaries without revealing sticker colors.
+    const shapeFill = stage === "CSP" ? "#ffffff" : stage === "CS" ? "#dddddd" : undefined;
+    const palette = shapeFill ? Object.fromEntries(SQ1_FACE_KEYS.map(face => [face, shapeFill])) : colors;
     return renderSq1ScrambleSvg(setup, palette, {
       stickerIds: true,
-      compactFaces: stage !== "CS" && stage !== "CSP",
+      compactFaces: !shapeFill,
       ...(ids ? { mask: { ids, color: "transparent" } } : {}),
-    }, !["CS", "CSP", "PARITY"].includes(stage ?? "") && !ids);
+    }, !shapeFill && stage !== "PARITY" && !ids);
   }
 
   if (puzzle === "fto") {

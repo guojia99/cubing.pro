@@ -233,7 +233,8 @@ test('render uses native prepared states, upstream stage masks/default palettes 
   for (const [classId, setName, stage] of [['CPEP','CP','CP'], ['CPEP','EP','EP'], ['CO','EP','EP'], ['CPEP','','CPEP'], ['CP','','CP'], ['CO','','CO'], ['EO','','EO'], ['OBL','','OBL'], ['CS','','CS'], ['CSP','','CSP'], ['PARITY','','PARITY'], ['PBL','','PBL'], ['','','']]) {
     const ids = api.sq1StageHiddenStickerIds(stage);
     const colors = {U:'#123abc'};
-    const palette = stage === 'CS' ? Object.fromEntries(['U','D','L','B','R','F'].map(f=>[f,'#dddddd'])) : colors;
+    const shapeFill = {CS:'#dddddd', CSP:'#ffffff'}[stage];
+    const palette = shapeFill ? Object.fromEntries(['U','D','L','B','R','F'].map(f=>[f,shapeFill])) : colors;
     const svg = await api.renderSpecialDiagram('square1',state,classId,colors,setName);
     assert.equal(svg, api.renderSq1ScrambleSvg('',palette,{
       stickerIds:true,compactFaces:!['CS','CSP'].includes(stage),

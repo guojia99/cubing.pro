@@ -14,7 +14,12 @@ export interface PracticeSnapshot extends FormulaPracticeConfig {
   removeStartingAuf?: boolean;
 }
 export interface PracticeSlot { algIdx: number; scrambleIdx: number }
-export interface PreparedQuestion { scramble: string; algs: string[] }
+export interface PreparedQuestion {
+  scramble: string;
+  algs: string[];
+  /** Externally drawn cases need not follow the library's precomputed slot order. */
+  source?: { algIdx: number; key: string };
+}
 export interface TimerView {
   phase: TimerPhase;
   snapshot: PracticeSnapshot | null;
@@ -138,7 +143,11 @@ export class PracticeTimer {
     const slot = this.view.slots[this.view.index];
     if (!slot || question === null) return false;
     if (!question && !this.view.snapshot?.algs[slot.algIdx]?.alg.scrambles?.[slot.scrambleIdx]) return false;
-    this.preparedQuestion = question ? { scramble: question.scramble, algs: [...question.algs] } : null;
+    const source = question?.source;
+    if (source && !this.view.snapshot?.algs[source.algIdx]) return false;
+    this.preparedQuestion = question ? {
+      scramble: question.scramble, algs: [...question.algs], source: source && { ...source },
+    } : null;
     return true;
   }
   arm(owner: string, question?: PreparedQuestion | null): boolean {
@@ -206,10 +215,10 @@ export class PracticeTimer {
     const { snapshot, slots, index } = this.view;
     if (!snapshot) return;
     const slot = slots[index];
-    const item = snapshot.algs[slot.algIdx];
     const question = this.preparedQuestion;
+    const item = snapshot.algs[question?.source?.algIdx ?? slot.algIdx];
     this.preparedQuestion = null;
-    this.update({ phase: 'saving', elapsed, interrupted: false, pending: { id: crypto.randomUUID(), createdAt: Date.now(), timeMs: elapsed, formulaKey: formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName, scramble: question?.scramble ?? item.alg.scrambles?.[slot.scrambleIdx] ?? '', scrambleIndex: question ? 0 : slot.scrambleIdx, image: item.alg.image ?? '', algs: [...(question?.algs ?? item.alg.algs)] } });
+    this.update({ phase: 'saving', elapsed, interrupted: false, pending: { id: crypto.randomUUID(), createdAt: Date.now(), timeMs: elapsed, formulaKey: question?.source?.key ?? formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName, scramble: question?.scramble ?? item.alg.scrambles?.[slot.scrambleIdx] ?? '', scrambleIndex: question ? 0 : slot.scrambleIdx, image: item.alg.image ?? '', algs: [...(question?.algs ?? item.alg.algs)] } });
     void this.save();
   }
   retry() {

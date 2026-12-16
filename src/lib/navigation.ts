@@ -48,8 +48,8 @@ export const MAIN_NAV: NavGroupDef[] = [
     children: [
       { labelKey: "nav.tools.teamMatch", href: "/tools/team-match" },
       { labelKey: "nav.tools.fr", href: "/tools/floppy-reduction" },
+      { labelKey: "shell.route.tool-csp-practice", href: "/tools/csp-practice" },
       { labelKey: "nav.tools.twoSolver", href: "/tools/solver/222" },
-      { labelKey: "shell.route.tool-fmc-scratch-sheet", href: "/tools/fmc-scratch-sheet" },
       {
         labelKey: "nav.tools.draw",
         children: [
