@@ -577,3 +577,34 @@ test('no IndexedDB rejects reads/exports and import returns failure', () => {
   ], { encoding: 'utf8' });
   assert.equal(result, '');
 });
+
+test('standalone CSP solves and proficiency never enter the formula library backup or replace library records', async () => {
+  const { getFormulaProficiency, setFormulaProficiency } = await import('./formulaPracticeProficiency.ts');
+  const local = [config.LOCAL_PRACTICE_CUBE, 'CSP'];
+  const library = ['sq1', 'CSP'];
+  const session = { mode: 'random', selectedFormulas: [] };
+  const original = globalThis.window;
+  globalThis.window = { localStorage: storage };
+  try {
+    const libraryId = await history.createPracticeSession(...library, session);
+    await history.appendFormulaPracticeRecord(...library, libraryId, { ...input, formulaKey: 'library-case' });
+    const localId = await history.createPracticeSession(...local, session);
+    await history.appendFormulaPracticeRecord(...local, localId, {
+      ...input, formulaKey: 'local-case', formulaName: 'private-name', scramble: 'private-scramble',
+    });
+    assert.ok(setFormulaProficiency(...local, 'local-case', 'mastered'));
+    assert.ok(setFormulaProficiency(...library, 'library-case', 'skilled'));
+    const exported = JSON.stringify(await backup.exportPracticeConfig());
+    assert.doesNotMatch(exported, /local-case|private-name|private-scramble|local-tools/);
+    assert.match(exported, /library-case/);
+    assert.deepEqual(getFormulaProficiency(...local), { 'local-case': 'mastered' });
+    assert.deepEqual(getFormulaProficiency(...library), { 'library-case': 'skilled' });
+    assert.equal(await history.getFormulaPracticeHistoryCount(...local), 1);
+    await history.clearFormulaPracticeHistory(...local);
+    assert.equal(await history.getFormulaPracticeHistoryCount(...local), 0);
+    assert.equal(await history.getFormulaPracticeHistoryCount(...library), 1);
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});

@@ -40,6 +40,8 @@ const messages = {
   "csp.practice.spaceHint": ["按空格抽取新题", "Press Space for a new case", "スペースキーで次の問題", "撳空白鍵抽新題", "스페이스바를 눌러 새 문제", "Appuyez sur Espace pour un nouveau cas", "Pulsa Espacio para un caso nuevo"],
   "csp.practice.searchShapes": ["搜索形态译名或原ID", "Search by shape name or ID", "形の名前または元IDで検索", "搜尋形態譯名或原ID", "모양 이름 또는 ID 검색", "Rechercher une forme ou un ID", "Buscar por forma o ID"],
   "csp.practice.noMatches": ["没有匹配的 case。", "No matching cases.", "一致するケースがありません。", "搵唔到相符嘅 case。", "일치하는 케이스가 없습니다.", "Aucun cas correspondant.", "No hay casos coincidentes."],
+  "csp.practice.localOnly": ["云端只同步选题和计时设置。成绩、打乱和熟练度仅保存在本机。", "Only case selection and timer settings sync. Times, scrambles and proficiency stay on this device.", "同期するのはケース選択とタイマー設定のみです。記録、スクランブル、習熟度はこの端末だけに保存されます。", "雲端只同步揀題同計時設定。成績、打亂同熟練度只會儲存喺呢部裝置。", "케이스 선택과 타이머 설정만 동기화합니다. 기록, 스크램블, 숙련도는 이 기기에만 저장됩니다.", "Seuls la sélection des cas et les réglages du chronomètre sont synchronisés. Temps, mélanges et niveaux de maîtrise restent sur cet appareil.", "Solo se sincronizan la selección de casos y los ajustes del cronómetro. Los tiempos, las mezclas y el nivel de dominio se guardan en este dispositivo."],
+  "csp.practice.repeatLast": ["重练上一题", "Repeat last solve", "前のケースを再練習", "再練上一題", "이전 케이스 다시 연습", "Refaire le cas précédent", "Repetir el caso anterior"],
   "csp.practice.caseReady": ["请判断当前形态", "Identify the case", "ケースを判別してください", "請判斷目前形態", "케이스를 확인하세요", "Identifiez le cas", "Identifica el caso"],
 } satisfies Record<string, readonly [string, string, string, string, string, string, string]>;
 

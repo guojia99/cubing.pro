@@ -1,6 +1,7 @@
+import { LOCAL_PRACTICE_CUBE } from './formulaPracticeConfig';
 import { ClientMessageError } from '../clientError';
 import {
-  deleteScope, historyScope, historyTransaction, migrateHistoryScope,
+  deleteScope, historyScope, historyTransaction, migrateHistoryScope, openHistoryDb,
   type RecordRow,
 } from './formulaPracticeHistoryDb';
 
@@ -62,6 +63,7 @@ export class PracticeSessionMissingError extends ClientMessageError {
 
 async function library(cube: string, classId: string) {
   const scope = historyScope(cube, classId);
+  if (cube === LOCAL_PRACTICE_CUBE) return { scope, db: await openHistoryDb(true) };
   const legacy = `${encodeURIComponent(cube)}:${encodeURIComponent(classId)}`;
   return { scope, db: await migrateHistoryScope(scope, legacy) };
 }

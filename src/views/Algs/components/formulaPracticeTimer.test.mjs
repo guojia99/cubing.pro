@@ -391,3 +391,28 @@ test('time formatting uses centiseconds and handles minute boundaries', () => {
   assert.equal(formatPracticeTime(60000), '1:00.00');
   assert.equal(formatPracticeTime(123456.7), '2:03.45');
 });
+
+test('an externally drawn case and parity are frozen at inspection start, independently of the next slot', async () => {
+  const { timer, writes, time } = fixture();
+  await timer.configure(snapshot({ inspection: true }));
+  const drawn = { source: { algIdx: 1, key: 'barrel:even' }, scramble: 'worker', algs: ['original'] };
+  assert.equal(timer.arm('Space', { ...drawn, source: { algIdx: 99, key: 'invalid' } }), false);
+  assert.equal(timer.arm('Space', drawn), true);
+  timer.release('Space');
+  assert.equal(timer.getSnapshot().phase, 'inspecting');
+  drawn.source.algIdx = 0;
+  drawn.source.key = 'barrel:odd';
+  drawn.algs[0] = 'changed';
+  drawn.scramble = 'another';
+  timer.arm('Space', drawn);
+  timer.release('Space');
+  time(1500);
+  timer.stop();
+  await flush();
+  assert.equal(writes.length, 1);
+  const { input } = writes[0];
+  assert.equal(input.formulaKey, 'barrel:even');
+  assert.equal(input.formulaName, 'B');
+  assert.equal(input.scramble, 'worker');
+  assert.deepEqual(input.algs, ['original']);
+});

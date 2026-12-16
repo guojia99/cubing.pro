@@ -2,13 +2,13 @@
 
 import {
   Box,
+  Badge,
   Button,
   Card,
   Checkbox,
-  CloseButton,
-  Dialog,
   Flex,
   HStack,
+  Heading,
   Input,
   SegmentGroup,
   SimpleGrid,
@@ -16,10 +16,11 @@ import {
   Text,
   VStack,
 } from "@chakra-ui/react";
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuEye, LuRefreshCw, LuShuffle } from "react-icons/lu";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { LuStar } from "react-icons/lu";
 
-import { PageHeader } from "@/components/ui/page";
+import { toaster } from "@/components/ui/toaster";
+import { getFormulaProficiency, setFormulaProficiency, type ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
@@ -28,19 +29,11 @@ import { normalizeCspSearch, translateCspCaseName, translateCspCaseVariant } fro
 
 import type { CspScrambleRequest } from "./scramble";
 
-type CspPracticeMode = "slices" | "shapes";
-type CspParityFilter = "all" | "Odd" | "Even";
-type CspCaseNameStyle = "original" | "translated";
-
-type CspPracticeItem = {
-  id: string;
-  shapeName: string;
-  variant: string;
-  groupName: string;
-  setName: string;
-  image?: string;
-  reference: string;
-};
+import CspTrainer from "./CspTrainer";
+import {
+  cloudSettings, createCspTimer, CSP_SCOPE, DEFAULT_SETTINGS, parseSettings, SETTINGS_KEY,
+  type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus,
+} from "./practice";
 
 type CspCaseGroup = {
   id: string;
@@ -48,12 +41,6 @@ type CspCaseGroup = {
   items: CspPracticeItem[];
 };
 
-type PracticeQuestion = {
-  item: CspPracticeItem;
-  scramble: string;
-};
-
-const SETTINGS_KEY = "cubing.pro.csp-practice.settings.v1";
 const PARITY_SUFFIX = /\s*\((Odd|Even)\)\s*$/i;
 
 function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
@@ -71,7 +58,8 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
           variant: parity === "odd" ? "Odd" : parity === "even" ? "Even" : "",
           groupName: group.name,
           setName: set.name,
-          image: item.image,
+          alg: item,
+          algIdx: items.length,
           reference,
         });
       }
@@ -97,20 +85,6 @@ function sliceCount(name: string): number {
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-// Keep each (top, bottom) / together when a long scramble wraps on mobile.
-function ScrambleText({ scramble }: { scramble: string }) {
-  return (
-    <Text as="code" textAlign="center" fontSize="sm" fontFamily="mono" lineHeight="tall">
-      {scramble.split("/ ").map((step, i, steps) => (
-        <Fragment key={i}>
-          {i > 0 && " "}
-          <Box as="span" whiteSpace="nowrap">{step}{i < steps.length - 1 && "/"}</Box>
-        </Fragment>
-      ))}
-    </Text>
-  );
 }
 
 function CaseSwitch<T extends string>({ label, value, options, onChange, disabled }: {
@@ -173,7 +147,7 @@ const CasePreview = memo(function CasePreview({ item }: { item: CspPracticeItem 
         classId="CSP"
         setName={item.setName}
         groupName={item.groupName}
-        imageSvg={item.image}
+        imageSvg={item.alg.image}
         scramble={item.reference}
         stateSource="scramble"
         hideSetupDetails
@@ -184,17 +158,19 @@ const CasePreview = memo(function CasePreview({ item }: { item: CspPracticeItem 
   );
 });
 
-function CaseCard({ item, label, detail, checked, onToggle }: {
+const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, checked, onToggle }: {
+  group?: CspCaseGroup;
   item: CspPracticeItem;
   label: string;
   detail: string;
+  rating?: string;
   checked: boolean | "indeterminate";
-  onToggle: () => void;
+  onToggle: (items: CspPracticeItem[]) => void;
 }) {
   return (
     <Checkbox.Root
       checked={checked}
-      onCheckedChange={onToggle}
+      onCheckedChange={() => onToggle(group?.items ?? [item])}
       colorPalette="brand"
       cursor="pointer"
       flexDirection="column"
@@ -212,53 +188,51 @@ function CaseCard({ item, label, detail, checked, onToggle }: {
       <Checkbox.HiddenInput />
       <Checkbox.Control position="absolute" top="2.5" left="2.5"><Checkbox.Indicator /></Checkbox.Control>
       <CasePreview item={item} />
+      {rating && <Badge size="sm" colorPalette="brand"><LuStar aria-hidden />{rating}</Badge>}
       <Checkbox.Label textAlign="center" overflowWrap="anywhere" fontWeight="semibold" fontSize="sm">
         {label}
       </Checkbox.Label>
       <Text as="span" mt="auto" fontSize="xs" color="fg.muted">{detail}</Text>
     </Checkbox.Root>
   );
-}
+});
 
 export function CspPracticeView() {
   const { locale, t, tf } = useI18n();
   const [items, setItems] = useState<CspPracticeItem[]>([]);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [mode, setMode] = useState<CspPracticeMode>("slices");
-  const [parity, setParity] = useState<CspParityFilter>("all");
-  const [caseNameStyle, setCaseNameStyle] = useState<CspCaseNameStyle>("original");
-  const [search, setSearch] = useState("");
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const { selectedIds, mode, parity, caseNameStyle, search } = settings;
+  const [timer] = useState(createCspTimer);
+  const locked = useSyncExternalStore(timer.subscribe, () => timer.isBlocked(), () => false);
+  const [levels, setLevels] = useState<Record<string, ProficiencyLevel>>({});
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [question, setQuestion] = useState<PracticeQuestion | null>(null);
-  const [inspectOpen, setInspectOpen] = useState(false);
-  const [scrambleStatus, setScrambleStatus] = useState<"idle" | "new" | "repeat" | "error">("idle");
+  const [scrambleStatus, setScrambleStatus] = useState<ScrambleStatus>("idle");
   const generating = scrambleStatus === "new" || scrambleStatus === "repeat";
   const worker = useRef<Worker | null>(null);
 
-  useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(() => () => {
+    worker.current?.terminate();
+    worker.current = null;
+    timer.interrupt();
+  }, [timer]);
 
   useEffect(() => {
     let active = true;
-    let savedIds = new Set<string>();
-    try {
-      const saved: Record<string, unknown> | null = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null");
-      if (saved?.mode === "shapes") setMode(saved.mode);
-      if (saved?.parity === "Odd" || saved?.parity === "Even") setParity(saved.parity);
-      if (saved?.caseNameStyle === "translated") setCaseNameStyle(saved.caseNameStyle);
-      if (typeof saved?.search === "string") setSearch(saved.search);
-      if (Array.isArray(saved?.selectedIds)) savedIds = new Set(saved.selectedIds);
-    } catch {
-      // Missing storage access or corrupt preferences should not block practice.
-    }
-
+    setLevels(getFormulaProficiency(...CSP_SCOPE));
     void getAlgCubeClass("sq1", "CSP")
       .then((data) => {
         if (!active) return;
         const loadedItems = flattenCspData(data);
         setItems(loadedItems);
         // Restore from the full catalog, including selections hidden by parity or search.
-        setSelectedIds(new Set(loadedItems.map((item) => item.id).filter((id) => savedIds.has(id))));
+        try {
+          const saved = localStorage.getItem(SETTINGS_KEY);
+          if (saved) setSettings(parseSettings(saved, loadedItems));
+        } catch {
+          // Missing storage access or corrupt preferences should not block practice.
+        }
         setLoadFailed(loadedItems.length === 0);
       })
       .catch(() => {
@@ -274,13 +248,20 @@ export function CspPracticeView() {
     // Never replace saved selections with the empty initial state or a failed catalog load.
     if (loading || loadFailed) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-        mode, parity, caseNameStyle, search, selectedIds: [...selectedIds],
-      }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...cloudSettings(settings), search: settings.search }));
     } catch {
       // Keep using the in-memory settings when storage is disabled or full.
     }
-  }, [caseNameStyle, loadFailed, loading, mode, parity, search, selectedIds]);
+  }, [loadFailed, loading, settings]);
+
+  const rate = (id: string, level: ProficiencyLevel) => {
+    if (!setFormulaProficiency(...CSP_SCOPE, id, level)) {
+      toaster.create({ type: "error", title: t("algs.practice.actionError") });
+      return;
+    }
+    setLevels(current => ({ ...current, [id]: level }));
+  };
+  const rating = (item: CspPracticeItem) => levels[item.id] && t(`algs.formulaPractice.proficiency.${levels[item.id]}`);
 
   // Filter catalog variants before grouping: the same shape can have different slice counts for Odd and Even.
   const parityItems = useMemo(
@@ -328,21 +309,21 @@ export function CspPracticeView() {
     targets: CspPracticeItem[],
     action: "toggle" | "all" | "invert" | "none" = "toggle",
   ) => {
-    setSelectedIds((current) => {
+    setSettings((prev) => {
+      const current = prev.selectedIds;
       const next = new Set(current);
       const select = action === "all" || (action === "toggle" && !targets.every((item) => current.has(item.id)));
       for (const item of targets) {
         if (action === "invert" ? !current.has(item.id) : select) next.add(item.id);
         else next.delete(item.id);
       }
-      return next;
+      return { ...prev, selectedIds: next };
     });
   }, []);
 
   const requestScramble = useCallback((item: CspPracticeItem, action: "new" | "repeat") => {
     // Only one outstanding request, including Space presses before React re-renders.
-    if (worker.current?.onmessage) return;
-    setInspectOpen(false);
+    if (timer.isBlocked() || worker.current?.onmessage) return;
     setScrambleStatus(action);
     const fail = () => {
       worker.current?.terminate();
@@ -364,7 +345,7 @@ export function CspPracticeView() {
     } catch {
       fail();
     }
-  }, [question?.scramble]);
+  }, [question?.scramble, timer]);
 
   const newScramble = useCallback(() => {
     if (!selectedItems.length) return;
@@ -377,80 +358,29 @@ export function CspPracticeView() {
   }, [question, requestScramble, selectedItems]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat) return;
-      if (inspectOpen) return;
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.isContentEditable || target.closest("input, textarea, select, button, [role='checkbox'], [role='combobox']")) return;
-      event.preventDefault();
-      newScramble();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [inspectOpen, newScramble]);
-
-  const currentItem = question?.item;
+    if (question && !selectedItems.includes(question.item)) setQuestion(null);
+  }, [question, selectedItems]);
 
   return (
     <VStack align="stretch" gap="4" minW={0}>
-      <PageHeader
-        eyebrow="Square-1"
-        title={t("csp.practice.title")}
-        description={t("csp.practice.subtitle")}
+      <Box as="header">
+        <Heading as="h1" size={{ base: "xl", md: "2xl" }}>{t("csp.practice.title")}</Heading>
+        <Text fontSize="sm" color="fg.muted" mt="1">{t("csp.practice.subtitle")}</Text>
+      </Box>
+
+      <CspTrainer
+        timer={timer} items={items} settings={settings} levels={levels} rate={rate}
+        question={question} loading={loading} canDraw={selectedItems.length > 0}
+        status={scrambleStatus} newScramble={newScramble}
+        repeat={(item) => requestScramble(item, "repeat")}
+        displayCaseName={displayCaseName}
+        onSettingsChange={(next, restored) => {
+          if (restored) setQuestion(null);
+          setSettings(next);
+        }}
       />
 
-      <Card.Root variant="outline" borderRadius="xl">
-        <Card.Body alignItems="center" gap="3" p={{ base: "4", md: "5" }}>
-          {question && (
-            <Text as="span" fontSize="lg" fontWeight="semibold">{t("csp.practice.caseReady")}</Text>
-          )}
-          <HStack
-            justify="center"
-            flexWrap="wrap"
-            gap="2"
-            fontSize="sm"
-            css={{ "& > button": { px: { base: "2", sm: "3.5" }, gap: { base: "1", sm: "2" } } }}
-          >
-            <Button
-              size="sm" colorPalette="brand" color="brand.contrast" onClick={newScramble}
-              loading={scrambleStatus === "new"} disabled={generating || loading || selectedItems.length === 0}
-            >
-              <LuShuffle aria-hidden="true" />{t("csp.practice.newScramble")}
-            </Button>
-            <Button
-              size="sm" variant="outline" onClick={() => question && requestScramble(question.item, "repeat")}
-              loading={scrambleStatus === "repeat"} disabled={generating || !question}
-            >
-              <LuRefreshCw aria-hidden="true" />{t("csp.practice.repeatCase")}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setInspectOpen(true)} disabled={generating || !question}>
-              <LuEye aria-hidden="true" />{t("csp.practice.inspect")}
-            </Button>
-          </HStack>
-          {scrambleStatus === "error" && (
-            <Text role="alert" color="signal.destructive" fontSize="sm">{t("csp.practice.scrambleError")}</Text>
-          )}
-          {question ? (
-            <VStack w="full" gap="1" bg="bg.subtle" borderRadius="lg" p="3">
-              <Text as="span" fontSize="xs" color="fg.muted" fontWeight="semibold">
-                {t("csp.practice.scramble")} · {tf("csp.practice.slices", { count: question.scramble.split("/").length - 1 })}
-              </Text>
-              <ScrambleText scramble={question.scramble} />
-            </VStack>
-          ) : (
-            <Text as="span" textAlign="center" fontSize="sm" color="fg.muted">
-              {loading
-                ? <><Spinner size="xs" mr="2" />{t("csp.practice.loading")}</>
-                : selectedItems.length === 0
-                  ? t("csp.practice.noSelection")
-                  : t("csp.practice.spaceHint")}
-            </Text>
-          )}
-        </Card.Body>
-      </Card.Root>
-
-      <Card.Root variant="outline" borderRadius="xl">
+      <Card.Root variant="outline" borderRadius="xl" inert={locked || generating}>
         <Card.Header gap="4" p={{ base: "4", md: "5" }}>
           <Flex align="center" justify="space-between" gap="2" flexWrap="wrap">
             <Text as="span" fontSize="lg" fontWeight="semibold">{t("csp.practice.chooseCases")}</Text>
@@ -459,33 +389,30 @@ export function CspPracticeView() {
             </Text>
           </Flex>
           <SimpleGrid columns={{ base: 1, md: 3 }} w="full" maxW={{ base: "22rem", md: "52rem" }} mx="auto" gap={{ base: "2", md: "4" }}>
-            <CaseSwitch<CspPracticeMode>
+            <CaseSwitch<CspSettings["mode"]>
               label={t("csp.practice.classification")}
               value={mode}
-              onChange={setMode}
+              onChange={mode => setSettings({ ...settings, mode })}
               options={[
                 { value: "slices", label: t("csp.practice.bySlices") },
                 { value: "shapes", label: t("csp.practice.byShape") },
               ]}
             />
-            <CaseSwitch<CspParityFilter>
+            <CaseSwitch<CspSettings["parity"]>
               label={t("csp.practice.parity")}
               value={parity}
               disabled={generating}
-              onChange={(next) => {
-                setParity(next);
-                if (next !== "all" && question?.item.variant !== next) setQuestion(null);
-              }}
+              onChange={parity => setSettings({ ...settings, parity })}
               options={[
                 { value: "all", label: t("csp.practice.parityAll") },
                 { value: "Odd", label: t("csp.practice.parityOdd") },
                 { value: "Even", label: t("csp.practice.parityEven") },
               ]}
             />
-            <CaseSwitch<CspCaseNameStyle>
+            <CaseSwitch<CspSettings["caseNameStyle"]>
               label={t("csp.practice.caseNameStyle")}
               value={caseNameStyle}
-              onChange={setCaseNameStyle}
+              onChange={caseNameStyle => setSettings({ ...settings, caseNameStyle })}
               options={[
                 { value: "original", label: t("csp.practice.caseNameOriginal") },
                 { value: "translated", label: t("csp.practice.caseNameTranslated") },
@@ -511,7 +438,7 @@ export function CspPracticeView() {
                 w="full"
                 maxW={{ base: "22rem", md: "16rem" }}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => setSettings({ ...settings, search: event.target.value })}
                 placeholder={t("csp.practice.searchShapes")}
                 aria-label={t("csp.practice.searchShapes")}
               />
@@ -572,17 +499,20 @@ export function CspPracticeView() {
                       item={item}
                       label={displayCaseName(item.shapeName, item.variant)}
                       detail={displayCaseName(item.groupName)}
+                      rating={rating(item)}
                       checked={selectedIds.has(item.id)}
-                      onToggle={() => updateSelection([item])}
+                      onToggle={updateSelection}
                     />
                   )) : filteredShapeGroups.map((group) => (
                     <CaseCard
                       key={group.id}
                       item={group.items[0]}
                       label={displayCaseName(group.name)}
+                      rating={group.items.length === 1 ? rating(group.items[0]) : undefined}
                       detail={tf("csp.practice.caseCount", { count: group.items.length })}
                       checked={groupSelection(group, selectedIds).checked}
-                      onToggle={() => updateSelection(group.items)}
+                      group={group}
+                      onToggle={updateSelection}
                     />
                   ))}
                 </SimpleGrid>
@@ -591,37 +521,6 @@ export function CspPracticeView() {
           )}
         </Card.Body>
       </Card.Root>
-
-      {question && currentItem && (
-        <Dialog.Root open={inspectOpen} onOpenChange={({ open }) => setInspectOpen(open)} size="md" placement="center">
-          <Dialog.Backdrop />
-          <Dialog.Positioner>
-            <Dialog.Content borderRadius="xl" maxW="540px">
-              <Dialog.Header display="flex" justifyContent="space-between" alignItems="center" gap="3">
-                <Dialog.Title fontSize="md">{t("csp.practice.inspectTitle")}</Dialog.Title>
-                <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
-              </Dialog.Header>
-              <Dialog.Body>
-                <VStack align="stretch" gap="3">
-                  <Text fontWeight="semibold">{displayCaseName(currentItem.shapeName, currentItem.variant)}</Text>
-                  <AlgsCubeDiagram
-                    cube="sq1"
-                    classId="CSP"
-                    setName={currentItem.setName}
-                    groupName={currentItem.groupName}
-                    scramble={question.scramble}
-                    stateSource="scramble"
-                    hideSetupDetails
-                    maxWidth={280}
-                    maxHeight={280}
-                  />
-                  <ScrambleText scramble={question.scramble} />
-                </VStack>
-              </Dialog.Body>
-            </Dialog.Content>
-          </Dialog.Positioner>
-        </Dialog.Root>
-      )}
     </VStack>
   );
 }

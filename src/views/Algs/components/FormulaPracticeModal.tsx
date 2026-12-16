@@ -3,7 +3,7 @@
 import { formatSuneLabel } from "../utils/twoByTwoCategories";
 
 import { Button, CloseButton, Dialog } from "@chakra-ui/react";
-import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuEye, LuEyeOff, LuHistory, LuInfo, LuMaximize2, LuMinimize2, LuSlidersHorizontal, LuStar, LuTimer, LuTrash2 } from "react-icons/lu";
+import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuEye, LuEyeOff, LuHistory, LuInfo, LuMaximize2, LuMinimize2, LuSlidersHorizontal, LuTimer, LuTrash2 } from "react-icons/lu";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { displayPracticeScramble } from "@/components/puzzles/practiceSetup";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -23,6 +23,8 @@ import type { FormulaItem, FormulaPracticeMode } from "../types";
 import { formulaKey, formatPracticeTime, PracticeTimer, snapshotIdentity, type PreparedQuestion, type PracticeSnapshot } from "./formulaPracticeTimer";
 import PracticeConfiguration, { PRACTICE_MODES } from "./PracticeConfiguration";
 import PracticeStats from "./PracticeStats";
+import PracticeProficiency from "./PracticeProficiency";
+import { usePracticeFullscreen } from "./usePracticeFullscreen";
 import PracticeTimerPanel from "./PracticeTimerPanel";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import FormulaWithAuf from "./FormulaWithAuf";
@@ -47,26 +49,6 @@ type View = "config" | "main" | "history" | "detail" | "confirm";
 type PracticeDetail =
   | { kind: "record"; value: FormulaPracticeRecord }
   | { kind: "question"; value: Omit<FormulaPracticeRecord, "id" | "createdAt" | "timeMs"> };
-const PROFICIENCY_LABELS: Record<ProficiencyLevel, MessageKey> = {
-  unknown: "algs.formulaPractice.proficiency.unknown", unskilled: "algs.formulaPractice.proficiency.unskilled",
-  average: "algs.formulaPractice.proficiency.average", skilled: "algs.formulaPractice.proficiency.skilled", mastered: "algs.formulaPractice.proficiency.mastered",
-};
-const LEVELS = Object.keys(PROFICIENCY_LABELS) as ProficiencyLevel[];
-
-function PracticeProficiency({ value, onChange, disabled }: { value: ProficiencyLevel; onChange: (level: ProficiencyLevel) => void; disabled?: boolean }) {
-  const { t } = useI18n();
-  return <div className="fp-proficiency" role="group" aria-label={t("algs.formulaPractice.proficiencyRemindTitle")}>
-    <span className="fp-proficiency-current">{t(PROFICIENCY_LABELS[value])}</span>
-    <div className="fp-proficiency-scale">
-      {LEVELS.map(level => {
-        const label = t(PROFICIENCY_LABELS[level]);
-        return <button key={level} type="button" disabled={disabled} aria-pressed={value === level} title={label} onClick={() => onChange(level)}>
-          <LuStar aria-hidden /><span>{label}</span>
-        </button>;
-      })}
-    </div>
-  </div>;
-}
 
 function initialSelection(cube: string, classId: string, cases: FormulaItem[]): Set<string> {
   const saved = getFormulaPracticeSelection(cube, classId);
@@ -130,11 +112,6 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
   const actionLock = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const timerButtonRef = useRef<HTMLButtonElement>(null);
-  const [fullscreen, setFullscreen] = useState(false);
-  const ownsFullscreen = useRef(false);
-  const fullscreenPending = useRef(false);
-  const practiceOpen = useRef(open);
-  practiceOpen.current = open;
   const [proficiencies, setProficiencies] = useState(() => getFormulaProficiency(cube, classId));
   const [dismissedReminder, setDismissedReminder] = useState<string | null>(null);
   const [summary, setSummary] = useState<FormulaPracticeHistorySummary | null>(null);
@@ -208,63 +185,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     return () => { timer.interrupt(); };
   }, [timer]);
 
-  useEffect(() => {
-    if (!open) return;
-    practiceOpen.current = true;
-    const syncFullscreen = () => {
-      if (ownsFullscreen.current) {
-        const active = document.fullscreenElement === document.documentElement;
-        ownsFullscreen.current = active;
-        setFullscreen(active);
-      }
-      // Browser Escape/fullscreen transitions must never create a false result.
-      timer.interrupt();
-      if (controls.current.canTime) timerButtonRef.current?.focus({ preventScroll: true });
-    };
-    document.addEventListener("fullscreenchange", syncFullscreen);
-    return () => {
-      practiceOpen.current = false;
-      document.removeEventListener("fullscreenchange", syncFullscreen);
-      setFullscreen(false);
-      if (ownsFullscreen.current && document.fullscreenElement === document.documentElement) {
-        ownsFullscreen.current = false;
-        void document.exitFullscreen().catch(() => {});
-      }
-    };
-  }, [open, timer]);
-
-  async function toggleFullscreen() {
-    if (fullscreenPending.current || timer.isBlocked() || actionLock.current) return;
-    fullscreenPending.current = true;
-    try {
-      if (fullscreen) {
-        if (ownsFullscreen.current && document.fullscreenElement === document.documentElement) {
-          await document.exitFullscreen();
-        } else {
-          setFullscreen(false);
-        }
-      } else {
-        // CSS fullscreen is immediate and works in embedded browsers that block the
-        // Fullscreen API. Native fullscreen is an enhancement when the browser allows it.
-        setFullscreen(true);
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-          ownsFullscreen.current = true;
-          await document.documentElement.requestFullscreen();
-          if (!practiceOpen.current && document.fullscreenElement === document.documentElement) {
-            ownsFullscreen.current = false;
-            await document.exitFullscreen();
-          }
-        } else setNotice("algs.practice.fullscreenUnavailable");
-      }
-      if (fullscreen && notice === "algs.practice.fullscreenUnavailable") setNotice(null);
-    } catch {
-      if (document.fullscreenElement !== document.documentElement) ownsFullscreen.current = false;
-      if (practiceOpen.current) setNotice(fullscreen ? "algs.practice.actionError" : "algs.practice.fullscreenUnavailable");
-    } finally {
-      fullscreenPending.current = false;
-      if (controls.current.canTime) timerButtonRef.current?.focus({ preventScroll: true });
-    }
-  }
+  const { fullscreen, toggleFullscreen } = usePracticeFullscreen(open, timer, controls, timerButtonRef, setNotice, actionLock);
 
   useEffect(() => { setAnswerVisible(false); }, [state.index, state.sessionId, state.revision]);
   useEffect(() => { setNotice(null); }, [state.revision]);

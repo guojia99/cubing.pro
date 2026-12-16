@@ -6,6 +6,7 @@ export const USER_KV_MAX_BYTES = 2 * 1024 * 1024;
 
 export const USER_KV_KEYS = {
   algorithm_config: "algorithm_config",
+  csp_practice_config: "csp_practice_config",
   website_ui_config: "website_ui_config",
   websize_ui_config: "websize_ui_config",
   group_timer_ui_config: "group_timer_ui_config",

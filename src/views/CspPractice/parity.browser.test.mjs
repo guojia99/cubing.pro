@@ -49,10 +49,14 @@ try {
   assert.ok(await button("新打乱").isDisabled());
   await button("全选").click();
   await selected(1, 1);
-  await button("新打乱").click();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Space");
   await inspect("Barrel / Barrel (Even)");
   const firstScramble = await page.locator("code").textContent();
   await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Space");
+  await page.locator(".fp-timer-running").waitFor();
+  assert.equal(await page.locator("code").textContent(), firstScramble);
   await page.keyboard.press("Space");
   await page.locator("code").filter({ hasNotText: firstScramble }).waitFor();
   await inspect("Barrel / Barrel (Even)");
