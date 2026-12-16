@@ -43,7 +43,7 @@ function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "it
     const matches: FormulaItem[] = [];
     for (const item of items) {
       const { setName, groupName, alg } = item;
-      if (filter && ![setName, groupName, alg.name, ...alg.algs].some(text => text.toLowerCase().includes(filter))) continue;
+      if (filter && ![setName, groupName, alg.name, ...(item.variants ?? []).map(variant => variant.alg.name), ...alg.algs].some(text => text.toLowerCase().includes(filter))) continue;
       matches.push(item);
       if (!groups.has(setName)) groups.set(setName, new Map());
       const set = groups.get(setName)!;

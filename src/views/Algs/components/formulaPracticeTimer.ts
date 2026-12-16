@@ -1,4 +1,5 @@
 import type { FormulaItem, FormulaPracticeMode } from '../types';
+import { getFormulaCaseName } from '../utils/formulaPracticeCases';
 import type { AppendRecordInput, FormulaPracticeRecord } from '@/services/cubing-pro/algs/formulaPracticeHistory';
 
 import type { FormulaPracticeConfig } from '@/services/cubing-pro/algs/formulaPracticeConfig';
@@ -33,7 +34,7 @@ export interface TimerView {
 interface TimerServices {
   now: () => number;
   random: () => number;
-  weight: (key: string) => number;
+  weight: (key: string, item?: FormulaItem) => number;
   create: (snapshot: PracticeSnapshot) => Promise<string>;
   // Retry the same pending ID; refresh/analytics must not affect persistence.
   append: (snapshot: PracticeSnapshot, sessionId: string, input: AppendRecordInput) => Promise<FormulaPracticeRecord>;
@@ -45,7 +46,7 @@ function isSessionMissing(error: unknown): boolean {
 }
 
 export function formulaKey(item: FormulaItem): string {
-  return `${item.setName}:${item.groupName}:${item.alg.name}`;
+  return `${item.setName}:${item.groupName}:${getFormulaCaseName(item.alg.name)}`;
 }
 
 export function snapshotIdentity(snapshot: PracticeSnapshot): string {
@@ -71,11 +72,11 @@ export function parsePracticeTime(raw: string): number | null {
   return ms > 0 ? ms : null;
 }
 
-export function buildPracticeSlots(snapshot: PracticeSnapshot, random: () => number, weight: (key: string) => number): PracticeSlot[] {
+export function buildPracticeSlots(snapshot: PracticeSnapshot, random: () => number, weight: (key: string, item?: FormulaItem) => number): PracticeSlot[] {
   const base = snapshot.algs.map((item, algIdx) => ({ algIdx, scrambleIdx: Math.floor(random() * Math.max(1, item.alg.scrambles?.length ?? 0)) }));
   if (snapshot.mode === 'sequential') return base;
   if (snapshot.mode === 'weightedRandom') {
-    const weights = snapshot.algs.map((item) => weight(formulaKey(item)));
+    const weights = snapshot.algs.map((item) => weight(formulaKey(item), item));
     const total = weights.reduce((sum, value) => sum + value, 0);
     return base.map(() => {
       let remaining = random() * total;
