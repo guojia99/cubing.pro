@@ -11,11 +11,15 @@ export interface FormulaPracticeConfig {
   trimRatio: number;
   /** 权重模式下，练习完成后是否提醒标记熟练度 */
   remindProficiency: boolean;
+  holdMs: 0 | 300 | 550;
+  inspection: boolean;
 }
 
 const DEFAULT_CONFIG: FormulaPracticeConfig = {
   trimRatio: 5,
   remindProficiency: true,
+  holdMs: 0,
+  inspection: false,
 };
 
 function getStorageKey(cube: string, classId: string): string {
@@ -31,6 +35,8 @@ export function getFormulaPracticeConfig(
     if (!raw) return { ...DEFAULT_CONFIG };
     const data = JSON.parse(raw) as Partial<FormulaPracticeConfig>;
     return {
+      holdMs: data.holdMs === 300 || data.holdMs === 550 ? data.holdMs : 0,
+      inspection: data.inspection === true,
       trimRatio: typeof data.trimRatio === 'number' && Number.isFinite(data.trimRatio) ? Math.max(0, Math.min(50, data.trimRatio)) : DEFAULT_CONFIG.trimRatio,
       remindProficiency: typeof data.remindProficiency === 'boolean' ? data.remindProficiency : DEFAULT_CONFIG.remindProficiency,
     };
@@ -47,7 +53,8 @@ export function saveFormulaPracticeConfig(
   if (!cube || !classId) throw new ClientMessageError('shared.error.practiceConfig');
   const current = getFormulaPracticeConfig(cube, classId);
   const next = { ...current, ...config };
-  if (!Number.isFinite(next.trimRatio) || next.trimRatio < 0 || next.trimRatio > 50 || typeof next.remindProficiency !== 'boolean') {
+  if (!Number.isFinite(next.trimRatio) || next.trimRatio < 0 || next.trimRatio > 50
+    || typeof next.remindProficiency !== 'boolean' || ![0, 300, 550].includes(next.holdMs) || typeof next.inspection !== 'boolean') {
     throw new ClientMessageError('shared.error.practiceConfig');
   }
   localStorage.setItem(getStorageKey(cube, classId), JSON.stringify(next));

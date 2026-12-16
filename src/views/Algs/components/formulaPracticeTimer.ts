@@ -1,13 +1,15 @@
 import type { FormulaItem, FormulaPracticeMode } from '../types';
+import { getFormulaCaseName } from '../utils/formulaPracticeCases';
 import type { AppendRecordInput, FormulaPracticeRecord } from '@/services/cubing-pro/algs/formulaPracticeHistory';
 
-export type TimerPhase = 'ready' | 'armed' | 'running' | 'loading' | 'saving' | 'clearing' | 'error';
-export interface PracticeSnapshot {
+import type { FormulaPracticeConfig } from '@/services/cubing-pro/algs/formulaPracticeConfig';
+
+export const INSPECTION_MS = 15_000;
+export type TimerPhase = 'holding' | 'inspecting' | 'ready' | 'armed' | 'running' | 'loading' | 'saving' | 'clearing' | 'error';
+export interface PracticeSnapshot extends FormulaPracticeConfig {
   cube: string;
   classId: string;
   mode: FormulaPracticeMode;
-  trimRatio: number;
-  remindProficiency: boolean;
   algs: FormulaItem[];
   removeStartingAuf?: boolean;
 }
@@ -22,6 +24,8 @@ export interface TimerView {
   index: number;
   elapsed: number;
   startedAt: number;
+  inspectionEnd: number | null;
+  readyAt: number;
   pending: AppendRecordInput | null;
   lastRecord: FormulaPracticeRecord | null;
   revision: number;
@@ -30,7 +34,7 @@ export interface TimerView {
 interface TimerServices {
   now: () => number;
   random: () => number;
-  weight: (key: string) => number;
+  weight: (key: string, item?: FormulaItem) => number;
   create: (snapshot: PracticeSnapshot) => Promise<string>;
   // Retry the same pending ID; refresh/analytics must not affect persistence.
   append: (snapshot: PracticeSnapshot, sessionId: string, input: AppendRecordInput) => Promise<FormulaPracticeRecord>;
@@ -42,12 +46,12 @@ function isSessionMissing(error: unknown): boolean {
 }
 
 export function formulaKey(item: FormulaItem): string {
-  return `${item.setName}:${item.groupName}:${item.alg.name}`;
+  return `${item.setName}:${item.groupName}:${getFormulaCaseName(item.alg.name)}`;
 }
 
 export function snapshotIdentity(snapshot: PracticeSnapshot): string {
   return JSON.stringify([snapshot.cube, snapshot.classId, snapshot.mode, snapshot.trimRatio, snapshot.remindProficiency,
-    snapshot.removeStartingAuf,
+    snapshot.removeStartingAuf, snapshot.holdMs, snapshot.inspection,
     snapshot.algs.map((item) => [item.setName, item.groupName, item.alg.name, item.alg.scrambles ?? [], item.alg.algs, item.alg.image ?? ''])]);
 }
 
@@ -57,11 +61,22 @@ export function formatPracticeTime(ms: number): string {
   return `${seconds >= 60 ? `${Math.floor(seconds / 60)}:` : ''}${String(seconds % 60).padStart(2, '0')}.${String(centiseconds % 100).padStart(2, '0')}`;
 }
 
-export function buildPracticeSlots(snapshot: PracticeSnapshot, random: () => number, weight: (key: string) => number): PracticeSlot[] {
+/** Digits are centiseconds. A decimal separator or colon denotes literal seconds. */
+export function parsePracticeTime(raw: string): number | null {
+  const text = raw.trim().replace(',', '.');
+  if (/^\d{1,6}$/.test(text)) return Number(text) > 0 ? Number(text) * 10 : null;
+  const match = /^(?:(\d{1,3}):)?(\d{1,4})(?:\.(\d{1,2}))?$/.exec(text);
+  if (!match || (match[1] && (match[2].length > 2 || Number(match[2]) >= 60))) return null;
+  const seconds = Number(match[1] ?? 0) * 60 + Number(match[2]);
+  const ms = seconds * 1000 + Number((match[3] ?? '').padEnd(2, '0')) * 10;
+  return ms > 0 ? ms : null;
+}
+
+export function buildPracticeSlots(snapshot: PracticeSnapshot, random: () => number, weight: (key: string, item?: FormulaItem) => number): PracticeSlot[] {
   const base = snapshot.algs.map((item, algIdx) => ({ algIdx, scrambleIdx: Math.floor(random() * Math.max(1, item.alg.scrambles?.length ?? 0)) }));
   if (snapshot.mode === 'sequential') return base;
   if (snapshot.mode === 'weightedRandom') {
-    const weights = snapshot.algs.map((item) => weight(formulaKey(item)));
+    const weights = snapshot.algs.map((item) => weight(formulaKey(item), item));
     const total = weights.reduce((sum, value) => sum + value, 0);
     return base.map(() => {
       let remaining = random() * total;
@@ -77,7 +92,7 @@ export function buildPracticeSlots(snapshot: PracticeSnapshot, random: () => num
 
 /** One synchronous authority for input, immutable question snapshots and async writes. */
 export class PracticeTimer {
-  private view: TimerView = { phase: 'ready', snapshot: null, identity: '', sessionId: null, slots: [], index: 0, elapsed: 0, startedAt: 0, pending: null, lastRecord: null, revision: 0, interrupted: false };
+  private view: TimerView = { phase: 'ready', snapshot: null, identity: '', sessionId: null, slots: [], index: 0, elapsed: 0, startedAt: 0, inspectionEnd: null, readyAt: 0, pending: null, lastRecord: null, revision: 0, interrupted: false };
   private listeners = new Set<() => void>();
   private owner: string | null = null;
   private preparedQuestion: PreparedQuestion | null = null;
@@ -101,7 +116,7 @@ export class PracticeTimer {
     const generation = ++this.generation;
     this.preparedQuestion = null;
     this.owner = null;
-    this.update({ phase: 'loading', snapshot, identity, sessionId: null, slots: [], index: 0, elapsed: 0, lastRecord: null, interrupted: false });
+    this.update({ phase: 'loading', snapshot, identity, sessionId: null, slots: [], index: 0, elapsed: 0, startedAt: 0, readyAt: 0, inspectionEnd: null, lastRecord: null, interrupted: false });
     try {
       const sessionId = await this.services.create(snapshot);
       if (generation !== this.generation) return false;
@@ -112,35 +127,65 @@ export class PracticeTimer {
       return false;
     }
   }
-  isBlocked(): boolean {
-    return ['armed', 'running', 'saving', 'loading', 'clearing'].includes(this.view.phase) || this.view.pending !== null;
+  isActive(): boolean {
+    return ['holding', 'armed', 'inspecting', 'running'].includes(this.view.phase);
   }
-  arm(owner: string, preparedQuestion?: PreparedQuestion | null): boolean {
+  isBlocked(): boolean {
+    return this.isActive() || ['saving', 'loading', 'clearing'].includes(this.view.phase) || this.view.pending !== null;
+  }
+  private prepare(question?: PreparedQuestion | null): boolean {
     if (this.view.phase !== 'ready' || !this.view.sessionId) return false;
     const slot = this.view.slots[this.view.index];
-    if (!slot || preparedQuestion === null) return false;
-    if (!preparedQuestion && !this.view.snapshot?.algs[slot.algIdx]?.alg.scrambles?.[slot.scrambleIdx]) return false;
-    this.preparedQuestion = preparedQuestion ? { scramble: preparedQuestion.scramble, algs: [...preparedQuestion.algs] } : null;
-    this.owner = owner;
-    this.update({ phase: 'armed', elapsed: 0, interrupted: false });
+    if (!slot || question === null) return false;
+    if (!question && !this.view.snapshot?.algs[slot.algIdx]?.alg.scrambles?.[slot.scrambleIdx]) return false;
+    this.preparedQuestion = question ? { scramble: question.scramble, algs: [...question.algs] } : null;
     return true;
   }
-  release(owner: string) {
-    if (this.view.phase !== 'armed' || owner !== this.owner) return;
+  arm(owner: string, question?: PreparedQuestion | null): boolean {
+    const inspecting = this.view.phase === 'inspecting';
+    if (!inspecting && !this.prepare(question)) return false;
+    const startInspection = !inspecting && this.view.snapshot?.inspection;
+    const hold = startInspection ? 0 : this.view.snapshot?.holdMs ?? 0;
+    this.owner = owner;
+    this.update({ phase: hold ? 'holding' : 'armed', readyAt: this.services.now() + hold, elapsed: 0, interrupted: false });
+    return true;
+  }
+  private start(startedAt: number) {
     this.owner = null;
-    this.update({ phase: 'running', startedAt: this.services.now() });
+    this.update({ phase: 'running', startedAt, inspectionEnd: null });
+  }
+  // A delayed animation frame must not extend inspection or reject a valid release.
+  advance() {
+    const { phase, inspectionEnd, readyAt } = this.view;
+    const now = this.services.now();
+    if (inspectionEnd !== null && now >= inspectionEnd) this.start(inspectionEnd);
+    else if (phase === 'holding' && now >= readyAt) this.update({ phase: 'armed' });
+  }
+  release(owner: string) {
+    if (owner !== this.owner) return;
+    this.advance();
+    if (this.view.phase === 'holding') return this.cancelArm(owner);
+    if (this.view.phase !== 'armed') return;
+    this.owner = null;
+    const now = this.services.now();
+    if (this.view.snapshot?.inspection && this.view.inspectionEnd === null) {
+      this.update({ phase: 'inspecting', inspectionEnd: now + INSPECTION_MS });
+    } else this.start(now);
   }
   cancelArm(owner: string) {
-    if (this.view.phase !== 'armed' || owner !== this.owner) return;
+    if (owner !== this.owner) return;
     this.owner = null;
-    this.preparedQuestion = null;
-    this.update({ phase: 'ready' });
+    if (this.view.inspectionEnd !== null) this.update({ phase: 'inspecting' });
+    else {
+      this.preparedQuestion = null;
+      this.update({ phase: 'ready' });
+    }
   }
   interrupt() {
-    if (!['armed', 'running'].includes(this.view.phase)) return;
+    if (!this.isActive()) return;
     this.owner = null;
     this.preparedQuestion = null;
-    this.update({ phase: 'ready', elapsed: 0, interrupted: true });
+    this.update({ phase: 'ready', elapsed: 0, inspectionEnd: null, interrupted: true });
   }
   navigate(delta: number) {
     if (this.view.phase !== 'ready' || !this.view.slots.length) return;
@@ -148,14 +193,23 @@ export class PracticeTimer {
     this.update({ index: (this.view.index + delta + this.view.slots.length) % this.view.slots.length, elapsed: 0 });
   }
   stop() {
-    if (this.view.phase !== 'running' || !this.view.snapshot) return;
-    const { snapshot, slots, index, startedAt } = this.view;
+    if (this.view.phase !== 'running') return;
+    this.record(Math.max(0, this.services.now() - this.view.startedAt));
+  }
+  submitTime(raw: string, question: PreparedQuestion): boolean {
+    const elapsed = parsePracticeTime(raw);
+    if (elapsed === null || !this.prepare(question)) return false;
+    this.record(elapsed);
+    return true;
+  }
+  private record(elapsed: number) {
+    const { snapshot, slots, index } = this.view;
+    if (!snapshot) return;
     const slot = slots[index];
     const item = snapshot.algs[slot.algIdx];
     const question = this.preparedQuestion;
     this.preparedQuestion = null;
-    const elapsed = Math.max(0, this.services.now() - startedAt);
-    this.update({ phase: 'saving', elapsed, pending: { id: crypto.randomUUID(), createdAt: Date.now(), timeMs: elapsed, formulaKey: formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName, scramble: question?.scramble ?? item.alg.scrambles?.[slot.scrambleIdx] ?? '', scrambleIndex: question ? 0 : slot.scrambleIdx, image: item.alg.image ?? '', algs: [...(question?.algs ?? item.alg.algs)] } });
+    this.update({ phase: 'saving', elapsed, interrupted: false, pending: { id: crypto.randomUUID(), createdAt: Date.now(), timeMs: elapsed, formulaKey: formulaKey(item), formulaName: item.alg.name, setName: item.setName, groupName: item.groupName, scramble: question?.scramble ?? item.alg.scrambles?.[slot.scrambleIdx] ?? '', scrambleIndex: question ? 0 : slot.scrambleIdx, image: item.alg.image ?? '', algs: [...(question?.algs ?? item.alg.algs)] } });
     void this.save();
   }
   retry() {

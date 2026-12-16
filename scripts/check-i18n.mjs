@@ -46,7 +46,6 @@ export const ALLOWLIST = [
   ["src/views/admin/OrganizersCompsPageView.tsx", "jsx", "ID", "Competition identifier fields for lookup and import.", 2],
   ["src/views/Advertisement/ads/contactAd.tsx", "jsx", "guojia09900@gmail.com", "Published contact email address must remain exact."],
   ["src/views/Algs/components/AlgsPageSettingsPanel.tsx", "jsx", "px)", "Pixel unit suffix on two size controls.", 2],
-  ["src/views/Algs/components/FormulaPracticeModal.tsx", "jsx", "ao", "Average-of statistic prefix followed by sample count."],
   ["src/views/Algs/utils/twoByTwoCategories.ts", "property:label", "LS / EGLS", "Established Last Slot method names."],
   ["src/views/Algs/utils/twoByTwoCategories.ts", "property:label", "CLL / EG", "Established two-by-two method names."],
   ["src/views/Algs/utils/twoByTwoCategories.ts", "property:label", "CBL", "Established CBL method acronym."],
