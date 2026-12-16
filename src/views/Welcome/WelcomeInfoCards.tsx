@@ -3,7 +3,7 @@
 import { Box, Image, Link, Text } from "@chakra-ui/react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
-import { FiArrowUpRight } from "react-icons/fi";
+import { FiArrowUpRight, FiTool } from "react-icons/fi";
 
 import { SectionHeader, Surface } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -67,6 +67,9 @@ export function WelcomeView() {
         { title: "SQ-1", desc: sc("siteContent.sqDesc"), href: "/draw-tools/sq1-d" },
         { title: "Megaminx", desc: sc("siteContent.minxDesc"), href: "/draw-tools/minx-d" },
         { title: "Skewb", desc: sc("siteContent.skewbDesc"), href: "/draw-tools/sk-d" },
+      ]} />
+      <DirectoryGroup title={sc("siteContent.miscTools")} desc={sc("siteContent.miscToolsDirectory")} image={<FiTool />} items={[
+        { title: t("shell.route.tool-csp-practice"), desc: sc("siteContent.cspPracticeDesc"), href: "/tools/csp-practice" },
       ]} />
     </div>
   );

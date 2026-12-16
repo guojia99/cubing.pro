@@ -779,6 +779,11 @@ export function AlgsDetailView({ cube, classId }: Props) {
             <Button size="sm" fontSize="xs" colorPalette="brand" disabled={!allModalItems.length} onClick={() => setFormulaPracticeOpen(true)}>
               {t("algs.formulaPractice.title")}
             </Button>
+            {cube.toLowerCase() === "sq1" && ["cs", "csp"].includes(classId.toLowerCase()) && (
+              <Button size="sm" fontSize="xs" variant="outline" colorPalette="brand" asChild>
+                <Link href="/tools/csp-practice">{t("csp.practice.title")}</Link>
+              </Button>
+            )}
             <FormulaExportDialog cube={cube} classId={classId} title={data.name} groups={displayedGroups}
               locale={locale} removeInitialAuf={removeInitialAuf} />
             <IconButton size="sm" variant="outline" aria-haspopup="dialog" aria-label={t("algs.config")} title={t("algs.config")} onClick={(event) => openSettings("appearance", event.currentTarget)}>
