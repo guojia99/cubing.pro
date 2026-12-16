@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSuneLabel } from "../utils/twoByTwoCategories";
+
 import {
   Box,
   Button,
@@ -21,7 +23,6 @@ import { toaster } from "@/components/ui/toaster";
 import { useReleaseOverlayOnUnmount } from "@/lib/overlayCleanup";
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
 import {
-  getCustomAlgs,
   saveCustomAlgs,
 } from "@/services/cubing-pro/algs/customAlgs";
 import {
@@ -35,10 +36,10 @@ import { buildFormulaKey } from "@/services/cubing-pro/algs/formulaPracticeSelec
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import {
   buildAlgsKey,
-  getAlgsSelection,
   setAlgsSelection,
   type AlgsSelectionValue,
 } from "../utils/storage";
+import { getGroupedFormulaPreferences } from "../utils/selectedFormula";
 import {
   getFormulaFontFamilyCSSValue,
   type FormulaFontFamilyId,
@@ -147,7 +148,7 @@ export default function AlgsModal({
   }, []);
 
   const diagramName = useMemo(
-    () => [cube, setName, groupName, alg ? getAlgDisplayName(alg, locale) : ""].filter(Boolean).join("-"),
+    () => [cube, setName, groupName, alg ? getAlgDisplayName(alg, locale, setName) : ""].filter(Boolean).join("-"),
     [cube, setName, groupName, alg, locale],
   );
 
@@ -164,13 +165,16 @@ export default function AlgsModal({
 
   const loadState = useCallback(() => {
     if (!storageKey) return;
+    const preferences = alg
+      ? getGroupedFormulaPreferences(cube, classId, setName, groupName, alg)
+      : { selection: null, customFormulas: [] };
     // Deep links preview the source variant without changing the saved preference.
     const sel = initialLibraryIndex !== undefined
       && Number.isInteger(initialLibraryIndex)
       && initialLibraryIndex >= 0
       && initialLibraryIndex < (alg?.algs.length ?? 0)
       ? { source: "library" as const, index: initialLibraryIndex }
-      : getAlgsSelection(storageKey, alg);
+      : preferences.selection;
     setSelection(sel);
     setLoadedSelection(storageKey);
     if (sel?.source === "custom") {
@@ -178,13 +182,13 @@ export default function AlgsModal({
     } else {
       setTab("library");
     }
-    setCustomFormulas(getCustomAlgs(storageKey));
+    setCustomFormulas(preferences.customFormulas);
     setCustomInput("");
     if (formulaKey) {
       const map = getFormulaProficiency(cube, classId);
       setProficiencyState(map[formulaKey] ?? DEFAULT_PROFICIENCY);
     }
-  }, [storageKey, formulaKey, cube, classId, alg, initialLibraryIndex]);
+  }, [storageKey, formulaKey, cube, classId, setName, groupName, alg, initialLibraryIndex]);
 
   useEffect(() => {
     if (open && storageKey) {
@@ -226,11 +230,12 @@ export default function AlgsModal({
       const value: AlgsSelectionValue = {
         source, index, solutionId: source === "library" ? alg?.solutionIds?.[index] : undefined,
       };
+      saveCustomAlgs(storageKey, customFormulas);
       setAlgsSelection(storageKey, value);
       setSelection(value);
       onChanged?.();
     },
-    [storageKey, tab, onChanged, alg],
+    [storageKey, tab, onChanged, alg, customFormulas],
   );
 
   const handleAddCustom = useCallback(() => {
@@ -337,7 +342,7 @@ export default function AlgsModal({
             py="10px"
           >
             <Dialog.Title fontSize="15px" lineHeight={1.5} fontWeight="semibold" minW={0} overflowWrap="anywhere">
-              {alg ? getAlgDisplayName(alg, locale) : ""}
+              {alg ? getAlgDisplayName(alg, locale, setName) : ""}
             </Dialog.Title>
             <Dialog.CloseTrigger asChild>
               <CloseButton className="algs-formula-detail-modal__close" size="sm" flexShrink={0}>
@@ -359,7 +364,7 @@ export default function AlgsModal({
             {!alg ? null : (
               <Box className="algs-formula-detail-modal__layout">
                 <VStack className="algs-formula-detail-modal__preview" gap={3} align="stretch" minW={0}>
-                <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {groupName}</Text>
+                <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {formatSuneLabel(groupName, setName)}</Text>
 
                 {(setupLoading || diagramSetup !== null || (variantReady && !prepared)) && (
                   <Box>

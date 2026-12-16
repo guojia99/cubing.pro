@@ -519,3 +519,16 @@ test('Skewb has an independent softer palette in every orientation without chang
   }
   assert.equal(count, 24);
 });
+
+test('palette follows physical colors across rotations and preserves soft Skewb defaults', () => {
+  const input = { bottom: 'blue', front: 'white', view: '3D', palette: { blue: '#01Ab23', white: '#e53935' } };
+  const prefs = normalizePuzzlePreferences(input);
+  assert.ok(Object.isFrozen(prefs.palette));
+  assert.equal(cubeFaceColors(prefs).D, '#01ab23');
+  assert.equal(cubeFaceColors({ ...prefs, bottom: 'white', front: 'red' }).D, '#e53935');
+  assert.equal(puzzleFaceColors(prefs, 'skewb').F, '#e53935');
+  assert.equal(puzzleFaceColors(prefs, 'skewb').B, '#d6b83f');
+  for (const palette of [{ white: 'url(#x)' }, { red: '#abc' }, { pink: '#ffffff' }, [], 5]) {
+    assert.strictEqual(normalizePuzzlePreferences({ ...input, palette }), DEFAULT_PUZZLE_PREFERENCES);
+  }
+});

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const bundle = await build({
@@ -12,7 +13,7 @@ const bundle = await build({
     builder.onResolve({ filter: /^cubing\// }, ({ path }) => ({ path: import.meta.resolve(path), external: true }));
   } }],
 });
-const { groupTwoByTwoCategories, usesTwoByTwo3D, isTwoLayerPBL, prefersLastLayer, resolvePuzzle, preparePuzzle } = await import(
+const { formatSuneLabel, groupTwoByTwoCategories, usesTwoByTwo3D, isTwoLayerPBL, prefersLastLayer, resolvePuzzle, preparePuzzle } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
 );
 
@@ -93,5 +94,29 @@ test('native LS formula and equivalent scramble use the same prepared state path
     assert.ok(formula.pattern.isIdentical(scramble.pattern), classId);
     assert.equal(formula.alg, scramble.alg);
     assert.ok(formula.pattern.applyAlg(formula.alg).isIdentical(formula.kpuzzle.defaultPattern()));
+  }
+});
+
+test('EG and LS cases agree with the reference Sune and Anti-Sune even across whole-cube rotations', async () => {
+  const reference = "R U R' U R U2 R'";
+  const twist = state => state.pattern.patternData.CORNERS.orientation.slice(0, 4).sort().join('');
+  const sune = await preparePuzzle('2x2x2', reference, '', 'formula');
+  const anti = await preparePuzzle('2x2x2', sune.setup, '', 'formula');
+  assert.notEqual(twist(sune), twist(anti));
+  for (const id of ['EG1', 'EG2', 'LS1', 'LS4', 'LS7', 'EGLS1', 'EGLS2']) {
+    const { records } = JSON.parse(await readFile(new URL(`../../../../public/two-solver/data/${id}.json`, import.meta.url)));
+    const cases = records.filter(r => /sune/i.test(r.name) && !r.algs[0].includes('/'));
+    assert.ok(cases.length > 0);
+    for (const record of cases) {
+      const state = await preparePuzzle('2x2x2', record.algs[0], '', 'formula');
+      const isAnti = /anti/i.test(record.name);
+      assert.ok(formatSuneLabel(record.name, record.set).includes(isAnti ? 'A · Anti-Sune' : 'S · Sune'), record.name);
+      assert.equal(twist(state), twist(isAnti ? anti : sune), record.name);
+      const { pieces, orientation } = state.pattern.patternData.CORNERS;
+      assert.ok(pieces.filter((piece, i) => i >= 4 && piece >= 4 && orientation[i] === 0).length >= 3, record.name);
+      assert.ok(state.pattern.applyAlg(state.alg).experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true }), record.name);
+      const replay = await preparePuzzle('2x2x2', record.algs[0], state.setup, 'scramble');
+      assert.ok(replay.pattern.isIdentical(state.pattern), record.name);
+    }
   }
 });

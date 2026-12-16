@@ -194,7 +194,7 @@ function independentlyGeneratedSetup(
   if (!setup.trim()) return null;
   // A specialized solver can shorten the source (e.g. R' R' R' to R) without changing its normalized signature.
   const shorter = sourceMoveCount > 0 && Array.from(candidate.experimentalLeafMoves()).length < sourceMoveCount;
-  if (!shorter && forbiddenSignatures.has(sequenceSignature(puzzle, solved.kpuzzle, setup))) {
+  if ((!shorter || puzzle === "2x2x2") && forbiddenSignatures.has(sequenceSignature(puzzle, solved.kpuzzle, setup))) {
     return null;
   }
   try {
@@ -226,7 +226,7 @@ function square1Scramble(algorithm: Alg): string {
   return output.join(" ");
 }
 
-async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string, signal: AbortSignal): Promise<string | null> {
+async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string, signal: AbortSignal, formula?: string): Promise<string | null> {
   if (typeof window === "undefined") return null;
   const kpuzzle = await puzzleLoader(puzzle).kpuzzle();
   if (signal.aborted) return null;
@@ -240,12 +240,33 @@ async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string,
     sequenceSignature(puzzle, kpuzzle, source.invert().toString()),
   ]);
 
+  if (puzzle === "2x2x2" && formula) {
+    const solution = new Alg(formula);
+    forbiddenSignatures.add(sequenceSignature(puzzle, kpuzzle, formula));
+    forbiddenSignatures.add(sequenceSignature(puzzle, kpuzzle, solution.invert().toString()));
+  }
+
   if (Object.hasOwn(dedicatedSolvers, puzzle)) {
     try {
       const solution = await withinSearchDeadline(dedicatedSolution(puzzle as DedicatedPuzzle, target, signal), signal);
       if (!solution) return null;
       const setup = independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, solution, sourceMoveCount);
       if (setup) return setup;
+      if (puzzle === "2x2x2") {
+        // The optimum can be the exact inverse. Search from a few other
+        // positions and undo the offset; never pad the inverse with a cancel.
+        const alternative = await withinSearchDeadline((async () => {
+          for (const offset of ["R U F", "F2 U' R2 U F' R", "U2 F R' F2 U' R F2"]) {
+            signal.throwIfAborted();
+            const tail = await dedicatedSolution(puzzle, target.applyAlg(offset), signal);
+            const candidate = new Alg(`${offset} ${tail}`).experimentalSimplify({ cancel: true, puzzleSpecificSimplifyOptions: { quantumMoveOrder: () => 4 } });
+            const alternate = independentlyGeneratedSetup(puzzle, solved, target, forbiddenSignatures, candidate);
+            if (alternate) return alternate;
+          }
+          return null;
+        })(), signal);
+        if (alternative) return alternative;
+      }
     } catch {
       // The general KPuzzle search below can solve states outside a specialized solver's subgroup.
     }
@@ -256,14 +277,14 @@ async function computeIndependentScramble(puzzle: PuzzleID, sourceSetup: string,
 }
 
 /** Generate an independently searched scramble, rejecting the source formula and its inverse. */
-export function generateIndependentScramble(puzzle: PuzzleID, sourceSetup: string, signal?: AbortSignal): Promise<string | null> {
+export function generateIndependentScramble(puzzle: PuzzleID, sourceSetup: string, signal?: AbortSignal, formula?: string): Promise<string | null> {
   if (signal?.aborted || !sourceSetup.trim()) return Promise.resolve(null);
-  const key = JSON.stringify([puzzle, sourceSetup]);
+  const key = JSON.stringify([puzzle, sourceSetup, formula]);
   if (completed.has(key)) return Promise.resolve(completed.get(key)!);
   let job = pending.get(key);
   if (!job) {
     const controller = new AbortController();
-    const result = computeIndependentScramble(puzzle, sourceSetup, controller.signal).then((scramble) => {
+    const result = computeIndependentScramble(puzzle, sourceSetup, controller.signal, formula).then((scramble) => {
       if (controller.signal.aborted) return null;
       completed.set(key, scramble);
       if (completed.size > cacheLimit) completed.delete(completed.keys().next().value!);

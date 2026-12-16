@@ -136,6 +136,9 @@ test("the browser worker produces an exact state scramble distinct from the form
 
     for (const [puzzle, formula] of [
       ["2x2x2", "R U R' U R U2 R'"],
+      ["2x2x2", "F' L U2 F2 R U'"],
+      ["2x2x2", "R' U2 R U' F R2 F'"],
+      ["2x2x2", "R"],
       ["3x3x3", "x R U R' U' x'"],
       ["3x3x3", "R R R"],
       ["4x4x4", "Rw"],

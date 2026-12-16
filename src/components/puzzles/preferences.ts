@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 export type CubeColor = "white" | "yellow" | "red" | "orange" | "green" | "blue";
 
 export interface PuzzlePreferences {
+  palette?: Readonly<Partial<Record<CubeColor, string>>>;
   bottom: CubeColor;
   front: CubeColor;
   view: "auto" | "2D" | "3D";
@@ -59,7 +60,7 @@ export function normalizePuzzlePreferences(value: unknown): PuzzlePreferences {
   }
   const input = value as Record<string, unknown>;
   if (
-    Object.keys(input).length !== 3 ||
+    Object.keys(input).some((key) => !["bottom", "front", "view", "palette"].includes(key)) ||
     !["bottom", "front", "view"].every((key) => Object.prototype.hasOwnProperty.call(input, key)) ||
     !isCubeColor(input.bottom) ||
     !isCubeColor(input.front) ||
@@ -68,7 +69,18 @@ export function normalizePuzzlePreferences(value: unknown): PuzzlePreferences {
   ) {
     return DEFAULT_PUZZLE_PREFERENCES;
   }
-  return Object.freeze({ bottom: input.bottom, front: input.front, view: input.view });
+  const palette: Partial<Record<CubeColor, string>> = {};
+  if (input.palette !== undefined) {
+    if (!input.palette || typeof input.palette !== "object" || Array.isArray(input.palette)) return DEFAULT_PUZZLE_PREFERENCES;
+    for (const [key, hex] of Object.entries(input.palette)) {
+      if (!isCubeColor(key) || typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return DEFAULT_PUZZLE_PREFERENCES;
+      palette[key] = hex.toLowerCase();
+    }
+  }
+  return Object.freeze({
+    bottom: input.bottom, front: input.front, view: input.view,
+    ...(Object.keys(palette).length ? { palette: Object.freeze(palette) } : {}),
+  });
 }
 
 let cachedRaw: string | null | undefined;
@@ -81,7 +93,8 @@ export function readPuzzlePreferences(): PuzzlePreferences {
     if (raw === cachedRaw) return snapshot;
     const next = normalizePuzzlePreferences(raw === null ? null : JSON.parse(raw));
     cachedRaw = raw;
-    if (next.bottom !== snapshot.bottom || next.front !== snapshot.front || next.view !== snapshot.view) {
+    if (next.bottom !== snapshot.bottom || next.front !== snapshot.front || next.view !== snapshot.view ||
+        CUBE_COLORS.some((key) => next.palette?.[key] !== snapshot.palette?.[key])) {
       snapshot = next;
     }
     return snapshot;
@@ -152,8 +165,8 @@ export function usePuzzlePreferences(): PuzzlePreferences {
   return useSyncExternalStore(subscribe, readPuzzlePreferences, getServerSnapshot);
 }
 
-export function cubeFaceColors(preferences: PuzzlePreferences): Record<string, string> {
-  const { bottom, front } = normalizePuzzlePreferences(preferences);
+export function cubeFaceColors(preferences: PuzzlePreferences, defaults = CUBE_COLOR_HEX): Record<string, string> {
+  const { bottom, front, palette } = normalizePuzzlePreferences(preferences);
   const down = NORMALS[bottom];
   const forward = NORMALS[front];
   const up: Vector = [-down[0], -down[1], -down[2]];
@@ -170,19 +183,15 @@ export function cubeFaceColors(preferences: PuzzlePreferences): Record<string, s
     const y = dot(normal, up);
     const z = dot(normal, forward);
     const face = x === 1 ? "R" : x === -1 ? "L" : y === 1 ? "U" : y === -1 ? "D" : z === 1 ? "F" : "B";
-    colors[face] = CUBE_COLOR_HEX[color];
+    colors[face] = palette?.[color] ?? defaults[color];
   }
   return colors;
 }
 
 /** Skewb's large unlit stickers need a softer palette; orientation is unchanged. */
 export function puzzleFaceColors(preferences: PuzzlePreferences, puzzle?: string): Record<string, string> {
-  const colors = cubeFaceColors(preferences);
-  if (puzzle !== "skewb") return colors;
-  const soft: Record<string, string> = {
-    [CUBE_COLOR_HEX.white]: "#f2f0e8", [CUBE_COLOR_HEX.yellow]: "#d6b83f",
-    [CUBE_COLOR_HEX.red]: "#c64d48", [CUBE_COLOR_HEX.orange]: "#d17c3a",
-    [CUBE_COLOR_HEX.green]: "#388a61", [CUBE_COLOR_HEX.blue]: "#426fa6",
-  };
-  return Object.fromEntries(Object.entries(colors).map(([face, color]) => [face, soft[color]]));
+  if (puzzle !== "skewb") return cubeFaceColors(preferences);
+  return cubeFaceColors(preferences, {
+    white: "#f2f0e8", yellow: "#d6b83f", red: "#c64d48", orange: "#d17c3a", green: "#388a61", blue: "#426fa6",
+  });
 }

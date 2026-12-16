@@ -11,13 +11,27 @@ export function legacyFormulaKey(item: FormulaItem): string {
   return `${item.setName}:${item.groupName}:${item.alg.name}`;
 }
 
+function getSourceItems(item: FormulaItem): FormulaItem[] {
+  if (item.variants?.length) {
+    return item.variants.flatMap(getSourceItems);
+  }
+  if (item.alg.catalogVariants?.length) {
+    return item.alg.catalogVariants.map((alg) => ({
+      setName: item.setName,
+      groupName: item.groupName,
+      alg,
+    }));
+  }
+  return [item];
+}
+
 /**
  * Collapse catalog rows such as "Case (Alg 1)" and "Case (Alg 2)" into one
  * practice item while retaining each original row for preference migration.
  */
 export function groupFormulaItemsByCase(items: FormulaItem[]): FormulaItem[] {
   const grouped = new Map<string, FormulaItem[]>();
-  for (const item of items) {
+  for (const item of items.flatMap(getSourceItems)) {
     const caseName = getFormulaCaseName(item.alg.name);
     const key = JSON.stringify([item.setName, item.groupName, caseName]);
     const variants = grouped.get(key);
@@ -56,6 +70,7 @@ export function groupFormulaItemsByCase(items: FormulaItem[]): FormulaItem[] {
         ...first.alg,
         name: caseName,
         caseId: undefined,
+        catalogVariants: variants.map((variant) => variant.alg),
         algs: algorithms.map(({ formula }) => formula),
         ...(hasSolutionIds ? { solutionIds: algorithms.map(({ solutionId }) => solutionId) } : { solutionIds: undefined }),
         scrambles: scrambles.length ? scrambles : undefined,

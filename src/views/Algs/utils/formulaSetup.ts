@@ -34,19 +34,23 @@ export async function prepareFormulaSetup({
     try {
       const parsed = model.parsePuzzleAlg(formulaParts.formula, puzzle);
       if (parsed.experimentalLeafMoves().next().done) continue;
-      const sourceSetup = await model.inversePuzzleAlg(formulaParts.formula, puzzle);
+      const sourceSetup = puzzle === "2x2x2"
+        ? (await model.preparePuzzle(puzzle, formulaParts.formula, "", "formula")).setup
+        : await model.inversePuzzleAlg(formulaParts.formula, puzzle);
       if (signal?.aborted) return null;
       const source = model.parsePuzzleAlg(sourceSetup, puzzle, "setup");
 
       // FTO has no dedicated solver here, and full-state searches often time out.
       if (puzzle !== "fto") {
         const setup = await import("@/components/puzzles/shortPuzzleSetup")
-          .then(({ generateIndependentScramble }) => generateIndependentScramble(puzzle, sourceSetup, signal))
+          .then(({ generateIndependentScramble }) => generateIndependentScramble(puzzle, sourceSetup, signal, puzzle === "2x2x2" ? parsed.toString() : undefined))
           .catch(() => null);
         if (signal?.aborted) return null;
         if (setup !== null) return { setup, parts: formulaParts };
       }
 
+      // A legacy library scramble can itself be the literal inverse.
+      if (puzzle === "2x2x2") continue;
       if (scrambles?.length) {
         const solved = (await model.puzzleLoader(puzzle).kpuzzle()).defaultPattern();
         const target = model.applyPuzzleAlg(solved, source, puzzle);

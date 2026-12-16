@@ -4,7 +4,7 @@ import { downloadSvg, downloadSvgImage } from "@/lib/svgDownload";
 
 /** 2D 图示导出：SVG 无损导出 + PNG 位图导出（白底，2x 高清）。 */
 
-function sanitizeFilename(name: string): string {
+export function sanitizeFilename(name: string): string {
   const cleaned = name
     .replace(/[/\\?%*:|"<>\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")

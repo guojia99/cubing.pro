@@ -50,7 +50,7 @@ competitionAdmin.scoreFormat competitionAdmin.minutesSeconds competitionAdmin.po
 competitionAdmin.missingRound competitionAdmin.closedRound competitionAdmin.invalidEventRoute
 competitionAdmin.sequentialRounds competitionAdmin.nonnegativeSettings competitionAdmin.roundNumber
 competitionAdmin.beijingRange competitionAdmin.attempt puzzleExtra.colorSummary
-puzzleExtra.annotation
+puzzleExtra.annotation serverMonitor.loadPeriod serverMonitor.updated
 siteContent.slide shared.error.http shared.editor.uploadImgModule.uploadError
 adminExtra.approvalTitle adminExtra.competitionNumber adminExtra.rejectedReason
 adminExtra.optionsFailed adminExtra.missingResultType adminExtra.playersFailed

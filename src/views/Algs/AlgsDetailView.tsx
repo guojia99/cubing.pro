@@ -49,6 +49,7 @@ import {
 import { SetDiscussionButton, DiscussionButton, ForumScope } from "./forum/ForumScope";
 import AlgsFormulaCard from "./components/AlgsFormulaCard";
 import AlgsFormulaCardWide from "./components/AlgsFormulaCardWide";
+import FormulaExportDialog from "./components/FormulaExportDialog";
 import AlgsFilterPanel from "./components/AlgsFilterPanel";
 import AlgsPageSettingsPanel from "./components/AlgsPageSettingsPanel";
 import AlgsModal from "./components/AlgsModal";
@@ -76,7 +77,6 @@ import {
   setHideFormulaDiagram as persistHideFormulaDiagram,
   getRemoveInitialAuf,
   setRemoveInitialAuf as persistRemoveInitialAuf,
-  getAlgsSelection,
   buildAlgsKey,
 } from "./utils/storage";
 import {
@@ -86,9 +86,13 @@ import {
 } from "./utils/formulaFontFamily";
 import { useReleaseOverlayOnUnmount } from "@/lib/overlayCleanup";
 import { isVisualCubeCube } from "./utils/visualCubeCube";
+import { selectedFormula } from "./utils/selectedFormula";
+import { formatSuneLabel } from "./utils/twoByTwoCategories";
+import { splitInitialAuf } from "./utils/initialAuf";
 import { getAlgDisplayName } from "./utils/algDisplayName";
 import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
-import { collectVisibleFormulaKeys } from "./utils/algsFormulaFilter";
+import { collectFormulaVariantKeys, collectVisibleFormulaKeys, collectVisibleRawFormulaKeys } from "./utils/algsFormulaFilter";
+import { groupFormulaItemsByCase, legacyFormulaKey } from "./utils/formulaPracticeCases";
 import { parseFormulaDeepLink, resolveFormulaDeepLink } from "./utils/formulaDeepLink";
 import "./styles/algsDetail.css";
 import "./styles/algsUi.css";
@@ -275,9 +279,19 @@ export function AlgsDetailView({ cube, classId }: Props) {
       gNames.forEach((gName, gi) => {
         const gKey = buildGroupKey(set.name, gName);
         if (!selectedGroups.includes(gKey)) return;
-        const algs = (groups[gi]?.algs ?? []).filter((alg) => {
-          const fKey = `${set.name}:${gName}:${alg.name}`;
-          return !hiddenSet.has(fKey);
+        const formulaItems = (groups[gi]?.algs ?? []).map((alg) => ({
+          alg,
+          setName: set.name,
+          groupName: gName,
+        }));
+        const algs = groupFormulaItemsByCase(formulaItems).flatMap((item) => {
+          const caseKey = legacyFormulaKey(item);
+          if (hiddenSet.has(caseKey)) return [];
+          const visibleVariants = (item.variants ?? [item]).filter(
+            (variant) => !hiddenSet.has(legacyFormulaKey(variant)),
+          );
+          if (visibleVariants.length === 0) return [];
+          return groupFormulaItemsByCase(visibleVariants).map((visibleItem) => visibleItem.alg);
         });
         if (algs.length > 0) {
           result.push({
@@ -299,7 +313,12 @@ export function AlgsDetailView({ cube, classId }: Props) {
     const items: FormulaItem[] = [];
     visibleGroups.forEach((g) => {
       g.algs.forEach((alg) => {
-        items.push({ alg, setName: g.setName, groupName: g.groupName });
+        const variants = (alg.catalogVariants ?? [alg]).map((variant) => ({
+          alg: variant,
+          setName: g.setName,
+          groupName: g.groupName,
+        }));
+        items.push({ alg, setName: g.setName, groupName: g.groupName, variants });
       });
     });
     return items;
@@ -313,12 +332,15 @@ export function AlgsDetailView({ cube, classId }: Props) {
     return visibleGroups.flatMap((group) => {
       const algs = group.algs.filter((alg) => {
         const custom = getCustomAlgs(buildAlgsKey(cube, classId, group.setName, group.groupName, alg.name));
-        return [group.setName, group.groupName, alg.name, getAlgDisplayName(alg, locale), ...alg.algs, ...custom]
+        const formulas = [...alg.algs, ...custom];
+        return [group.setName, group.groupName, formatSuneLabel(group.groupName, group.setName), alg.name,
+          getAlgDisplayName(alg, locale, group.setName), ...formulas,
+          ...formulas.map((text) => splitInitialAuf(cube, classId, text, removeInitialAuf).formula)]
           .some((value) => value.toLocaleLowerCase().includes(query));
       });
       return algs.length ? [{ ...group, algs }] : [];
     });
-  }, [visibleGroups, deferredSearch, cube, classId, locale, refreshVersion]);
+  }, [visibleGroups, deferredSearch, cube, classId, locale, refreshVersion, removeInitialAuf]);
   const displayedCount = displayedGroups.reduce((count, group) => count + group.algs.length, 0);
 
   const settingsPreview = useMemo(() => {
@@ -334,20 +356,10 @@ export function AlgsDetailView({ cube, classId }: Props) {
         groupName: "",
       };
     }
-    const sel = getAlgsSelection(
-      buildAlgsKey(cube, classId, first.setName, first.groupName, first.alg.name),
-      first.alg,
-    );
-    const formulas = sel?.source === "custom"
-      ? getCustomAlgs(buildAlgsKey(cube, classId, first.setName, first.groupName, first.alg.name))
-      : first.alg.algs;
-    const idx = sel?.index ?? 0;
-    const formula = formulas[idx] ?? formulas[0] ?? "";
-    const scramble =
-      first.alg.scrambles?.[sel?.source === "custom" ? 0 : idx] ?? first.alg.scrambles?.[0] ?? "";
+    const { formula, scramble } = selectedFormula(cube, classId, first.setName, first.groupName, first.alg);
     return {
       formula,
-      name: getAlgDisplayName(first.alg, locale),
+      name: getAlgDisplayName(first.alg, locale, first.setName),
       imageSvg: first.alg.image ?? "",
       scramble,
       setName: first.setName,
@@ -397,15 +409,18 @@ export function AlgsDetailView({ cube, classId }: Props) {
 
   const handleFormulaToggle = useCallback(
     (key: string) => {
+      const variantKeys = data ? collectFormulaVariantKeys(data, key) : [];
       setHiddenKeys((prev) => {
-        const next = prev.includes(key)
-          ? prev.filter((k) => k !== key)
-          : [...prev, key];
+        const isVisible = !prev.includes(key)
+          && variantKeys.some((variantKey) => !prev.includes(variantKey));
+        const next = isVisible
+          ? [...prev, key]
+          : prev.filter((hiddenKey) => hiddenKey !== key && !variantKeys.includes(hiddenKey));
         persistHiddenFormulaKeys(cube, classId, next);
         return next;
       });
     },
-    [cube, classId],
+    [cube, classId, data],
   );
 
   const handleSetSelectAll = useCallback(() => {
@@ -429,7 +444,10 @@ export function AlgsDetailView({ cube, classId }: Props) {
 
   const handleFormulaSelectAll = useCallback(() => {
     if (!data) return;
-    const scope = new Set(collectVisibleFormulaKeys(data, selectedSets, selectedGroups));
+    const scope = new Set([
+      ...collectVisibleFormulaKeys(data, selectedSets, selectedGroups),
+      ...collectVisibleRawFormulaKeys(data, selectedSets, selectedGroups),
+    ]);
     setHiddenKeys((previous) => {
       const next = previous.filter((key) => !scope.has(key));
       persistHiddenFormulaKeys(cube, classId, next);
@@ -439,19 +457,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
 
   const handleFormulaDeselectAll = useCallback(() => {
     if (!data) return;
-    const keys: string[] = [];
-    data.sets.forEach((set) => {
-      if (!selectedSets.includes(set.name)) return;
-      const gNames = set.groups_keys ?? set.groups.map((g) => g.name);
-      const groups = set.groups;
-      gNames.forEach((gName, gi) => {
-        const gKey = buildGroupKey(set.name, gName);
-        if (!selectedGroups.includes(gKey)) return;
-        (groups[gi]?.algs ?? []).forEach((alg) => {
-          keys.push(`${set.name}:${gName}:${alg.name}`);
-        });
-      });
-    });
+    const keys = collectVisibleFormulaKeys(data, selectedSets, selectedGroups);
     setHiddenKeys((previous) => {
       const next = [...new Set([...previous, ...keys])];
       persistHiddenFormulaKeys(cube, classId, next);
@@ -586,9 +592,9 @@ export function AlgsDetailView({ cube, classId }: Props) {
               color="fg.muted"
               lineHeight="22px"
               truncate
-              title={group.groupName}
+              title={formatSuneLabel(group.groupName, group.setName)}
             >
-              {group.groupName}
+              {formatSuneLabel(group.groupName, group.setName)}
             </Heading>
             {group.groupId && <DiscussionButton kind="group" id={group.groupId} />}
             <Text fontSize="11px" lineHeight="22px" color="fg.muted" ml="auto" flexShrink={0}>
@@ -773,6 +779,8 @@ export function AlgsDetailView({ cube, classId }: Props) {
             <Button size="sm" fontSize="xs" colorPalette="brand" disabled={!allModalItems.length} onClick={() => setFormulaPracticeOpen(true)}>
               {t("algs.formulaPractice.title")}
             </Button>
+            <FormulaExportDialog cube={cube} classId={classId} title={data.name} groups={displayedGroups}
+              locale={locale} removeInitialAuf={removeInitialAuf} />
             <IconButton size="sm" variant="outline" aria-haspopup="dialog" aria-label={t("algs.config")} title={t("algs.config")} onClick={(event) => openSettings("appearance", event.currentTarget)}>
               <LuSettings aria-hidden="true" />
             </IconButton>
@@ -924,7 +932,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                               document.getElementById(anchor)?.scrollIntoView({ block: "start" });
                             });
                           }}>
-                            <span>{group.setName} · {group.groupName}</span><span>{group.algs.length}</span>
+                            <span>{group.setName} · {formatSuneLabel(group.groupName, group.setName)}</span><span>{group.algs.length}</span>
                           </a>
                         );
                       })}
@@ -1191,7 +1199,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                               transition="background 0.15s"
                             >
                               <Text fontSize="sm" color="fg.muted">
-                                {group.name}
+                                {formatSuneLabel(group.name, set.name)}
                               </Text>
                               <Badge
                                 variant="outline"

@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-
-// No test runner dependency: transpile this import-free helper with the project's TypeScript.
-const require = createRequire(import.meta.url);
-const ts = require('typescript');
-const source = readFileSync(new URL('./formulaPracticeTimer.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const helper = { exports: {} };
-new Function('module', 'exports', compiled)(helper, helper.exports);
-const { PracticeTimer, snapshotIdentity, buildPracticeSlots, formatPracticeTime } = helper.exports;
+import { PracticeTimer, snapshotIdentity, buildPracticeSlots, formatPracticeTime } from './formulaPracticeTimer.ts';
 
 const question = (name) => ({ setName: 'S', groupName: 'G', alg: { name, algs: [`answer ${name}`], scrambles: [`scramble ${name}`, `alternate ${name}`], image: `<svg>${name}</svg>` } });
 const snapshot = (patch = {}) => ({ cube: '333', classId: 'PLL', mode: 'sequential', trimRatio: 5, remindProficiency: true, algs: [question('A'), question('B')], ...patch });

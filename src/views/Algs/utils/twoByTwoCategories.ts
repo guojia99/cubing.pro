@@ -24,3 +24,9 @@ export function groupTwoByTwoCategories(items: readonly AlgListItem[]) {
     return { id: definition.id, label: definition.label, items: selected };
   }).filter((group) => group.items.length > 0);
 }
+
+/** Only presentation changes: catalog names are also persistence and link keys. */
+export function formatSuneLabel(name: string, setName: string): string {
+  if (!/^(?:(?:[BLT]?EG|LS|CLL|TCLL|LEG|EGLS)[ -]?\d*(?:LS\d*)?[+-]?)$/i.test(setName.trim())) return name;
+  return name.replace(/\b(anti[- ]?)?sune\b/gi, (_, anti) => anti ? "A · Anti-Sune" : "S · Sune");
+}

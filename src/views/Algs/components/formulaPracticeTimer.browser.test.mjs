@@ -264,7 +264,9 @@ async function assertLocalDiagram(scope, expectedSetup) {
   // Fixtures own these setups: recent/history rows are R U; live questions use
   // the displayed source text. Never derive the reference from diagram output.
   const setup = expectedSetup ?? await scope.locator('.fp-scramble').textContent();
-  const actual = await svg.screenshot();
+  // Keep history thumbnails clear of the sticky pagination bar before comparing pixels.
+  if (expectedSetup) await svg.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const actual = await svg.screenshot({ style: 'svg { background: white !important; }' });
   const bounds = await svg.boundingBox();
   await svg.evaluate((svg, {setup,bounds}) => {
     const host = document.createElement('div');
@@ -310,8 +312,10 @@ try {
   await interaction.goto(origin);
   const interactionDialog = interaction.getByRole('dialog');
   const interactionTimer = interaction.locator('.fp-timer');
-  const interactionPhase = name => waitInBrowser(interaction, `interaction timer ${name}`, name =>
-    document.querySelector('.fp-timer')?.classList.contains('fp-timer-' + name), name);
+  const interactionPhase = name => waitInBrowser(interaction, `interaction timer ${name}`, name => {
+    const timer = document.querySelector('.fp-timer');
+    return timer?.classList.contains('fp-timer-' + name) && (name !== 'ready' || timer.getAttribute('aria-disabled') === 'false');
+  }, name);
   const timerFocused = () => waitInBrowser(interaction, 'timer focus restored without test focus()', () =>
     document.activeElement === document.querySelector('.fp-timer'));
   const settleInput = () => interaction.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -443,6 +447,8 @@ try {
     assert.equal(await exit.getAttribute('aria-pressed'), 'true');
     await timerFocused(); await interactionPhase('ready');
     await assertWindowPracticeDialog(interaction);
+    // Chromium can deliver fullscreenchange after fullscreenElement is already set.
+    await settleInput();
   }
   await enterFullscreen();
   await solveFromRestoredFocus();
@@ -639,7 +645,9 @@ try {
   await timer.focus(); await page.keyboard.down('Space'); await phase('armed');
   await page.keyboard.down('Space'); await phase('armed');
   await page.keyboard.up('Space'); await phase('running');
-  await page.keyboard.press('KeyS'); await phase('ready');
+  await page.keyboard.press('KeyS');
+  await page.locator('.fp-question-caption').getByText('Case 4', { exact: true }).waitFor();
+  await phase('ready');
   const afterRepeat = await page.evaluate(() => window.practiceTest.appends.length);
   await page.keyboard.down('Space'); await phase('armed');
   await page.keyboard.up('Space'); await phase('running');
@@ -890,6 +898,8 @@ try {
   await dialog.getByRole('button', {name: /^(?:开始练习|继续练习)$/}).click(); await phase('ready');
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await dialog.getByRole('button', { name: '练习配置', exact: true }).click();
+  // Compare final token values, not intermediate colors during a theme transition.
+  const staticColors = await page.addStyleTag({ content: '.fp-dialog, .fp-dialog * { transition: none !important; }' });
   for (const palette of ['haitian', 'qingdai', 'zheshi', 'zhulu', 'xiangye', 'qinglian', 'rulin', 'doukou']) {
     for (const theme of ['light', 'dark']) {
       await page.evaluate(({ palette, theme }) => { document.documentElement.dataset.palette = palette; document.documentElement.className = theme; }, { palette, theme });
@@ -916,6 +926,7 @@ try {
     }
   }
   await dialog.getByRole('button', { name: '继续练习', exact: true }).click(); await phase('ready');
+  await staticColors.evaluate(element => element.remove());
   console.log('PASS all eight palettes in light/dark use project card, foreground and accent tokens');
   await page.evaluate(() => { document.documentElement.className = 'dark'; });
   await page.setViewportSize({ width: 1440, height: 900 });

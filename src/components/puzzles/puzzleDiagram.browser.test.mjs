@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // node src/components/puzzles/puzzleDiagram.browser.test.mjs
@@ -177,6 +177,11 @@ const bundle = await build({
 const files = new Map(bundle.outputFiles.map(file => [file.path.replace('/puzzle-browser', ''), file.contents]));
 const entry = bundle.outputFiles.find(file => /\/stdin\.js$/.test(file.path)).path.replace('/puzzle-browser', '');
 const styles = [...files.keys()].filter(path => path.endsWith('.css'));
+// Serve the same local state solver and worker chunks as the formula library.
+const solverPath = '/two-solver/scrambler/';
+for (const name of await readdir(`${root}public${solverPath}`)) {
+  if (name.endsWith('.js')) files.set(solverPath + name, await readFile(`${root}public${solverPath}${name}`));
+}
 const server = http.createServer((request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (path === '/') {
@@ -1220,13 +1225,13 @@ try {
     await readySVG();
     const warning = active().getByRole('status');
     assert.match(await warning.textContent(), /图示由标准 setup 生成/);
-    assert.match(await warning.textContent(), /Illegal Square-1 slice/);
+    assert.match(await warning.textContent(), /Square-1 切割不合法/);
     const fallback = await fills(active());
     await ready3D();
     assert.equal(await active().locator('canvas').isVisible(), true);
     assert.equal(await active().getByRole('button', {name: '播放', exact: true}).isDisabled(), true);
     assert.equal(await active().getByRole('slider').isDisabled(), true);
-    assert.match(await warning.textContent(), /Illegal Square-1 slice/);
+    assert.match(await warning.textContent(), /Square-1 切割不合法/);
     await select(cases[6], {formula: ''});
     await readySVG();
     assert.deepEqual(await fills(active()), fallback, 'fallback diagram is the standard scramble state');
@@ -1255,7 +1260,7 @@ try {
     await select(cases[1]); await readySVG();
     await select(cases[6], {formula: '/ (1,0)', scramble: ''});
     await active().getByRole('alert').waitFor();
-    assert.match(await active().getByRole('alert').textContent(), /Illegal Square-1 slice/i);
+    assert.match(await active().getByRole('alert').textContent(), /Square-1 切割不合法/i);
   });
 
   await check('source mismatch and unsupported actions alert instead of painting a false solved state', async () => {
@@ -1263,8 +1268,8 @@ try {
       [1,{formula:'R // browser-source-mismatch',scramble:''},/setup\/pattern mismatch/],
       [5,{formula:'R // browser-source-mismatch',scramble:''},/setup\/pattern mismatch/],
       [1,{cube:'555',formula:'',scramble:'UNKNOWN',stateSource:'scramble'},/Bad grip|Invalid|Unknown|Unsupported/i],
-      [5,{formula:'',scramble:'Rv',stateSource:'scramble'},/Unsupported skewb/],
-      [7,{formula:'',scramble:'2r',stateSource:'scramble'},/Unsupported pyraminx/],
+      [5,{formula:'',scramble:'Rv',stateSource:'scramble'},/记号无效.*Rv/],
+      [7,{formula:'',scramble:'2r',stateSource:'scramble'},/记号无效.*2r/],
       [4,{formula:'',scramble:'UNKNOWN',stateSource:'scramble'},/Bad grip|Invalid|Unknown|Unsupported/i],
       [1,{cube:'unsupported-puzzle',formula:'R',scramble:''},/暂不支持|Unsupported puzzle/],
     ]) {
@@ -1292,7 +1297,7 @@ try {
     const alert = active().getByRole('alert');
     await alert.waitFor();
     assert.match(await alert.textContent(),/无法生成平面图|Cannot render 2D/);
-    assert.match(await alert.textContent(),/Unsupported pyraminx diagram action: 2r/);
+    assert.match(await alert.textContent(),/pyraminx 不支持动作：2r/);
     assert.equal(await active().locator('svg[role="img"], canvas').count(),0);
     assert.equal(await active().locator('.puzzle-diagram').getAttribute('data-puzzle'),'pyraminx');
     assert.equal(await active().locator('details code').textContent(),'2r','2D failure retains the validated native setup');
@@ -1313,7 +1318,7 @@ try {
     }));
     await active().getByRole('button',{name:'2D',exact:true}).click();
     await alert.waitFor();
-    assert.match(await alert.textContent(),/Unsupported pyraminx diagram action: 2r/);
+    assert.match(await alert.textContent(),/pyraminx 不支持动作：2r/);
     assert.equal(await active().locator('svg[role="img"], canvas, cubing-pro-managed-twisty-player').count(),0,'returning to 2D restores the explicit error, never a solved SVG');
     await select(cases[1]); await readySVG();
   });

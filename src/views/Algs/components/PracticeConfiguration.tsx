@@ -1,5 +1,7 @@
 "use client";
 
+import { formatSuneLabel } from "../utils/twoByTwoCategories";
+
 import { Button } from "@chakra-ui/react";
 import { useMemo, useState } from "react";
 import {
@@ -43,7 +45,7 @@ function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "it
     const matches: FormulaItem[] = [];
     for (const item of items) {
       const { setName, groupName, alg } = item;
-      if (filter && ![setName, groupName, alg.name, ...(item.variants ?? []).map(variant => variant.alg.name), ...alg.algs].some(text => text.toLowerCase().includes(filter))) continue;
+      if (filter && ![setName, groupName, alg.name, formatSuneLabel(alg.name, setName), ...(item.variants ?? []).map(variant => variant.alg.name), ...alg.algs].some(text => text.toLowerCase().includes(filter))) continue;
       matches.push(item);
       if (!groups.has(setName)) groups.set(setName, new Map());
       const set = groups.get(setName)!;
@@ -90,10 +92,10 @@ function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "it
           {heading(setName, [...set.values()].flat())}
           {[...set].map(([groupName, list], index) =>
             <details className="fp-group" key={groupName} open={!!filter || index === 0}>
-              {heading(groupName, list)}
+              {heading(formatSuneLabel(groupName, setName), list)}
               <div className="fp-choices">{list.map(item => <label key={formulaKey(item)}>
                 <input type="checkbox" checked={selected.has(formulaKey(item))} onChange={event => select([item], event.target.checked)} />
-                <span>{item.alg.name}{!item.alg.algs.some(formula => formula.trim()) && <small className="fp-meta"> · {t("algs.formulaPractice.noScramble")}</small>}</span>
+                <span>{formatSuneLabel(item.alg.name, setName)}{!item.alg.algs.some(formula => formula.trim()) && <small className="fp-meta"> · {t("algs.formulaPractice.noScramble")}</small>}</span>
               </label>)}</div>
             </details>)}
         </details>)}

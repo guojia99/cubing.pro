@@ -3,8 +3,7 @@
 import { Box, Card, Text } from "@chakra-ui/react";
 import { useMemo } from "react";
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
-import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
-import { getAlgsSelection, buildAlgsKey } from "../utils/storage";
+import { selectedFormula } from "../utils/selectedFormula";
 import { getFormulaFontFamilyCSSValue, type FormulaFontFamilyId } from "../utils/formulaFontFamily";
 import { getAlgDisplayName } from "../utils/algDisplayName";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -47,24 +46,10 @@ export default function AlgsFormulaCard({
   onClick,
 }: AlgsFormulaCardProps) {
   const { locale } = useI18n();
-  const storageKey = buildAlgsKey(cube, classId, setName, groupName, alg.name);
-  const selection = getAlgsSelection(storageKey, alg);
-  const customFormulas = useMemo(() => {
+  const { formula: displayAlg, scramble: displayScramble } = useMemo(() => {
     void refreshVersion;
-    return getCustomAlgs(storageKey);
-  }, [storageKey, refreshVersion]);
-
-  const displayAlg = useMemo(() => {
-    if (selection?.source === "custom") {
-      return customFormulas[selection.index] ?? customFormulas[0] ?? "";
-    }
-    return alg.algs[selection?.index ?? 0] ?? alg.algs[0] ?? "";
-  }, [selection, customFormulas, alg.algs]);
-
-  const displayScramble = useMemo(() => {
-    const idx = selection?.source === "library" ? (selection.index ?? 0) : 0;
-    return alg.scrambles?.[idx] ?? alg.scrambles?.[0] ?? "";
-  }, [selection, alg.scrambles]);
+    return selectedFormula(cube, classId, setName, groupName, alg);
+  }, [cube, classId, setName, groupName, alg, refreshVersion]);
   const formulaParts = useMemo(
     () => splitInitialAuf(cube, classId, displayAlg, removeInitialAuf),
     [cube, classId, displayAlg, removeInitialAuf],
@@ -72,7 +57,7 @@ export default function AlgsFormulaCard({
 
   const fontCss = getFormulaFontFamilyCSSValue(formulaFontFamily);
   const diagramDims = getDiagramDimensions(diagramSize, "square");
-  const displayName = getAlgDisplayName(alg, locale);
+  const displayName = getAlgDisplayName(alg, locale, setName);
 
   return (
     <Card.Root
@@ -113,7 +98,7 @@ export default function AlgsFormulaCard({
           <Box
             fontFamily={fontCss}
             className="algs-formula-card-formula"
-            title={displayAlg}
+            title={formulaParts.formula}
             fontSize={`${formulaFontSize}px`}
             lineHeight={1.4}
             color="fg"
