@@ -253,7 +253,7 @@
   z-index: 1;
 }
 
-/* Timing stage. A constant high-contrast surface keeps the dial readable in every palette. */
+/* Timing stage. A constant high-contrast surface keeps the time readable in every palette. */
 .fp-layout, .fp-history {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(308px, 29vw, 344px);
@@ -262,13 +262,13 @@
 }
 .fp-fullscreen :is(.fp-layout, .fp-history) { grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 410px); }
 .fp-view-main {
-  --dial-color: #60e6db;
-  --dial-muted: #abc5d3;
-  --dial-background: radial-gradient(ellipse at 50% 48%, #173e4f 0, #102637 52%, #0c1c2b 100%);
+  --stage-accent: #60e6db;
+  --stage-muted: #abc5d3;
+  --stage-background: #102434;
 }
 .fp-stage {
   color: #f5fbff;
-  background: var(--dial-background);
+  background: var(--stage-background);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -276,7 +276,7 @@
   scrollbar-width: thin;
   scrollbar-color: #ffffff38 transparent;
 }
-.fp-stage :focus-visible { outline-color: var(--dial-color); }
+.fp-stage :focus-visible { outline-color: var(--stage-accent); }
 .fp-stage .chakra-button:not(.fp-primary) { color: #e1eff5; background: #ffffff0a; border: 1px solid #d9f7ff20; }
 .fp-stage .chakra-button:not(.fp-primary):hover:enabled { color: white; background: #ffffff20; }
 .fp-case-panel {
@@ -300,7 +300,7 @@
   background: #f6fbff;
   color: #203d49;
 }
-.fp-scramble-figure:hover:enabled { box-shadow: 0 0 0 2px var(--dial-color); }
+.fp-scramble-figure:hover:enabled { box-shadow: 0 0 0 2px var(--stage-accent); }
 /* Native puzzle renderers may set an inline height larger than the preview. */
 :is(.fp-scramble-figure, .fp-record-image) div { height: 100% !important; min-height: 0; }
 .fp-scramble-figure > div { position: absolute; inset: 6px; width: auto; height: auto !important; }
@@ -321,14 +321,14 @@
   align-items: center;
   gap: 9px;
   font-size: 13px;
-  color: var(--dial-muted);
+  color: var(--stage-muted);
 }
 .fp-question-caption > span + span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fp-scramble-label {
   flex: none;
   font-weight: 600;
   font-size: 12px;
-  color: var(--dial-color);
+  color: var(--stage-accent);
   background: #60e6db15;
   padding: 2px 8px;
   border-radius: 6px;
@@ -354,7 +354,7 @@
   gap: 3px 12px;
   max-width: 55%;
 }
-.fp-session-overview span:first-child { color: var(--dial-color); gap: 6px; }
+.fp-session-overview span:first-child { color: var(--stage-accent); gap: 6px; }
 .fp-session-overview svg { font-size: 16px; }
 .fp-clock { flex: 1; min-width: 0; display: flex; position: relative; padding-top: 50px; }
 .fp-clock .fp-input-switch {
@@ -370,12 +370,11 @@
 .fp-active :is(.fp-session-overview, .fp-input-switch) { visibility: hidden; }
 .fp-timer {
   --hint-space: 56px;
-  --face-size: min(92cqw, 100cqh - var(--hint-space) - 6px);
   position: relative;
   flex: 1;
   container-type: size;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--hint-space);
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr) var(--hint-space);
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   outline: none;
@@ -386,86 +385,45 @@
   -webkit-tap-highlight-color: transparent;
 }
 .fp-dialog .fp-timer:focus-visible { outline: none; }
-.fp-timer:focus-visible .fp-meter { filter: drop-shadow(0 0 6px #64e8e548); }
+.fp-timer:focus-visible .fp-instructions { text-decoration: underline; text-underline-offset: .25em; }
 .fp-timer[aria-disabled=true] { opacity: .66; cursor: wait; }
-.fp-clock-holding { --dial-color: #ffba67; }
-.fp-clock-armed { --dial-color: #8ff8a5; }
-.fp-clock-inspecting { --dial-color: #ffd377; }
-.fp-clock-error { --dial-color: #ffa196; }
-.fp-dial, .fp-timer-label, .fp-comparison { grid-area: 1 / 1; }
-.fp-dial {
-  position: relative;
-  width: var(--face-size);
-  aspect-ratio: 1;
-  container-type: inline-size;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: radial-gradient(circle, #0c2837 0%, #0a213380 72%, #72f4e612 100%);
-  box-shadow: 0 0 90px #36e4db0d, inset 0 0 40px #56ffe709;
-}
-.fp-meter {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  color: var(--dial-color);
-  stroke: currentColor;
-  stroke-width: 1.3;
-  overflow: visible;
-}
-.fp-track { stroke: #a1f5ff30; stroke-width: .7; }
-.fp-tick { stroke: #a8d4e555; stroke-width: .55; }
-.fp-tick-major { stroke: #b2e7f2a6; stroke-width: 1; }
-.fp-timer-label, .fp-comparison {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--dial-color);
-  font-size: clamp(13px, var(--face-size) / 24, 23px);
-  font-weight: 600;
+.fp-clock-holding { --time-color: #ffba67; }
+.fp-clock-armed { --time-color: #8ff8a5; }
+.fp-clock-inspecting { --time-color: #ffd377; }
+.fp-clock-error { --time-color: #ffa196; }
+.fp-timer-label {
+  align-self: end;
+  color: var(--time-color, var(--stage-muted));
+  font-size: clamp(14px, 3.6cqh, 21px);
+  font-weight: 500;
   line-height: 1.25;
   text-wrap: balance;
-  letter-spacing: .04em;
-  transform: translateY(calc(-.24 * var(--face-size)));
-  z-index: 1;
-  max-width: calc(.67 * var(--face-size));
-  text-shadow: 0 1px 4px #081625;
-}
-.fp-comparison {
-  color: var(--dial-muted);
-  font-size: clamp(12px, var(--face-size) / 27, 18px);
-  font-weight: 450;
-  transform: translateY(calc(.235 * var(--face-size)));
-}
-.fp-comparison strong { font-weight: 600; color: var(--dial-color); }
-.fp-comparison .fp-slower { color: #ffb694; }
-.fp-timer-label::before {
-  content: '';
-  flex: none;
-  width: .5em;
-  height: .5em;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 .75em currentColor;
 }
 .fp-digits {
-  font-family: ui-rounded, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--time-color, inherit);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -.005em;
-  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -.015em;
+  line-height: 1.2;
   white-space: nowrap;
-  padding-right: .05em;
 }
-.fp-digits span { font-size: .76em; color: var(--dial-color); }
+.fp-digits span { font-size: .78em; }
+.fp-comparison {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(12px, 3.2cqh, 18px);
+  color: var(--stage-muted);
+}
+.fp-comparison strong { font-weight: 600; color: var(--stage-accent); }
+.fp-comparison .fp-slower { color: #ffb694; }
 @container (max-height: 265px) {
-  .fp-comparison span, .fp-timer-label::before { display: none; }
-  .fp-timer-label { font-size: 12px; letter-spacing: normal; }
+  .fp-comparison span { display: none; }
+  .fp-timer-label { font-size: 12px; }
 }
-.fp-instructions { justify-content: center; padding: 0 18px; line-height: 1.4; text-wrap: balance; text-align: center; }
-.fp-instructions svg { flex: none; width: 16px; height: 16px; }
+.fp-instructions { grid-row: 4; justify-content: center; padding: 0 18px; line-height: 1.4; text-wrap: balance; text-align: center; }
 .fp-touch-hint, .fp-mean-short, .fp-history-heading .chakra-button .fp-history-icon { display: none; }
 @media (pointer: coarse) {
   .fp-touch-hint { display: inline; }
@@ -474,7 +432,7 @@
 .fp-controls { flex: none; padding: 0 var(--fp-gap) 22px; text-align: center; }
 .fp-navigation { display: flex; justify-content: center; gap: 12px; }
 .fp-controls .chakra-button { min-width: 110px; height: 44px; padding-inline: 16px; }
-.fp-stage .fp-navigation .fp-reveal { background: var(--dial-color); color: #092a34; min-width: 148px; font-weight: 650; }
+.fp-stage .fp-navigation .fp-reveal { background: var(--stage-accent); color: #092a34; min-width: 148px; font-weight: 650; }
 .fp-stage .fp-navigation .fp-reveal:hover:enabled { background: #98f7ea; color: #092a34; }
 .fp-answer-content {
   flex: none;
@@ -488,10 +446,10 @@
   text-align: left;
   background: #ffffff0d;
 }
-.fp-answer-content h3 { color: var(--dial-color); font-size: 13px; }
+.fp-answer-content h3 { color: var(--stage-accent); font-size: 13px; }
 .fp-answer-content .fp-alg { margin-top: 4px; font-size: 19px; }
-.fp-answer-content .fp-alg span { color: var(--dial-muted); }
-.fp-interrupted { margin: 0 0 10px; color: var(--dial-muted); }
+.fp-answer-content .fp-alg span { color: var(--stage-muted); }
+.fp-interrupted { margin: 0 0 10px; color: var(--stage-muted); }
 .fp-manual {
   display: flex;
   flex-direction: column;
@@ -507,8 +465,8 @@
   display: block;
   background: #071c2a55;
   border-radius: 12px 12px 0 0;
-  border-bottom: 2px solid var(--dial-color);
-  caret-color: var(--dial-color);
+  border-bottom: 2px solid var(--stage-accent);
+  caret-color: var(--stage-accent);
   padding: 6px 10px;
   width: min(100%, 420px);
   text-align: center;
@@ -518,9 +476,9 @@
   color: white;
 }
 .fp-manual input::placeholder { color: #c0dcea80; }
-.fp-manual .fp-meta { color: var(--dial-muted); }
+.fp-manual .fp-meta { color: var(--stage-muted); }
 .fp-manual [aria-invalid=true] + .fp-meta { color: #ffb3a8; }
-.fp-manual .fp-primary { background: var(--dial-color); color: #092a34; }
+.fp-manual .fp-primary { background: var(--stage-accent); color: #092a34; }
 
 /* Statistics, records and review. */
 .fp-sidebar { padding: 0 21px; background: var(--card); }
@@ -691,7 +649,7 @@
   .fp-timing-area { min-height: 244px; }
   .fp-session-overview { gap: 2px 10px; }
   .fp-session-overview span { font-size: 12px; }
-  .fp-timer { --hint-space: 54px; --face-size: min(91cqw, 100cqh - var(--hint-space) - 4px); }
+  .fp-timer { --hint-space: 54px; }
   .fp-controls { padding: 0 16px 16px; }
   .fp-navigation { gap: 9px; }
   .fp-navigation .chakra-button { min-width: 0; flex: 1; max-width: 140px; height: 48px; padding: 0 6px; }
@@ -761,12 +719,12 @@
   .fp-navigation .chakra-button span { display: none; }
 }
 
-/* Short landscape: put the question and controls to the left, the dial to the right. */
+/* Short landscape: put the question and controls to the left, the time to the right. */
 @media (min-width: 550px) and (max-height: 510px) {
   .fp-dialog .fp-layout {
     grid-template-columns: 46% minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto auto;
-    background: var(--dial-background);
+    background: var(--stage-background);
   }
   .fp-stage { display: contents; }
   .fp-timing-area { grid-column: 2; grid-row: 1 / 4; min-height: 0; }
@@ -796,6 +754,5 @@
 .fp-running .fp-stage { display: flex; flex: 1; }
 .fp-running .fp-timing-area { min-height: 0; }
 .fp-running .fp-clock { padding-top: 0; }
-.fp-running .fp-timer { --face-size: min(92cqw, 96cqh - var(--hint-space)); }
 .fp-running .fp-controls { padding: 0 12px 16px; }
 .fp-running .fp-instructions { font-size: clamp(14px, 2cqh, 20px); }

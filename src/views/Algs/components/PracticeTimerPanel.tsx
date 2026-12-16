@@ -2,7 +2,7 @@
 
 import { Button } from "@chakra-ui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { LuCheck, LuKeyboard, LuPointer, LuTimer } from "react-icons/lu";
+import { LuCheck, LuKeyboard, LuTimer } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import { formatPracticeTime, INSPECTION_MS, parsePracticeTime, type PracticeTimer, type PreparedQuestion, type TimerView } from "./formulaPracticeTimer";
@@ -22,15 +22,9 @@ interface Props {
   previousTime?: number;
 }
 
-// Keep the sixty tick marks out of the animation loop.
-const dialTicks = Array.from({ length: 60 }, (_, i) => (
-  <line key={i} x1="100" x2="100" y1="6" y2={i % 5 ? 9 : 13}
-    className={i % 5 ? "fp-tick" : "fp-tick-major"} transform={`rotate(${i * 6} 100 100)`} />
-));
-
-// Only the clock face renders on animation frames. History and diagrams stay static.
+// Only the digits render on animation frames. History and diagrams stay static.
 function TimerDigits({ timer, state, open }: Pick<Props, "timer" | "state" | "open">) {
-  const { phase, startedAt, inspectionEnd, elapsed, readyAt } = state;
+  const { phase, startedAt, inspectionEnd, elapsed } = state;
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (!open || (phase !== "running" && phase !== "holding" && inspectionEnd === null)) return;
@@ -46,19 +40,10 @@ function TimerDigits({ timer, state, open }: Pick<Props, "timer" | "state" | "op
   const remaining = inspectionEnd === null ? null : Math.min(INSPECTION_MS, Math.max(0, inspectionEnd - now));
   const ms = phase === "running" ? Math.max(0, now - startedAt) : elapsed;
   const [seconds, fraction] = remaining !== null ? [String(Math.ceil(remaining / 1000))] : formatPracticeTime(ms).split(".");
-  const progress = phase === "holding" ? 1 - (readyAt - now) / (state.snapshot?.holdMs || 1)
-    : phase === "armed" ? 1 : remaining !== null ? remaining / INSPECTION_MS : (ms % 60000) / 60000;
-  const ratio = Math.min(1, Math.max(0, progress));
-  return <span aria-hidden="true" className="fp-dial">
-    <svg viewBox="0 0 200 200" fill="none" className="fp-meter">
-      {dialTicks}
-      <circle cx="100" cy="100" r="98" className="fp-track" />
-      <circle cx="100" cy="100" r="98" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - ratio} transform="rotate(-90 100 100)" />
-      <circle cx="100" cy="2" r="1.9" fill="currentColor" transform={`rotate(${ratio * 360} 100 100)`} />
-    </svg>
-    <span className="fp-digits" style={{ fontSize: `${fraction ? 132 / (seconds.length + 2) : 38}cqi` }}>
-      {seconds}{fraction && <span>.{fraction}</span>}
-    </span>
+  // Fit minutes as well as seconds, without resizing the inspection countdown at 10.
+  const widthLimit = fraction ? (phase === "running" ? 158 : 144) / (seconds.length + 2) : 44;
+  return <span aria-hidden="true" className="fp-digits" style={{ fontSize: `min(${widthLimit}cqw, 42cqh)` }}>
+    {seconds}{fraction && <span>.{fraction}</span>}
   </span>;
 }
 
@@ -189,7 +174,7 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
             {difference > 0 ? "+" : difference < 0 ? "−" : ""}{(Math.abs(difference) / 100).toFixed(2)}
           </strong>
         </span>}
-        <span id="fp-instructions" className="fp-instructions"><LuPointer aria-hidden />
+        <span id="fp-instructions" className="fp-instructions">
           <span className="fp-key-hint">{instructions}</span><span className="fp-touch-hint">{touchHint}</span>
         </span>
       </button>}
