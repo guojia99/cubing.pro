@@ -31,12 +31,12 @@ function TargetLabel({ question }: { question: Challenge }) {
 function Review({ record, result }: { record: TrainingRecord; result?: SearchResult }) {
   const { t, tf } = useI18n();
   const { score, benchmarks: refs, moves, boundary, mode, scramble } = record;
-  const [replay, setReplay] = useState<"mine" | "base" | "full">("mine");
-  const [expanded, setExpanded] = useState(false);
+  const [replay, setReplay] = useState<"mine" | "base" | "full">(mode === "base" ? "base" : "full");
+  const [replayOpen, setReplayOpen] = useState(false);
   const alg = replay === "mine" ? moves.join(" ") : refs[replay].alg;
   const delta = (n: number) => n > 0 ? `+${n}` : `${n}`;
-  const hint = score.failure ? t(`two.score.fail.${score.failure}`) : score.base > refs.base.count ? t("two.score.shorterBase")
-    : mode === "full" && score.total > refs.full.count ? t("two.score.shorterFull") : t("two.score.grip");
+  const feedback = score.failure ? t(`two.score.fail.${score.failure}`) : score.base > refs.base.count ? t("two.score.shorterBase")
+    : mode === "full" && score.total > refs.full.count ? t("two.score.shorterFull") : null;
   return <section className={styles.panel} data-score={score.value ?? "DNF"}>
     <div className={styles.between}>
       <div role="status"><span className={styles.hint}>{t("two.score.grade")}</span>
@@ -44,7 +44,7 @@ function Review({ record, result }: { record: TrainingRecord; result?: SearchRes
       </div>
       <div><TargetLabel question={record} /><p className={styles.hint}>{tf("two.main.seconds", { count: (record.elapsedMs / 1000).toFixed(2) })} · {t("two.score.timeHint")}</p></div>
     </div>
-    <p>{hint}</p>
+    {feedback && <p>{feedback}</p>}
     <div className={styles.metrics}>
       <div>{t("two.score.baseEfficiency")} · {mode === "base" ? 75 : 35}%<strong>{score.failure ? "—" : Math.round(score.baseEfficiency)}</strong>
         <small>{score.base} HTM · Δ {delta(score.base - refs.base.count)}</small></div>
@@ -52,19 +52,41 @@ function Review({ record, result }: { record: TrainingRecord; result?: SearchRes
         <small>{score.total} HTM · Δ {delta(score.total - refs.full.count)}</small></div>}
       <div>{t("two.score.smoothness")} · 25%<strong>{Math.round(score.smoothness)}</strong></div>
     </div>
-    <p className={styles.hint}>{tf(`two.main.reason.${refs.reason}`, { count: record.options.maxSolutions })} {t("two.main.notOptimal")}</p>
-    <p>{t("two.score.mine")} · <code>{boundary === null ? moves.join(" ") || "∅" : `${moves.slice(0, boundary).join(" ")} / ${moves.slice(boundary).join(" ")}`}</code></p>
-    <button type="button" className={ui.button} data-reveal-score="" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t("two.score.compare")} {expanded ? "−" : "+"}</button>
-    {expanded && <div className={styles.review} data-comparison="">
-      <p className={styles.hint}>{t("two.score.referenceHint")}</p>
-      {(["base", "full"] as const).map(key => <p key={key}>{t(`two.score.${key}`)} · {refs[key].count} HTM · {refs[key].name}<br /><code>{refs[key].alg || "∅"}</code></p>)}
-      <div className={styles.row}>{(["mine", "base", "full"] as const).map(key => <button key={key} type="button" className={styles.toggle}
-        aria-pressed={key === replay} data-replay={key} onClick={() => setReplay(key)}>{t(`two.score.${key}`)}</button>)}</div>
-      <SolverCube setup={scramble} alg={alg} label={t(`two.score.${replay}`)} height={280} />
-      {result && <details><summary>{t("two.main.solutions")} · {result.solutions.length}</summary>
-        <SolutionCards solutions={result.solutions} scramble={scramble} />
-      </details>}
-    </div>}
+    <p className={styles.myMoves}>{t("two.score.mine")} · <code>{boundary === null ? moves.join(" ") || t("two.score.noMoves") : `${moves.slice(0, boundary).join(" ")} / ${moves.slice(boundary).join(" ")}`}</code></p>
+    <section className={styles.references} data-comparison="" aria-labelledby="score-references-title">
+      <div className={styles.referenceHeading}>
+        <h3 id="score-references-title">{t("two.score.referenceTitle")}</h3>
+        <span className={styles.hint}>{t("two.score.referenceHint")}</span>
+      </div>
+      <div className={styles.referenceList}>
+        {(["base", "full"] as const).map(key => <article className={styles.reference} key={key} data-reference={key}>
+          <div className={styles.referenceMeta}>
+            <strong>{t(`two.score.${key}`)}</strong>
+            <span>{refs[key].count} HTM · {refs[key].name || "—"}</span>
+            <button type="button" className={styles.referencePlay} data-reference-play={key}
+              aria-label={`${t("two.score.compare")} · ${t(`two.score.${key}`)}`}
+              onClick={() => { setReplay(key); setReplayOpen(true); }}>{t("two.score.compare")}</button>
+          </div>
+          <code>{refs[key].alg || t("two.score.noMoves")}</code>
+        </article>)}
+      </div>
+    </section>
+    <details className={styles.scoreDetails}>
+      <summary>{t("two.score.rulesTitle")}</summary>
+      <p>{tf(`two.main.reason.${refs.reason}`, { count: record.options.maxSolutions })} {t("two.main.notOptimal")}</p>
+      <p>{t("two.score.grip")}</p>
+    </details>
+    <details className={styles.replayPanel} open={replayOpen} onToggle={event => setReplayOpen(event.currentTarget.open)} data-replay-panel>
+      <summary data-reveal-score="" aria-expanded={replayOpen}>{t("two.score.compare")} · {t(`two.score.${replay}`)}</summary>
+      <div className={styles.review}>
+        <div className={styles.row}>{(["mine", "base", "full"] as const).map(key => <button key={key} type="button" className={styles.toggle}
+          aria-pressed={key === replay} data-replay={key} onClick={() => setReplay(key)}>{t(`two.score.${key}`)}</button>)}</div>
+        <SolverCube setup={scramble} alg={alg} label={t(`two.score.${replay}`)} height={240} />
+        {result && <details><summary>{t("two.main.solutions")} · {result.solutions.length}</summary>
+          <SolutionCards solutions={result.solutions} scramble={scramble} />
+        </details>}
+      </div>
+    </details>
   </section>;
 }
 
@@ -157,9 +179,9 @@ export default function ScoredPractice({ options, settingsOpen, active: visible 
 
   return <section className={styles.training} aria-label={t("two.score.title")}>
     {!question && <form className={styles.panel} onSubmit={event => { event.preventDefault(); void prepare(custom.trim() || undefined); }}>
-      <h2>{t("two.score.title")}</h2>
-      <p className={styles.hint}>{t("two.score.intro")}</p>
-      <p className={styles.hint}>{t("two.score.rules")}</p>
+      <h2 className={styles.setupTitle}>{t("two.score.title")}</h2>
+      <p className={`${styles.hint} ${styles.setupIntro}`}>{t("two.score.intro")}</p>
+      <details className={styles.setupRules}><summary>{t("two.score.rulesTitle")}</summary><p className={styles.hint}>{t("two.score.rules")}</p></details>
       <div className={styles.row}>
         {(["base", "full"] as const).map(key => <button type="button" className={styles.toggle} key={key} data-training-mode={key} disabled={solver.busy}
           aria-pressed={mode === key} onClick={() => setMode(key)}>{t(`two.score.${key}`)}</button>)}

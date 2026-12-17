@@ -623,7 +623,7 @@ export default function TwoSolverView() {
     : timer.phase === "stopped" && last ? formatTime(adjustedTime(last), display.precision)
     : formatTime(timer.clock, timer.phase === "running" && display.runningDisplay === "seconds" ? 0 : display.precision);
 
-  return <main className={`${styles.workbench} ${practiceFullscreen ? styles.practiceFullscreen : ""} ${focusTiming ? styles.focusTiming : ""}`} data-settings-open={settingsOpen} style={{ "--timer-font": `${display.timerFont}px` } as CSSProperties}>
+  return <main className={`${styles.workbench} ${practiceFullscreen ? styles.practiceFullscreen : ""} ${focusTiming ? styles.focusTiming : ""}`} data-settings-open={settingsOpen} data-scored-practice={tab === "practice" && scored} style={{ "--timer-font": `${display.timerFont}px` } as CSSProperties}>
     <header className={styles.toolbar}>
       <h1>{t("two.main.title")}</h1>
       <div className={styles.tabs} role="tablist" aria-label={t("two.main.mode")}>

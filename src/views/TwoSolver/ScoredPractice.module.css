@@ -2,7 +2,7 @@
 .training { font-size: 14px; }
 .panel, .stage, .history { border: 1px solid var(--line); border-radius: var(--radius-card, 16px); background: var(--surface); padding: clamp(14px, 2vw, 26px); box-shadow: var(--shadow-card); }
 .panel { justify-items: start; }
-.panel > :is(.row, .between, .metrics, .review) { width: 100%; }
+.panel > :is(.row, .between, .metrics, .review, .references, .scoreDetails, .replayPanel, .setupRules) { width: 100%; }
 .row, .between, .target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .target { display: inline-flex; color: var(--ink); font-weight: 600; font-size: 14px; }
 .target i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border-strong); }
@@ -10,6 +10,8 @@
 .hint, .training summary { color: var(--muted-ink); font-size: 13px; line-height: 1.6; }
 .training summary { cursor: pointer; font-weight: 600; }
 .training details[open] > summary { margin-bottom: 10px; }
+.setupRules, .scoreDetails, .replayPanel { min-width: 0; color: var(--muted-ink); font-size: 13px; line-height: 1.6; }
+.setupRules > p, .scoreDetails > p { margin-top: 8px; }
 .row :is(input,select), .toggle, .keys button { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; min-height: 40px; max-width: 100%; }
 .row input { flex: 1 1 220px; min-width: 0; }
 .row label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-ink); }
@@ -35,6 +37,23 @@
 .metrics strong { display: block; color: var(--ink); font-size: 23px; }
 .score { font-size: 38px; font-weight: 700; line-height: 1.2; }
 .score small { font-size: 16px; font-weight: 500; color: var(--muted-ink); }
+.myMoves { min-width: 0; overflow-wrap: anywhere; }
+.myMoves code { overflow-wrap: anywhere; }
+.references { display: grid; gap: 8px; min-width: 0; }
+.referenceHeading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 6px 12px; }
+.referenceHeading h3 { font-size: 15px; font-weight: 650; }
+.referenceHeading > .hint { justify-self: end; text-align: right; }
+.referenceList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.reference { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--subtle); }
+.referenceMeta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; min-width: 0; }
+.referenceMeta > strong { color: var(--ink); }
+.referenceMeta > span { grid-column: 1; color: var(--muted-ink); font-size: 12px; overflow-wrap: anywhere; }
+.referenceMeta > button { grid-column: 2; grid-row: 1 / span 2; }
+.reference code { display: block; min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-size: 14px; line-height: 1.65; }
+.referencePlay { min-height: 34px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); background: var(--surface); touch-action: manipulation; }
+.replayPanel { border-top: 1px solid var(--line); padding-top: 10px; }
+.replayPanel > summary, .scoreDetails > summary, .setupRules > summary { width: fit-content; }
+.review { padding-top: 4px; }
 .historyRow { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; padding: 12px 4px; border-top: 1px solid var(--line); text-align: left; }
 .historyRow:hover { background: var(--subtle); }
 .historyRow time { margin-left: auto; color: var(--muted-ink); font-size: 12px; }
@@ -46,4 +65,37 @@
   .row { gap: 6px; }
   .row :is(input, select) { font-size: 16px; }
   .row .toggle { padding-inline: 9px; }
+}
+@media (max-width: 640px) {
+  .training { gap: 10px; font-size: 13px; }
+  .panel, .stage, .history { padding: 12px; border-radius: 12px; }
+  .panel, .entry, .keyboard, .review { gap: 10px; }
+  .setupTitle, .setupIntro { display: none; }
+  .setupRules { margin-top: -2px; }
+  .stage { gap: 8px; align-items: start; }
+  .viewer { gap: 4px; }
+  .scene { --edge: 88px; height: 108px; }
+  .viewer > .hint { display: none; }
+  .keys { gap: 4px; }
+  .keys button { min-height: 38px; font-size: 16px !important; }
+  .notation { padding: 8px 10px; font-size: 16px; line-height: 1.45; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .metrics div { min-width: 0; padding: 9px; border-radius: 9px; font-size: 11px; }
+  .metrics strong { font-size: 20px; }
+  .metrics small { display: block; overflow-wrap: anywhere; font-size: 10px; }
+  .score { font-size: 32px; }
+  .between { gap: 6px; }
+  .target { font-size: 12px; }
+  .referenceHeading { grid-template-columns: 1fr; gap: 2px; }
+  .referenceHeading > .hint { justify-self: start; text-align: left; font-size: 11px; }
+  .referenceList { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .reference { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 9px; }
+  .referenceMeta { grid-template-columns: minmax(0, 1fr) auto; }
+  .reference code { font-size: 13px; line-height: 1.5; }
+  .referencePlay { min-height: 32px; font-size: 12px; }
+  .scoreDetails, .replayPanel, .setupRules { font-size: 12px; }
+  .review .row { gap: 5px; }
+  .review .toggle { min-height: 36px; padding: 6px 9px; font-size: 12px; }
+  .historyRow { gap: 7px; padding: 10px 2px; }
+  .historyRow time { margin-left: 0; }
 }
