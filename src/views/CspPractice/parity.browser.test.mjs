@@ -53,14 +53,21 @@ try {
   await page.keyboard.press("Space");
   await inspect("Barrel / Barrel (Even)");
   const firstScramble = await page.locator("code").textContent();
+  // With both variants selected, finishing Even must advance to Odd.
+  await choose("全部");
+  await selected(2, 3);
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press("Space");
   await page.locator(".fp-timer-running").waitFor();
   assert.equal(await page.locator("code").textContent(), firstScramble);
   await page.keyboard.press("Space");
   await page.locator("code").filter({ hasNotText: firstScramble }).waitFor();
+  await inspect("Barrel / Barrel (Odd)");
+  await button("重做本题").click();
   await inspect("Barrel / Barrel (Even)");
+  assert.notEqual(await page.locator("code").textContent(), firstScramble);
 
+  await choose("偶数");
   await choose("按上下层形态");
   await selected(1, 1);
   await checkDiagram(page);
@@ -198,10 +205,34 @@ try {
   await selected(4, 5);
   await choose("按上下层形态");
   await selected(1, 1);
-  await button("清除形态筛选").click();
+  await button("取消形态筛选").click();
   await selected(3, 4);
   await button("重练上一题").waitFor();
   console.log("PASS layer union, keyboard, search, parity, selection, draw and repeat scope, persistence and slice mode");
+
+  // Include more than eight layers so that selecting all must reach collapsed tiles.
+  catalog = [...catalog, { name: "6 Slices", algs: ["Kite / Shield", "Left Fist / Right Fist", "Muffin / Star"].map(name => ({
+    name: `${name} (Odd)`, algs: [], scrambles: ["/(3,3)/(3,0)"],
+  })) }];
+  await page.reload();
+  await selected(3, 7);
+  const layers = page.getByRole("group", { name: "上层或下层包含任一形态（可多选）" });
+  const selectAllLayers = layers.getByText("全选", { exact: true });
+  const clearLayers = layers.getByText("取消", { exact: true });
+  assert.ok(await clearLayers.isDisabled());
+  assert.equal(await layers.locator("button[aria-pressed]").count(), 8);
+  await selectAllLayers.click();
+  await selected(3, 7);
+  assert.ok(await selectAllLayers.isDisabled());
+  await button("展开全部").click();
+  assert.equal(await layers.getByRole("button", { pressed: true }).count(), 9);
+  await button("Square").click();
+  assert.ok(await selectAllLayers.isEnabled());
+  await clearLayers.click();
+  assert.ok(await clearLayers.isDisabled());
+  assert.equal(await layers.getByRole("button", { pressed: true }).count(), 0);
+  await selected(3, 7);
+  console.log("PASS select and clear all shapes, including collapsed tiles, without changing case selection");
 } finally {
   await browser.close();
 }

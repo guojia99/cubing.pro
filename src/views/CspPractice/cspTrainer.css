@@ -17,10 +17,17 @@
   padding: 10px clamp(8px, 2vw, 24px) 18px;
   gap: 8px;
 }
+.csp-keyboard-hint { display: inline; }
+.csp-touch-hint { display: none; }
+@media (max-width: 767px) {
+  .csp-keyboard-hint { display: none; }
+  .csp-touch-hint { display: inline; }
+}
 .csp-tools .chakra-button { padding-inline: 8px; color: var(--muted-foreground); }
 .csp-tool-label, .csp-tool-short { overflow: hidden; text-overflow: ellipsis; }
 .csp-tool-short { display: none; }
 .csp-history-count { padding-inline: 7px; border-radius: 6px; background: var(--muted); }
+.csp-selection-trigger .csp-selection-count { min-width: 1.25rem; justify-content: center; padding-inline: 4px; }
 .csp-trainer.fp-active .csp-tools { visibility: hidden; }
 .csp-setup { padding: 10px; background: var(--muted); border-radius: 12px; font-size: clamp(15px, 1.35vw, 19px); }
 .csp-setup code { display: block; max-width: 66em; margin-inline: auto; }

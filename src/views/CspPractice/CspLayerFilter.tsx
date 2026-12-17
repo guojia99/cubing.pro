@@ -30,14 +30,21 @@ export default function CspLayerFilter({ items, selected, displayName, onChange 
   return <Box role="group" aria-label={label} w="full" maxW="70rem" mx="auto">
     <Flex align="center" justify="center" gapX="2" gapY="1" flexWrap="wrap" mb="2" textAlign="center">
       <Text as="span" color="fg.muted" fontSize="sm">{label}</Text>
-      {layers.length > COLLAPSED_COUNT && <Button size="xs" fontSize="xs" variant="ghost" aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}>
-        {expanded ? t("csp.practice.collapseLayers") : t("csp.practice.expandLayers")}
-        {expanded ? <LuChevronUp /> : <LuChevronDown />}
-      </Button>}
-      <Button size="xs" fontSize="xs" variant="ghost" colorPalette="brand" disabled={!selected.length} onClick={() => onChange([])}>
-        {t("csp.practice.clearLayers")}
-      </Button>
+      <Flex justify="center" gap="1" flexWrap="wrap">
+        {layers.length > COLLAPSED_COUNT && <Button size="xs" fontSize="xs" variant="ghost" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>
+          {expanded ? t("csp.practice.collapseLayers") : t("csp.practice.expandLayers")}
+          {expanded ? <LuChevronUp /> : <LuChevronDown />}
+        </Button>}
+        <Button size="xs" fontSize="xs" variant="ghost" colorPalette="brand" aria-label={t("csp.practice.selectAllLayers")}
+          disabled={layers.every(([id]) => selected.includes(id))} onClick={() => onChange(layers.map(([id]) => id))}>
+          {t("csp.practice.selectAll")}
+        </Button>
+        <Button size="xs" fontSize="xs" variant="ghost" colorPalette="brand" aria-label={t("csp.practice.clearLayers")}
+          disabled={!selected.length} onClick={() => onChange([])}>
+          {t("algs.practice.cancel")}
+        </Button>
+      </Flex>
     </Flex>
     <SimpleGrid columns={{ base: 2, sm: 4, lg: expanded ? 6 : 4, xl: 8 }} gap="2">
       {layers.map(([id, preview], index) => {

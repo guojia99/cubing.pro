@@ -24,6 +24,20 @@ export type CspPracticeItem = {
 };
 
 export type PracticeQuestion = { item: CspPracticeItem; scramble: string };
+
+/** Link to the exact CSP formula so the library opens its formula dialog at that entry. */
+export function cspFormulaLink(item: CspPracticeItem, formulaIndex?: number): string | null {
+  const index = formulaIndex ?? item.alg.algs.findIndex((formula) => formula.trim());
+  if (index < 0) return null;
+  const rawAlg = item.alg.algs[index];
+  if (!rawAlg?.trim()) return null;
+
+  const solutionId = item.alg.solutionIds?.[index];
+  const params = solutionId && /^[0-9a-f]{16}$/.test(solutionId)
+    ? new URLSearchParams({ solutionId })
+    : new URLSearchParams({ set: item.setName, group: item.groupName, case: item.alg.name, alg: rawAlg });
+  return `/algs/sq1/CSP/?${params.toString()}`;
+}
 export type ScrambleStatus = "idle" | "new" | "repeat" | "error";
 export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & {
   mode: "slices" | "shapes";

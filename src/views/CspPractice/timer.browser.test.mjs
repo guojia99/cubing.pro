@@ -268,12 +268,14 @@ try {
   const waiting = page.waitForRequest(isConfig);
   await page.reload();
   await waiting;
-  await button("自定义形态名称").click();
+  await page.getByRole("button", { name: /^选题设置/ }).tap();
+  await button("自定义形态名称").tap();
   await page.getByRole("textbox", { name: "Barrel" }).fill("本机");
-  await button("保存").click();
+  await button("保存").tap();
   const delayed = page.waitForResponse(isConfig);
   release();
   await (await delayed).finished();
+  await button("完成").tap();
   await history(1).click();
   await dialog.getByText("本机 / 本机 (奇)").waitFor();
   await dialog.locator('[data-part="close-trigger"]').click();

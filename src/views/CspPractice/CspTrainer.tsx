@@ -1,8 +1,8 @@
 "use client";
 
-import { Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { LuChartColumn, LuEye, LuHistory, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
+import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import type { FormulaPracticeRecord } from "@/services/cubing-pro/algs/formulaPracticeHistory";
@@ -25,6 +25,7 @@ const dialogTitles = {
   proficiency: "csp.practice.proficiencyStats",
   options: "algs.practice.timerOptions",
   inspect: "csp.practice.inspectTitle",
+  cases: "csp.practice.chooseCases",
 } as const;
 
 type Props = {
@@ -35,24 +36,30 @@ type Props = {
   levels: Record<string, ProficiencyLevel>;
   rate: (key: string, level: ProficiencyLevel) => void;
   loading: boolean;
+  loadFailed: boolean;
   selectedItems: CspPracticeItem[];
   status: ScrambleStatus;
   newScramble: () => void;
   repeat: (item: CspPracticeItem) => void;
   displayCaseName: (name: string, variant?: string) => string;
+  caseSelection: ReactNode;
+  showCaseSelectionButton: boolean;
+  selectedCount: number;
+  displayedTotal: number;
   onOpenOptions: () => void;
   onSettingsChange: (settings: CspSettings, restored?: boolean) => void;
 };
 
 export default function CspTrainer({
-  timer, question, items, settings, levels, rate, loading, selectedItems, status,
-  newScramble, repeat, displayCaseName, onOpenOptions, onSettingsChange,
+  timer, question, items, settings, levels, rate, loading, loadFailed, selectedItems, status,
+  newScramble, repeat, displayCaseName, caseSelection, showCaseSelectionButton, selectedCount, displayedTotal, onOpenOptions, onSettingsChange,
 }: Props) {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const state = useSyncExternalStore(timer.subscribe, timer.getSnapshot, timer.getSnapshot);
   const [dialog, setDialog] = useState<keyof typeof dialogTitles | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const selectionButtonRef = useRef<HTMLButtonElement>(null);
   const history = useCspRecords(state.revision);
   const records = history.data?.records ?? [];
   const last = records[0];
@@ -65,6 +72,9 @@ export default function CspTrainer({
   const active = timer.isActive();
   const generating = status === "new" || status === "repeat";
   const locked = timer.isBlocked() || generating;
+  useEffect(() => {
+    if (dialog === "cases" && !showCaseSelectionButton) setDialog(null);
+  }, [dialog, showCaseSelectionButton]);
   const { inspection, holdMs } = settings;
   const configure = useCallback(() => timer.configure({
     cube: CSP_SCOPE[0], classId: CSP_SCOPE[1], mode: "sequential", inspection, holdMs,
@@ -129,6 +139,13 @@ export default function CspTrainer({
         </Button>
       </HStack>
       <HStack gap="1">
+        {caseSelection && showCaseSelectionButton && <Button ref={selectionButtonRef} size="sm" variant="ghost" className="csp-selection-trigger"
+          aria-label={`${t("csp.practice.openSelection")}: ${tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}`}
+          title={t("csp.practice.openSelection")} disabled={locked || !items.length} onClick={() => setDialog("cases")}>
+          <LuListFilter /><span className="csp-tool-label">{t("csp.practice.openSelection")}</span>
+          <span className="csp-tool-short">{t("csp.practice.openSelection")}</span>
+          <Badge size="sm" variant="subtle" className="csp-selection-count">{selectedCount}</Badge>
+        </Button>}
         <Button size="sm" variant="ghost" aria-label={t("algs.practice.timerOptions")} title={t("algs.practice.timerOptions")}
           disabled={locked || !items.length} onClick={() => { onOpenOptions(); setDialog("options"); }}>
           <LuSlidersHorizontal /><Box as="span" hideBelow="lg">{t("algs.practice.timerOptions")}</Box>
@@ -142,9 +159,13 @@ export default function CspTrainer({
         </Button>
       </HStack>
     </Flex>
+    {loadFailed && <Text role="alert" fontSize="sm" color="signal.destructive">{t("csp.practice.loadError")}</Text>}
     <div className="csp-setup">
       {question ? <ScrambleText scramble={question.scramble} /> : <Text fontSize="sm" color="fg.muted">
-        {loading || generating ? <Spinner size="sm" aria-label={t("csp.practice.loading")} /> : t(canDraw ? "csp.practice.spaceHint" : "csp.practice.noSelection")}
+        {loading || generating ? <Spinner size="sm" aria-label={t("csp.practice.loading")} /> : canDraw ? <>
+          <Box as="span" className="csp-touch-hint">{t("csp.practice.touchHint")}</Box>
+          <Box as="span" className="csp-keyboard-hint">{t("csp.practice.spaceHint")}</Box>
+        </> : t("csp.practice.noSelection")}
       </Text>}
     </div>
     {question ? <PracticeTimerPanel timer={timer} state={state} controls={controls} buttonRef={buttonRef}
@@ -165,7 +186,7 @@ export default function CspTrainer({
           loading={status === "new"} disabled={locked || loading || !canDraw}>
           <LuShuffle />{t("csp.practice.newScramble")}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => question && repeat(question.item)}
+        <Button size="sm" variant="outline" onClick={() => question && repeat(lastItem ?? question.item)}
           loading={status === "repeat"} disabled={locked || !question}>
           <LuRefreshCw />{t("csp.practice.repeatCase")}
         </Button>
@@ -194,8 +215,9 @@ export default function CspTrainer({
         <Averages records={records} />
       </Flex>}
     </div>}
-    <Dialog.Root open={!!dialog} finalFocusEl={() => buttonRef.current} placement="center" motionPreset="none" scrollBehavior="inside"
-      size={dialog === "history" || dialog === "proficiency" ? "lg" : "md"}
+    <Dialog.Root open={!!dialog} finalFocusEl={() => dialog === "cases" && showCaseSelectionButton ? selectionButtonRef.current : buttonRef.current} placement="center" motionPreset="none"
+      scrollBehavior="inside"
+      size={dialog === "cases" ? "full" : dialog === "history" || dialog === "proficiency" ? "lg" : "md"}
       onOpenChange={({ open }) => {
         if (!open) {
           setDialog(null);
@@ -204,14 +226,30 @@ export default function CspTrainer({
       }}>
       <Portal>
         <Dialog.Backdrop />
-        <Dialog.Positioner>
-          <Dialog.Content borderRadius="xl" className="csp-dialog">
-            <Dialog.Header alignItems="center" justifyContent="space-between">
+        <Dialog.Positioner p={dialog === "cases" ? { base: "0", md: "4" } : undefined}>
+          <Dialog.Content borderRadius={dialog === "cases" ? { base: "none", md: "xl" } : "xl"}
+            className={`csp-dialog${dialog === "cases" ? " csp-case-dialog" : ""}`}
+            w={dialog === "cases" ? { base: "100vw", md: "calc(100vw - 2rem)" } : undefined}
+            maxW={dialog === "cases" ? "70rem" : undefined}
+            h={dialog === "cases" ? { base: "100dvh", md: "calc(100dvh - 2rem)" } : undefined}
+            maxH={dialog === "cases" ? "100dvh" : undefined}
+            overflow={dialog === "cases" ? "hidden" : undefined}
+            display={dialog === "cases" ? "flex" : undefined}
+            flexDirection={dialog === "cases" ? "column" : undefined}
+            style={dialog === "cases" ? { paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" } : undefined}>
+            <Dialog.Header alignItems="center" justifyContent="space-between" flexShrink="0" pe={dialog === "cases" ? "12" : undefined}
+              py={dialog === "cases" ? "3" : undefined}>
               <Dialog.Title fontSize="md">{dialog && t(dialogTitles[dialog])}</Dialog.Title>
-              <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
+              {dialog === "cases" && <Text ms="auto" me="2" fontSize="sm" color="fg.muted" aria-live="polite">
+                {tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}
+              </Text>}
+              <Dialog.CloseTrigger asChild><CloseButton size="sm" aria-label={t("algs.modal.close")} /></Dialog.CloseTrigger>
             </Dialog.Header>
-            <Dialog.Body px={dialog === "proficiency" ? { base: "3", sm: "6" } : undefined}>
+            <Dialog.Body px={dialog === "proficiency" ? { base: "3", sm: "6" } : dialog === "cases" ? "0" : undefined}
+              py={dialog === "cases" ? "0" : undefined} minH={dialog === "cases" ? "0" : undefined}
+              flex={dialog === "cases" ? "1" : undefined} overflowY={dialog === "cases" ? "auto" : undefined}>
               {dialog === "options" && <CspOptions settings={settings} items={items} onChange={onSettingsChange} />}
+              {dialog === "cases" && caseSelection}
               {dialog === "proficiency" && <CspProficiencyStats items={items} selectedItems={selectedItems} levels={levels}
                 rate={rate} displayCaseName={displayCaseName} />}
               {dialog === "history" && <CspHistory history={history} name={name} levels={levels} rate={rate}
@@ -226,6 +264,9 @@ export default function CspTrainer({
                 </Text>)}
               </VStack>}
             </Dialog.Body>
+            {dialog === "cases" && <Dialog.Footer flexShrink="0" px="4" py="3">
+              <Dialog.ActionTrigger asChild><Button colorPalette="brand" w="full">{t("csp.practice.done")}</Button></Dialog.ActionTrigger>
+            </Dialog.Footer>}
           </Dialog.Content>
         </Dialog.Positioner>
       </Portal>
