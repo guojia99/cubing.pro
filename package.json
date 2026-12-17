@@ -17,7 +17,7 @@
     "test:csp:browser": "node src/views/CspPractice/parity.browser.test.mjs && node src/views/CspPractice/timer.browser.test.mjs",
     "test:puzzles": "node --test src/components/puzzles/model.test.mjs src/components/puzzles/practiceSetup.test.mjs src/components/puzzles/shortPuzzleSetup.test.mjs src/components/puzzles/notation.test.mjs src/components/puzzles/cubeDiagrams.test.mjs src/components/puzzles/specialDiagrams.test.mjs src/views/Algs/utils/twoByTwoCategories.test.mjs",
     "test:puzzles:browser": "node src/components/puzzles/puzzleDiagram.browser.test.mjs",
-    "test:two-solver": "tsx --test src/views/TwoSolver/engine/engine.test.ts src/views/TwoSolver/engine/catalog.test.ts src/views/TwoSolver/engine/ergonomics.test.ts src/views/TwoSolver/engine/cancellation.test.ts src/views/TwoSolver/engine/axisSearch.test.ts src/views/TwoSolver/engine/transition.test.ts src/views/TwoSolver/engine/settings.test.ts src/views/TwoSolver/engine/scramble.test.ts src/views/TwoSolver/solutionFormat.test.ts src/views/TwoSolver/uiPractice.test.ts src/views/TwoSolver/practiceStats.test.ts src/views/TwoSolver/solverMessages.test.ts src/views/TwoSolver/i18n.test.ts src/views/TwoSolver/formulaLink.test.ts src/views/Algs/utils/formulaDeepLink.test.ts",
+    "test:two-solver": "tsx --test src/views/TwoSolver/engine/engine.test.ts src/views/TwoSolver/engine/catalog.test.ts src/views/TwoSolver/engine/ergonomics.test.ts src/views/TwoSolver/engine/cancellation.test.ts src/views/TwoSolver/engine/axisSearch.test.ts src/views/TwoSolver/engine/transition.test.ts src/views/TwoSolver/engine/settings.test.ts src/views/TwoSolver/engine/scoring.test.ts src/views/TwoSolver/engine/scramble.test.ts src/views/TwoSolver/solutionFormat.test.ts src/views/TwoSolver/uiPractice.test.ts src/views/TwoSolver/practiceStats.test.ts src/views/TwoSolver/solverMessages.test.ts src/views/TwoSolver/i18n.test.ts src/views/TwoSolver/formulaLink.test.ts src/views/Algs/utils/formulaDeepLink.test.ts",
     "two-solver:sync": "node scripts/sync-two-solver-data.mjs",
     "two-solver:prepare": "node scripts/prepare-two-scrambler.mjs",
     "test:two-solver:browser": "node src/views/TwoSolver/twoSolver.workbench.browser.test.mjs",
@@ -28,7 +28,8 @@
     "test:static-export": "node --test src/lib/staticExportPaths.test.mjs scripts/static-export.test.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:i18n": "tsx --test src/i18n/catalogs.test.ts src/i18n/plurals.test.ts src/i18n/formatMessage.test.ts src/lib/localizedContent.test.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:two-solver:scored": "node src/views/TwoSolver/twoSolver.scored.browser.test.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.2.5",

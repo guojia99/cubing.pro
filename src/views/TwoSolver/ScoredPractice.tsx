@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useReducer, useRef, useState } from "react";
+import { useI18n } from "@/contexts/I18nProvider";
+import { type CubeModel, getModel, parseMoves } from "./engine/state";
+import { COLORS, METHODS, type MethodId, type SearchOptions, type SearchResult } from "./engine/types";
+import {
+  averageScore, benchmarks, type Challenge, editAttempt, emptyAttempt, HISTORY_KEY, HISTORY_LIMIT,
+  initialState, readRecords, scoreAttempt, type TrainingMode, type TrainingRecord, TRAINING_VERSION,
+} from "./engine/scoring";
+import { useTwoSolver } from "./useTwoSolver";
+import TrainingCube from "./TrainingCube";
+import CubeKeyboard from "./CubeKeyboard";
+import SolverCube from "./SolverCube";
+import SolutionCards from "./SolutionCards";
+import ui from "./TwoSolver.module.css";
+import styles from "./ScoredPractice.module.css";
+
+const colorKeys = { U: "two.main.color.U", R: "two.main.color.R", F: "two.main.color.F", D: "two.main.color.D", L: "two.main.color.L", B: "two.main.color.B" } as const;
+type Round = { model: CubeModel; question: Challenge; result: SearchResult };
+
+function TargetLabel({ question }: { question: Challenge }) {
+  const { t } = useI18n();
+  return <span className={styles.target}>
+    {t(`two.score.${question.mode}`)} · {question.method}
+    <i style={{ backgroundColor: COLORS.find(c => c.id === question.color)?.hex }} />
+    {t(colorKeys[question.color as keyof typeof colorKeys])} ↓ D
+  </span>;
+}
+
+function Review({ record, result }: { record: TrainingRecord; result?: SearchResult }) {
+  const { t, tf } = useI18n();
+  const { score, benchmarks: refs, moves, boundary, mode, scramble } = record;
+  const [replay, setReplay] = useState<"mine" | "base" | "full">("mine");
+  const [expanded, setExpanded] = useState(false);
+  const alg = replay === "mine" ? moves.join(" ") : refs[replay].alg;
+  const delta = (n: number) => n > 0 ? `+${n}` : `${n}`;
+  const hint = score.failure ? t(`two.score.fail.${score.failure}`) : score.base > refs.base.count ? t("two.score.shorterBase")
+    : mode === "full" && score.total > refs.full.count ? t("two.score.shorterFull") : t("two.score.grip");
+  return <section className={styles.panel} data-score={score.value ?? "DNF"}>
+    <div className={styles.between}>
+      <div role="status"><span className={styles.hint}>{t("two.score.grade")}</span>
+        <div className={styles.score}>{score.value ?? "DNF"}{score.value !== null && <small> / 100</small>}</div>
+      </div>
+      <div><TargetLabel question={record} /><p className={styles.hint}>{tf("two.main.seconds", { count: (record.elapsedMs / 1000).toFixed(2) })} · {t("two.score.timeHint")}</p></div>
+    </div>
+    <p>{hint}</p>
+    <div className={styles.metrics}>
+      <div>{t("two.score.baseEfficiency")} · {mode === "base" ? 75 : 35}%<strong>{score.failure ? "—" : Math.round(score.baseEfficiency)}</strong>
+        <small>{score.base} HTM · Δ {delta(score.base - refs.base.count)}</small></div>
+      {mode === "full" && <div>{t("two.score.totalEfficiency")} · 40%<strong>{score.failure ? "—" : Math.round(score.totalEfficiency)}</strong>
+        <small>{score.total} HTM · Δ {delta(score.total - refs.full.count)}</small></div>}
+      <div>{t("two.score.smoothness")} · 25%<strong>{Math.round(score.smoothness)}</strong></div>
+    </div>
+    <p className={styles.hint}>{tf(`two.main.reason.${refs.reason}`, { count: record.options.maxSolutions })} {t("two.main.notOptimal")}</p>
+    <p>{t("two.score.mine")} · <code>{boundary === null ? moves.join(" ") || "∅" : `${moves.slice(0, boundary).join(" ")} / ${moves.slice(boundary).join(" ")}`}</code></p>
+    <button type="button" className={ui.button} data-reveal-score="" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t("two.score.compare")} {expanded ? "−" : "+"}</button>
+    {expanded && <div className={styles.review} data-comparison="">
+      <p className={styles.hint}>{t("two.score.referenceHint")}</p>
+      {(["base", "full"] as const).map(key => <p key={key}>{t(`two.score.${key}`)} · {refs[key].count} HTM · {refs[key].name}<br /><code>{refs[key].alg || "∅"}</code></p>)}
+      <div className={styles.row}>{(["mine", "base", "full"] as const).map(key => <button key={key} type="button" className={styles.toggle}
+        aria-pressed={key === replay} data-replay={key} onClick={() => setReplay(key)}>{t(`two.score.${key}`)}</button>)}</div>
+      <SolverCube setup={scramble} alg={alg} label={t(`two.score.${replay}`)} height={280} />
+      {result && <details><summary>{t("two.main.solutions")} · {result.solutions.length}</summary>
+        <SolutionCards solutions={result.solutions} scramble={scramble} />
+      </details>}
+    </div>}
+  </section>;
+}
+
+export default function ScoredPractice({ options, settingsOpen, active: visible }: { options: SearchOptions; settingsOpen: boolean; active: boolean }) {
+  const { t, tf, locale } = useI18n();
+  const solver = useTwoSolver();
+  const [mode, setMode] = useState<TrainingMode>("base");
+  const [selectedMethod, setMethod] = useState<MethodId>(options.methods[0]);
+  const [selectedColor, setColor] = useState("D");
+  const method = options.methods.includes(selectedMethod) ? selectedMethod : options.methods[0];
+  const color = options.colors.includes(selectedColor) ? selectedColor : options.colors[0];
+  const [custom, setCustom] = useState("");
+  const [round, setRound] = useState<Round | null>(null);
+  const [record, setRecord] = useState<TrainingRecord | null>(null);
+  const [records, setRecords] = useState<TrainingRecord[]>([]);
+  const [storageError, setStorageError] = useState<"readFailed" | "writeFailed" | null>(null);
+  const [problem, setProblem] = useState<"invalid" | "noBenchmark" | "loadError" | null>(null);
+  const [attempt, edit] = useReducer(editAttempt, emptyAttempt);
+  const [reset, setReset] = useState(0);
+  const start = useRef(0);
+  const sequence = useRef(0);
+  const cancelSolver = useRef(solver.cancel);
+  const question = record ?? round?.question;
+  const roundActive = round && !record;
+  const mean = averageScore(records);
+  const selected = record ? round?.question.scramble === record.scramble && round.question.benchmarks === record.benchmarks : false;
+
+  useEffect(() => {
+    try { setRecords(readRecords(localStorage.getItem(HISTORY_KEY))); }
+    catch { setStorageError("readFailed"); }
+  }, []);
+
+  useEffect(() => { cancelSolver.current = solver.cancel; });
+
+  useEffect(() => {
+    if (!visible) {
+      sequence.current++;
+      if (solver.busy) cancelSolver.current();
+    }
+  }, [visible, solver.busy]);
+
+  function restart() {
+    setRecord(null); edit({ type: "clear" }); setReset(n => n + 1);
+    start.current = performance.now();
+  }
+
+  async function prepare(text?: string) {
+    if (!visible || solver.busy || !method || !color) return;
+    const id = ++sequence.current;
+    setProblem(null);
+    const snapshot = structuredClone({ ...options, methods: [method], colors: [color] });
+    let fixed: string | undefined;
+    if (text !== undefined) {
+      try {
+        fixed = parseMoves(text).join(" ");
+        if (!/[URFDLB]/.test(fixed)) throw new Error("empty");
+      } catch { setProblem("invalid"); return; }
+    }
+    try {
+      const model = await getModel();
+      // A random scramble may have no indexed finish at this family's depth.
+      for (let i = 0; i < (fixed ? 1 : 4); i++) {
+        if (id !== sequence.current) return;
+        const scramble = fixed ?? await solver.generate();
+        if (!scramble || id !== sequence.current) return;
+        const result = await solver.solve(scramble, snapshot);
+        if (!result || id !== sequence.current) return;
+        const refs = benchmarks(model, initialState(model, scramble), { method, color }, result);
+        if (refs) {
+          setRound({ model, question: { mode, method, color, scramble, options: snapshot, benchmarks: refs }, result });
+          restart(); return;
+        }
+        if (result.reason === "time") break;
+      }
+      setProblem("noBenchmark");
+    } catch { if (id === sequence.current) setProblem("loadError"); }
+  }
+
+  function submit() {
+    if (!round || record || (round.question.mode === "full" && attempt.boundary === null)) return;
+    const row: TrainingRecord = { ...round.question, ...attempt, id: crypto.randomUUID(), date: Date.now(),
+      version: TRAINING_VERSION, elapsedMs: performance.now() - start.current, score: scoreAttempt(round.model, round.question, attempt) };
+    const next = [row, ...records].slice(0, HISTORY_LIMIT);
+    setRecord(row); setRecords(next);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); setStorageError(null); }
+    catch { setStorageError("writeFailed"); }
+  }
+
+  if (!visible) return null;
+
+  return <section className={styles.training} aria-label={t("two.score.title")}>
+    {!question && <form className={styles.panel} onSubmit={event => { event.preventDefault(); void prepare(custom.trim() || undefined); }}>
+      <h2>{t("two.score.title")}</h2>
+      <p className={styles.hint}>{t("two.score.intro")}</p>
+      <p className={styles.hint}>{t("two.score.rules")}</p>
+      <div className={styles.row}>
+        {(["base", "full"] as const).map(key => <button type="button" className={styles.toggle} key={key} data-training-mode={key} disabled={solver.busy}
+          aria-pressed={mode === key} onClick={() => setMode(key)}>{t(`two.score.${key}`)}</button>)}
+        <label>{t("two.main.method")} <select data-method="" value={method} disabled={solver.busy} onChange={event => setMethod(event.target.value as MethodId)}>
+          {METHODS.filter(m => options.methods.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select></label>
+        <label>{t("two.main.color")} <select data-base-color="" value={color} disabled={solver.busy} onChange={event => setColor(event.target.value)}>
+          {COLORS.filter(c => options.colors.includes(c.id)).map(c => <option key={c.id} value={c.id}>{t(colorKeys[c.id as keyof typeof colorKeys])}</option>)}
+        </select></label>
+      </div>
+      <div className={styles.row}>
+        <input data-training-scramble="" value={custom} disabled={solver.busy} aria-label={t("two.main.scramble")} placeholder={t("two.score.custom")} autoCapitalize="off" spellCheck={false} onChange={event => setCustom(event.target.value)} />
+        <button type="submit" className={ui.primaryButton} data-prepare="" disabled={solver.busy || !method || !color}>{t("two.score.start")}</button>
+      </div>
+    </form>}
+    {solver.busy && <div role="status" className={styles.row}>{t("two.main.preparingScramble")}<button type="button" className={ui.button} onClick={() => { sequence.current++; solver.cancel(); }}>{t("two.main.cancel")}</button></div>}
+    {(problem || solver.error) && <p role="alert" className={ui.warning}>{problem ? t(`two.score.${problem}`) : solver.error}</p>}
+    {question && <div className={ui.practiceScramble} data-sticky-scramble=""><TargetLabel question={question} /><code>{question.scramble}</code></div>}
+    {roundActive && <div className={styles.stage} key={reset}>
+      <TrainingCube stickers={round.model.stickers(round.model.applySequence(initialState(round.model, round.question.scramble), attempt.moves))}
+        onTurn={move => edit({ type: "append", moves: [move] })} />
+      <div className={styles.entry}>
+        {round.question.mode === "full" && <p className={styles.hint}>{t("two.score.boundaryHint")}</p>}
+        <CubeKeyboard attempt={attempt} edit={edit} full={round.question.mode === "full"} enabled={visible && !settingsOpen} />
+        <div className={styles.row}>
+          <button type="button" className={ui.primaryButton} data-submit-score="" disabled={round.question.mode === "full" && attempt.boundary === null} onClick={submit}>{t("two.score.submit")}</button>
+          <button type="button" className={ui.button} onClick={restart} data-reset-score="">{t("two.score.reset")}</button>
+        </div>
+      </div>
+    </div>}
+    {record && <Review key={record.id} record={record} result={selected ? round?.result : undefined} />}
+    {question && <div className={styles.row}>
+      {selected && <button type="button" className={ui.button} data-repeat-score="" onClick={restart}>{t("two.main.repeat")}</button>}
+      <button type="button" className={ui.button} data-new-score="" onClick={() => { setRound(null); setRecord(null); setCustom(""); setProblem(null); }}>{t("two.score.new")}</button>
+      {record && <button type="button" disabled={solver.busy} className={ui.primaryButton} data-next-score="" onClick={() => void prepare()}>{t("two.main.randomScramble")}</button>}
+    </div>}
+    {storageError && <p role="alert" className={ui.warning}>{t(`two.engine.storage.${storageError}`)}</p>}
+    {!roundActive && records.length > 0 && <details className={styles.history} data-score-history="">
+      <summary>{tf("two.main.records", { count: records.length })} · {t("two.score.average")} {mean ?? "—"}</summary>
+      {records.map(row => <button type="button" key={row.id} disabled={solver.busy} className={styles.historyRow} onClick={() => { setProblem(null); setRecord(row); }}>
+        <strong>{row.score.value ?? "DNF"}</strong><TargetLabel question={row} /><code>{row.scramble}</code>
+        <time>{new Date(row.date).toLocaleString(locale)}</time>
+      </button>)}
+    </details>}
+  </section>;
+}
