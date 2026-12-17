@@ -63,9 +63,11 @@ try {
   await page.keyboard.press("Space");
   await page.locator("code").filter({ hasNotText: firstScramble }).waitFor();
   await inspect("Barrel / Barrel (Odd)");
+  assert.equal(await page.locator(".csp-actions").getByRole("button", { name: "重做本题", exact: true }).count(), 0);
+  assert.equal(await page.locator(".csp-results").getByRole("button", { name: "重做本题", exact: true }).count(), 1);
   await button("重做本题").click();
   await inspect("Barrel / Barrel (Even)");
-  assert.notEqual(await page.locator("code").textContent(), firstScramble);
+  assert.equal(await page.locator(".csp-setup code").textContent(), firstScramble);
 
   await choose("偶数");
   await choose("按上下层形态");
@@ -74,7 +76,7 @@ try {
   assert.equal(await page.getByText("Square / Square", { exact: true }).count(), 0);
   await choose("奇数");
   await selected(1, 2);
-  assert.ok(await button("重做本题").isDisabled());
+  assert.equal(await button("重做本题").count(), 0);
   await choose("译名");
   await page.getByRole("searchbox").fill("桶/桶");
   await button("反选").click();
@@ -82,13 +84,12 @@ try {
   await page.getByText("桶 / 桶", { exact: true }).click();
   await button("新打乱").click();
   await inspect("桶 / 桶 (奇)");
-  await button("重做本题").click();
-  await inspect("桶 / 桶 (奇)");
+  assert.equal(await button("重做本题").count(), 0, "Repeat belongs to the previous saved result, not the current unsolved question");
 
   // A failed catalog load must not erase the selection, including the hidden Even case.
   catalog = [{ name: "2 Slices", algs: [] }];
   await page.reload();
-  await page.getByRole("alert").filter({ hasText: "CSP case 加载失败" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "CSP case 加载失败" }).first().waitFor();
   catalog = groups;
   await page.reload();
   await selected(1, 2);
@@ -97,7 +98,7 @@ try {
   }
   assert.equal(await page.getByRole("searchbox").inputValue(), "桶/桶");
   assert.ok(await page.getByRole("checkbox", { name: "桶 / 桶" }).isChecked());
-  assert.ok(await button("重做本题").isDisabled());
+  assert.equal(await button("重做本题").count(), 0);
   assert.ok(await button("查看打乱").isDisabled());
   await button("新打乱").click();
   await inspect("桶 / 桶 (奇)");
@@ -190,13 +191,13 @@ try {
   await button("Barrel").click();
   await button("Square").click();
   await selected(2, 3);
-  assert.ok(await button("重做本题").isDisabled());
+  assert.equal(await button("重做本题").count(), 1);
   await choose("偶数");
   await selected(2, 2);
   await button("Scallop").click();
   await button("Barrel").click();
   await selected(1, 1);
-  assert.equal(await button("重练上一题").count(), 0);
+  assert.equal(await button("重做本题").count(), 0);
   await choose("奇数");
   await selected(0, 0);
   assert.ok(await button("新打乱").isDisabled());
@@ -207,7 +208,7 @@ try {
   await selected(1, 1);
   await button("取消形态筛选").click();
   await selected(3, 4);
-  await button("重练上一题").waitFor();
+  await button("重做本题").waitFor();
   console.log("PASS layer union, keyboard, search, parity, selection, draw and repeat scope, persistence and slice mode");
 
   // Include more than eight layers so that selecting all must reach collapsed tiles.

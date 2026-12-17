@@ -1,8 +1,9 @@
 "use client";
 
-import { Badge, Box, Button, Card, Checkbox, Flex, HStack, IconButton, Input, SegmentGroup, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
-import { memo, type ReactNode } from "react";
-import { LuExternalLink, LuPencil, LuStar } from "react-icons/lu";
+import { Badge, Box, Button, Card, Checkbox, CloseButton, Dialog, Flex, HStack, IconButton, Input, Portal, SegmentGroup, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
+import Link from "next/link";
+import { memo, type ReactNode, useState } from "react";
+import { LuArrowRight, LuPencil, LuStar } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import { cspFormulaLink, type CspPracticeItem, type CspSettings } from "./practice";
 import CspCasePreview from "./CspCasePreview";
@@ -92,7 +93,7 @@ function groupSelection(group: CspCaseGroup, selectedIds: Set<string>) {
   return { count, checked };
 }
 
-const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, checked, onToggle, displayCaseName }: {
+const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, checked, onToggle, onViewFormula }: {
   group?: CspCaseGroup;
   item: CspPracticeItem;
   label: string;
@@ -100,11 +101,10 @@ const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, ch
   rating?: string;
   checked: boolean | "indeterminate";
   onToggle: (items: CspPracticeItem[]) => void;
-  displayCaseName: (name: string, variant?: string) => string;
+  onViewFormula: (items: CspPracticeItem[], title: string) => void;
 }) {
   const { t } = useI18n();
-  const formulaItems = (group?.items ?? [item]).filter((entry) => cspFormulaLink(entry));
-  const multipleVariants = formulaItems.length > 1;
+  const formulaItems = (group?.items ?? [item]).filter((entry) => entry.alg.algs.some((formula) => formula.trim()));
 
   return (
     <Box
@@ -140,24 +140,10 @@ const CaseCard = memo(function CaseCard({ item, group, label, detail, rating, ch
         </Checkbox.Label>
         <Text as="span" mt="auto" fontSize="xs" color="fg.muted">{detail}</Text>
       </Checkbox.Root>
-      {formulaItems.length > 0 && <HStack justify="center" gap="1" flexWrap="wrap" px="1" pb="2">
-        {formulaItems.map((entry) => {
-          const href = cspFormulaLink(entry);
-          if (!href) return null;
-          const isParity = multipleVariants && (entry.variant === "Odd" || entry.variant === "Even");
-          const formulaLabel = isParity
-            ? t(entry.variant === "Odd" ? "csp.practice.parityOdd" : "csp.practice.parityEven")
-            : t("csp.practice.viewFormula");
-          const accessibleName = `${displayCaseName(entry.shapeName, entry.variant)} · ${t("csp.practice.viewFormula")}`;
-          return (
-            <Button key={entry.id} asChild size="xs" minH="7" variant="ghost" colorPalette="brand" px="2">
-              <a href={href} target="_blank" rel="noopener noreferrer" aria-label={accessibleName} title={accessibleName}>
-                <LuExternalLink aria-hidden />{formulaLabel}
-              </a>
-            </Button>
-          );
-        })}
-      </HStack>}
+      {formulaItems.length > 0 && <Button size="xs" minH="8" variant="ghost" colorPalette="brand" mx="auto" mb="1.5"
+        onClick={() => onViewFormula(formulaItems, label)}>
+        {t("csp.practice.viewFormula")}
+      </Button>}
     </Box>
   );
 });
@@ -170,8 +156,10 @@ export default function CspCaseSelection({
   const { t, tf } = useI18n();
   const { selectedIds, mode, parity, caseNameStyle, customNames, layerFilters, search } = settings;
   const inDialog = presentation === "dialog";
+  const [formulaPreview, setFormulaPreview] = useState<{ items: CspPracticeItem[]; title: string } | null>(null);
 
   return (
+    <>
     <Card.Root variant="outline" borderWidth={inDialog ? "0" : undefined} borderRadius={inDialog ? "none" : "xl"}
       bg={inDialog ? "transparent" : undefined} minW={0} inert={disabled}>
       <Card.Header gap="4" p={inDialog ? { base: "3", sm: "4" } : { base: "4", md: "5" }}>
@@ -306,7 +294,7 @@ export default function CspCaseSelection({
                     rating={rating(item)}
                     checked={selectedIds.has(item.id)}
                     onToggle={updateSelection}
-                    displayCaseName={displayCaseName}
+                    onViewFormula={(previewItems, title) => setFormulaPreview({ items: previewItems, title })}
                   />
                 )) : filteredShapeGroups.map((group) => (
                   <CaseCard
@@ -318,7 +306,7 @@ export default function CspCaseSelection({
                     checked={groupSelection(group, selectedIds).checked}
                     group={group}
                     onToggle={updateSelection}
-                    displayCaseName={displayCaseName}
+                    onViewFormula={(previewItems, title) => setFormulaPreview({ items: previewItems, title })}
                   />
                 ))}
               </SimpleGrid>
@@ -327,5 +315,46 @@ export default function CspCaseSelection({
         )}
       </Card.Body>
     </Card.Root>
+    <Dialog.Root open={!!formulaPreview} onOpenChange={({ open }) => { if (!open) setFormulaPreview(null); }}
+      placement="center" size="lg" scrollBehavior="inside" motionPreset="none">
+      <Portal>
+        <Dialog.Backdrop />
+        <Dialog.Positioner p={{ base: "3", md: "6" }}>
+          <Dialog.Content borderRadius="xl" maxH="calc(100dvh - 2rem)">
+            <Dialog.Header alignItems="center" justifyContent="space-between" gap="3" pe="12">
+              <Dialog.Title fontSize="md" overflowWrap="anywhere">{formulaPreview?.title}</Dialog.Title>
+              <Dialog.CloseTrigger asChild><CloseButton size="sm" aria-label={t("algs.modal.close")} /></Dialog.CloseTrigger>
+            </Dialog.Header>
+            <Dialog.Body pt="0">
+              <VStack align="stretch" gap="5">
+                {formulaPreview?.items.map((entry) => <VStack key={entry.id} align="stretch" gap="2">
+                  <HStack gap="3" align="center">
+                    <CspCasePreview item={entry} />
+                    <Text fontWeight="semibold" overflowWrap="anywhere">
+                      {displayCaseName(entry.shapeName, entry.variant)}
+                    </Text>
+                  </HStack>
+                  {entry.alg.algs.map((formula, index) => {
+                    const href = cspFormulaLink(entry, index);
+                    if (!formula.trim() || !href) return null;
+                    return <Box key={`${entry.id}-${index}`} borderWidth="1px" borderColor="border" borderRadius="lg" p="3">
+                      <Text as="code" display="block" whiteSpace="pre-wrap" overflowWrap="anywhere" fontSize="sm" textAlign="center">
+                        {formula}
+                      </Text>
+                      <Button asChild size="sm" variant="ghost" colorPalette="brand" mt="2" w="full">
+                        <Link href={href}>
+                          <LuArrowRight aria-hidden />{t("csp.practice.goToFormula")}
+                        </Link>
+                      </Button>
+                    </Box>;
+                  })}
+                </VStack>)}
+              </VStack>
+            </Dialog.Body>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+    </>
   );
 }

@@ -19,6 +19,7 @@ const messages = {
   "csp.practice.selectNone": ["全不选", "Select none", "すべて解除", "全部取消", "전체 해제", "Tout désélectionner", "No seleccionar ninguno"],
   "csp.practice.invertSelection": ["反选", "Invert selection", "選択を反転", "反選", "선택 반전", "Inverser la sélection", "Invertir selección"],
   "csp.practice.viewFormula": ["查看公式", "View formula", "手順を見る", "查看公式", "공식 보기", "Voir la formule", "Ver fórmula"],
+  "csp.practice.goToFormula": ["跳转到对应公式", "Open matching formula", "該当手順を開く", "跳轉到對應公式", "해당 공식 열기", "Ouvrir la formule correspondante", "Abrir la fórmula correspondiente"],
   "csp.practice.newScramble": ["新打乱", "New scramble", "新しいスクランブル", "新打亂", "새 스크램블", "Nouveau mélange", "Nueva mezcla"],
   "csp.practice.repeatCase": ["重做本题", "Repeat case", "同じケース", "重做本題", "같은 케이스", "Répéter le cas", "Repetir caso"],
   "csp.practice.inspect": ["查看打乱", "Inspect", "スクランブルを見る", "查看打亂", "스크램블 보기", "Inspecter", "Inspeccionar"],
@@ -60,7 +61,6 @@ const messages = {
   "csp.practice.noMatches": ["没有匹配的 case。", "No matching cases.", "一致するケースがありません。", "搵唔到相符嘅 case。", "일치하는 케이스가 없습니다.", "Aucun cas correspondant.", "No hay casos coincidentes."],
   "csp.practice.localOnly": ["成绩、打乱和熟练度仅保存在本机。", "Times, scrambles and proficiency stay on this device.", "記録、スクランブル、習熟度はこの端末だけに保存されます。", "成績、打亂同熟練度只會儲存喺呢部裝置。", "기록, 스크램블, 숙련도는 이 기기에만 저장됩니다.", "Les temps, mélanges et niveaux de maîtrise restent sur cet appareil.", "Los tiempos, las mezclas y el nivel de dominio se guardan en este dispositivo."],
   "csp.practice.cloudHint": ["登录后进入练习器会自动读取云端的选题、自定义名称和计时设置。修改后可手动上传。", "When signed in, opening the trainer loads your cases, custom names and timer settings from the cloud. Upload changes manually.", "ログイン中は練習画面を開くとケース選択、カスタム名、タイマー設定をクラウドから読み込みます。変更後は手動でアップロードできます。", "登入後開啟練習器會自動讀取雲端嘅揀題、自訂名稱同計時設定。修改後可以手動上傳。", "로그인한 상태로 연습 도구를 열면 클라우드에서 케이스 선택, 사용자 지정 이름, 타이머 설정을 불러옵니다. 변경 사항은 직접 업로드하세요.", "Une fois connecté, vous retrouvez vos cas, vos noms personnalisés et vos réglages du chronomètre à l’ouverture. Envoyez vos modifications manuellement.", "Si has iniciado sesión, al abrir el entrenador se cargan tus casos, nombres personalizados y ajustes del cronómetro desde la nube. Sube los cambios manualmente."],
-  "csp.practice.repeatLast": ["重练上一题", "Repeat last solve", "前のケースを再練習", "再練上一題", "이전 케이스 다시 연습", "Refaire le cas précédent", "Repetir el caso anterior"],
   "csp.practice.caseReady": ["请判断当前形态", "Identify the case", "ケースを判別してください", "請判斷目前形態", "케이스를 확인하세요", "Identifiez le cas", "Identifica el caso"],
 } satisfies Record<string, readonly [string, string, string, string, string, string, string]>;
 

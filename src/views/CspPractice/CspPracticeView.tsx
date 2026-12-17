@@ -99,7 +99,7 @@ export function CspPracticeView() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [drawnQuestion, setQuestion] = useState<PracticeQuestion | null>(null);
   const [scrambleStatus, setScrambleStatus] = useState<ScrambleStatus>("idle");
-  const generating = scrambleStatus === "new" || scrambleStatus === "repeat";
+  const generating = scrambleStatus === "new";
   const worker = useRef<Worker | null>(null);
 
   useEffect(() => () => {
@@ -234,11 +234,11 @@ export function CspPracticeView() {
     setSettings(current => ({ ...current, ...patch }));
   };
 
-  const requestScramble = useCallback((item: CspPracticeItem, action: "new" | "repeat") => {
+  const requestScramble = useCallback((item: CspPracticeItem) => {
     // Only one outstanding request, including Space presses before React re-renders.
     if (timer.isBlocked() || worker.current?.onmessage) return;
     setSyncOnEntry(false);
-    setScrambleStatus(action);
+    setScrambleStatus("new");
     const fail = () => {
       worker.current?.terminate();
       worker.current = null;
@@ -268,7 +268,7 @@ export function CspPracticeView() {
       : selectedItems;
 
     const item = candidates[randomInt(0, candidates.length - 1)];
-    requestScramble(item, "new");
+    requestScramble(item);
   }, [question, requestScramble, selectedItems]);
 
   const caseSelectionPanel = <CspCaseSelection
@@ -287,7 +287,12 @@ export function CspPracticeView() {
         timer={timer} items={items} settings={settings} levels={levels} rate={rate}
         question={question} loading={loading} loadFailed={loadFailed} selectedItems={selectedItems}
         status={scrambleStatus} newScramble={newScramble}
-        repeat={(item) => requestScramble(item, "repeat")}
+        repeat={(record, item) => {
+          setSyncOnEntry(false);
+          if (timer.isBlocked() || worker.current?.onmessage || !record.scramble.trim()) return;
+          setQuestion({ item, scramble: record.scramble, replayOf: record.id });
+          setScrambleStatus("idle");
+        }}
         displayCaseName={displayCaseName}
         caseSelection={caseSelectionPanel} showCaseSelectionButton={isMobile} selectedCount={selectedCount} displayedTotal={displayedTotal}
         onOpenOptions={() => setSyncOnEntry(false)}

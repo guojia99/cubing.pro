@@ -40,7 +40,7 @@ type Props = {
   selectedItems: CspPracticeItem[];
   status: ScrambleStatus;
   newScramble: () => void;
-  repeat: (item: CspPracticeItem) => void;
+  repeat: (record: FormulaPracticeRecord, item: CspPracticeItem) => void;
   displayCaseName: (name: string, variant?: string) => string;
   caseSelection: ReactNode;
   showCaseSelectionButton: boolean;
@@ -70,7 +70,7 @@ export default function CspTrainer({
     return item ? displayCaseName(item.shapeName, item.variant) : record.formulaName;
   };
   const active = timer.isActive();
-  const generating = status === "new" || status === "repeat";
+  const generating = status === "new";
   const locked = timer.isBlocked() || generating;
   useEffect(() => {
     if (dialog === "cases" && !showCaseSelectionButton) setDialog(null);
@@ -93,7 +93,9 @@ export default function CspTrainer({
   };
   const canTime = !!question && !dialog && !generating && !!state.sessionId && state.phase !== "error"
     && state.snapshot?.holdMs === holdMs && state.snapshot.inspection === inspection
-    && state.lastRecord?.scramble !== question.scramble;
+    && (question.replayOf
+      ? !state.lastRecord || question.replayOf === state.lastRecord.id
+      : state.lastRecord?.scramble !== question.scramble);
   const controls = useRef({ canTime, question: prepared });
   controls.current = { canTime, question: prepared };
   const { fullscreen, toggleFullscreen } = usePracticeFullscreen(true, timer, controls, buttonRef, setNotice);
@@ -186,10 +188,6 @@ export default function CspTrainer({
           loading={status === "new"} disabled={locked || loading || !canDraw}>
           <LuShuffle />{t("csp.practice.newScramble")}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => question && repeat(lastItem ?? question.item)}
-          loading={status === "repeat"} disabled={locked || !question}>
-          <LuRefreshCw />{t("csp.practice.repeatCase")}
-        </Button>
         <Button size="sm" variant="outline" onClick={() => setDialog("inspect")} disabled={locked || !question}>
           <LuEye />{t("csp.practice.inspect")}
         </Button>
@@ -205,8 +203,8 @@ export default function CspTrainer({
           requestAnimationFrame(() => buttonRef.current?.focus({ preventScroll: true }));
         }} />
         {lastItem &&
-          <Button size="xs" variant="ghost" aria-label={t("csp.practice.repeatLast")} title={t("csp.practice.repeatLast")}
-            disabled={locked} onClick={() => repeat(lastItem)}><LuRefreshCw /></Button>}
+          <Button size="xs" variant="outline" aria-label={t("csp.practice.repeatCase")} title={t("csp.practice.repeatCase")}
+            disabled={locked || (!!state.lastRecord && state.lastRecord.id !== last.id)} onClick={() => repeat(last, lastItem)}><LuRefreshCw />{t("csp.practice.repeatCase")}</Button>}
       </Flex>
       {records.length > 1 && <Flex gap="3" align="center" justify="center" flexWrap="wrap">
         <HStack gap="3" color="fg.muted" fontSize="sm">

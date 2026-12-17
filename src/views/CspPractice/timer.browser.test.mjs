@@ -289,7 +289,44 @@ try {
   assert.equal(reads, 7);
   assert.equal(writes.length, 1);
   assert.deepEqual(errors, []);
-  console.log("PASS inspection, parity ratings, touch timing, invalid and late backups, no automatic uploads");
+
+  // Replaying a saved solve restores the exact scramble and stores that same text again.
+  const replayPage = await browser.newPage({ locale: "zh-CN" });
+  replayPage.setDefaultTimeout(12000);
+  replayPage.on("pageerror", error => errors.push(error.message));
+  await replayPage.route("**/public/algorithm/sq1/CSP*", route => route.fulfill({ json: catalog }));
+  const replayButton = name => replayPage.getByRole("button", { name, exact: true });
+  const replaySetup = replayPage.locator(".csp-setup code");
+  const replayHistory = n => replayButton(`练习记录 ${n}`);
+  await replayPage.goto(url);
+  await replayPage.getByText("已选 0/2 个 case").waitFor();
+  await replayPage.getByRole("radiogroup").getByText("偶数", { exact: true }).click();
+  await replayButton("全选").click();
+  await replayButton("新打乱").click();
+  await replayPage.locator('.fp-timer-ready[aria-disabled="false"]').waitFor();
+  const replayScramble = await replaySetup.textContent();
+  await replayPage.keyboard.press("Space");
+  await replayPage.locator(".fp-timer-running").waitFor();
+  await replayPage.keyboard.press("Space");
+  await replayHistory(1).waitFor();
+  const repeat = replayPage.locator(".csp-results").getByRole("button", { name: "重做本题", exact: true });
+  await repeat.waitFor();
+  assert.equal(await replayPage.locator(".csp-actions").getByRole("button", { name: "重做本题", exact: true }).count(), 0);
+  await repeat.click();
+  await replayPage.locator('.fp-timer-ready[aria-disabled="false"]').waitFor();
+  await replayPage.locator(".fp-timer:focus").waitFor();
+  assert.equal(await replaySetup.textContent(), replayScramble);
+  await replayPage.keyboard.press("Space");
+  await replayPage.locator(".fp-timer-running").waitFor();
+  await replayPage.keyboard.press("Space");
+  await replayHistory(2).waitFor();
+  await replayHistory(2).click();
+  const replayDialog = replayPage.locator(".csp-dialog");
+  await replayDialog.locator("summary").first().click();
+  assert.equal(await replayDialog.locator("code").first().textContent(), replayScramble);
+  await replayPage.close();
+  assert.deepEqual(errors, []);
+  console.log("PASS inspection, parity ratings, touch timing, invalid and late backups, exact-scramble replay, no automatic uploads");
 } finally {
   await browser.close();
 }

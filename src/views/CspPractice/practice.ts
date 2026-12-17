@@ -23,7 +23,7 @@ export type CspPracticeItem = {
   reference: string;
 };
 
-export type PracticeQuestion = { item: CspPracticeItem; scramble: string };
+export type PracticeQuestion = { item: CspPracticeItem; scramble: string; replayOf?: string };
 
 /** Link to the exact CSP formula so the library opens its formula dialog at that entry. */
 export function cspFormulaLink(item: CspPracticeItem, formulaIndex?: number): string | null {
@@ -38,7 +38,7 @@ export function cspFormulaLink(item: CspPracticeItem, formulaIndex?: number): st
     : new URLSearchParams({ set: item.setName, group: item.groupName, case: item.alg.name, alg: rawAlg });
   return `/algs/sq1/CSP/?${params.toString()}`;
 }
-export type ScrambleStatus = "idle" | "new" | "repeat" | "error";
+export type ScrambleStatus = "idle" | "new" | "error";
 export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & {
   mode: "slices" | "shapes";
   parity: "all" | "Odd" | "Even";
