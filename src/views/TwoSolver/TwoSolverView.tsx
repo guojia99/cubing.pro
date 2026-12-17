@@ -11,6 +11,7 @@ import { METHODS, DEFAULT_METHODS, DEFAULT_FAMILY_DEPTHS, COLORS, familyOf, type
 import { useTwoSolver } from "./useTwoSolver";
 import SolutionCards from "./SolutionCards";
 import SolverCube from "./SolverCube";
+import ScoredPractice from "./ScoredPractice";
 import PracticeStats from "./PracticeStats";
 import { adjustedTime, formatTime, usePracticeTimer, type PracticeQuestion, type PracticeRecord, type Penalty } from "./uiPractice";
 import styles from "./TwoSolver.module.css";
@@ -175,7 +176,9 @@ export default function TwoSolverView() {
   const nextQuestionRef = useRef<(start?: boolean) => Promise<void>>(async () => {});
   const initialPracticeAttempted = useRef(false);
   const pendingStartRef = useRef<string | null>(null);
-  const timer = usePracticeTimer(question, inspection, tab === "practice" && !pending && !settingsOpen && uiHydrated, display.holdMs,
+  const [scored, setScored] = useState(false);
+  const timed = tab === "practice" && !scored;
+  const timer = usePracticeTimer(question, inspection, timed && !pending && !settingsOpen && uiHydrated, display.holdMs,
     () => { void nextQuestionRef.current(true); },
     () => { setReviewSnapshot(null); setReviewEditorOpen(false); setRevealed(false); });
   const locked = !settingsHydrated || !uiHydrated || pending || solver.busy || timer.isTiming;
@@ -271,7 +274,7 @@ export default function TwoSolverView() {
   useEffect(() => { analyzeRef.current = analyze; });
   useEffect(() => { nextQuestionRef.current = nextQuestion; });
   useEffect(() => {
-    if (tab !== "practice" || !settingsHydrated || !uiHydrated || question || initialPracticeAttempted.current || pending || solver.busy || settingsOpen) return;
+    if (!timed || !settingsHydrated || !uiHydrated || question || initialPracticeAttempted.current || pending || solver.busy || settingsOpen) return;
     // Deferring keeps Strict Mode's setup/cleanup probe from consuming the attempt.
     const timeout = window.setTimeout(() => {
       if (initialPracticeAttempted.current || running.current) return;
@@ -279,7 +282,7 @@ export default function TwoSolverView() {
       void nextQuestionRef.current();
     }, 0);
     return () => window.clearTimeout(timeout);
-  }, [tab, settingsHydrated, uiHydrated, question, pending, solver.busy, settingsOpen]);
+  }, [timed, settingsHydrated, uiHydrated, question, pending, solver.busy, settingsOpen]);
   useEffect(() => {
     if (tab !== "practice") return;
     const currentOperation = operation;
@@ -305,10 +308,10 @@ export default function TwoSolverView() {
     }
   }, [timer.phase, timer.isTiming, timer.history, question]);
   useEffect(() => {
-    if (tab !== "practice" || pending || settingsOpen || !uiHydrated || !timer.hydrated || timer.phase !== "idle" || !question || pendingStartRef.current !== question.id) return;
+    if (!timed || pending || settingsOpen || !uiHydrated || !timer.hydrated || timer.phase !== "idle" || !question || pendingStartRef.current !== question.id) return;
     pendingStartRef.current = null;
     timer.action();
-  }, [tab, pending, settingsOpen, uiHydrated, question, timer]);
+  }, [timed, pending, settingsOpen, uiHydrated, question, timer]);
   const practiceFullscreen = tab === "practice" && display.fullscreen;
   useEffect(() => {
     if (!practiceFullscreen) return;
@@ -588,7 +591,7 @@ export default function TwoSolverView() {
     if (configPanel === "timer") { setDraftInspection(true); setDraftDisplay(value => ({ ...value, holdMs: INITIAL_DISPLAY.holdMs })); }
     if (configPanel === "display") setDraftDisplay(value => ({ ...INITIAL_DISPLAY, holdMs: value.holdMs, showCube: value.showCube, cubeSize: value.cubeSize }));
   }
-  const snapshot = tab === "analysis" ? shown : reviewSnapshot ?? (revealed ? question : null);
+  const snapshot = tab === "analysis" ? shown : scored ? null : reviewSnapshot ?? (revealed ? question : null);
   const solutions = snapshot?.result.solutions || [];
   const filtered = solutions.filter((solution) => {
     const text = `${solution.caseName} ${solution.group} ${solution.algorithm} ${solution.execution}`.toLowerCase();
@@ -620,7 +623,7 @@ export default function TwoSolverView() {
     : timer.phase === "stopped" && last ? formatTime(adjustedTime(last), display.precision)
     : formatTime(timer.clock, timer.phase === "running" && display.runningDisplay === "seconds" ? 0 : display.precision);
 
-  return <main className={`${styles.workbench} ${practiceFullscreen ? styles.practiceFullscreen : ""} ${focusTiming ? styles.focusTiming : ""}`} data-settings-open={settingsOpen} style={{ "--timer-font": `${display.timerFont}px` } as CSSProperties}>
+  return <main className={`${styles.workbench} ${practiceFullscreen ? styles.practiceFullscreen : ""} ${focusTiming ? styles.focusTiming : ""}`} data-settings-open={settingsOpen} data-scored-practice={tab === "practice" && scored} style={{ "--timer-font": `${display.timerFont}px` } as CSSProperties}>
     <header className={styles.toolbar}>
       <h1>{t("two.main.title")}</h1>
       <div className={styles.tabs} role="tablist" aria-label={t("two.main.mode")}>
@@ -635,11 +638,25 @@ export default function TwoSolverView() {
       <div className={styles.toolbarActions}>
         {tab === "practice" && <button type="button" className={styles.textButton} disabled={timer.isTiming} onClick={() => setDisplay(value => ({ ...value, fullscreen: !value.fullscreen }))}>{practiceFullscreen ? t("two.main.exitFocus") : t("two.main.enterFocus")}</button>}
         <button ref={configButton} type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "analysis"} onClick={() => openSettings()}>{tab === "practice" ? t("two.main.solutionSettings") : t("two.main.analysisSettings")}</button>
-        {tab === "practice" && <><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "practice"} onClick={() => openSettings("practice")}>{t("two.main.practiceSettings")}</button><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "timer"} onClick={() => openSettings("timer")}>{t("two.main.timingSettings")}</button></>}
+        {timed && <><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "practice"} onClick={() => openSettings("practice")}>{t("two.main.practiceSettings")}</button><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "timer"} onClick={() => openSettings("timer")}>{t("two.main.timingSettings")}</button></>}
       </div>
     </header>
 
     <div role="tabpanel" id={`${tab}-panel`} aria-labelledby={`${tab}-tab`} className={styles.mainColumn}>
+      {tab === "practice" && <div className={styles.tabs} style={{ alignSelf: "flex-start" }} role="group" aria-label={t("two.main.practice")}>
+        {[false, true].map(value => <button type="button" key={String(value)} data-practice-mode={value ? "scored" : "timed"}
+          aria-pressed={scored === value} className={scored === value ? styles.activeTab : ""} disabled={timer.isTiming}
+          onClick={() => {
+            if (scored === value || timer.isTimingNow()) return;
+            if (running.current) stop();
+            initialPracticeAttempted.current = false;
+            setStatus(null); setUiError(null); setFailed(false); setScored(value);
+          }}>{t(value ? "two.score.title" : "two.main.timedPractice")}</button>)}
+      </div>}
+      <div style={{ display: tab === "practice" && scored ? "block" : "none" }}>
+        <ScoredPractice options={options} settingsOpen={settingsOpen} active={tab === "practice" && scored} />
+      </div>
+      {(tab !== "practice" || !scored) && <>
       <div className={styles.practiceScramble} data-sticky-scramble aria-label={tab === "analysis" ? t("two.main.currentScramble") : reviewSnapshot ? t("two.main.reviewScramble") : t("two.main.currentPracticeScramble")}><span className={styles.small}>{tab === "practice" && reviewSnapshot ? t("two.main.reviewing") : t("two.main.currentScramble")}</span><code>{tab === "analysis" ? scramble.trim() || t("two.main.waitingScramble") : practiceScramble || (pending ? t("two.main.preparingScramble") : t("two.main.waitingPractice"))}</code></div>
       {tab === "analysis" ? <section className={styles.scramblePanel} style={{ "--cube-size": `${display.cubeSize}px` } as CSSProperties} aria-label={t("two.main.scrambleAnalysis")}>
         <div className={styles.scrambleEditor}>
@@ -677,6 +694,7 @@ export default function TwoSolverView() {
         </form>}
         {reviewSnapshot && <div className={styles.reviewBanner} role="status"><span>{renderMessage(reviewLabel)}</span><span>{t("two.main.reviewBanner")}</span></div>}
       </section>}
+      </>}
 
       {(pending || status || uiError || failed || settingsError || invalidSelection) && <div className={styles.statusPanel} data-error={Boolean(uiError || failed || settingsError || invalidSelection)}>
         {(pending || status) && <div className={styles.statusRow}><div role="status" aria-live="polite">{pending && <span className={styles.spinner} aria-hidden="true" />}<span>{renderMessage(status)}{pending && solver.progress ? ` · ${solver.progress}` : ""}</span></div>{pending && <button type="button" className={styles.textButton} onClick={stop}>{t("two.main.cancel")}</button>}</div>}
@@ -685,9 +703,9 @@ export default function TwoSolverView() {
         {invalidSelection && <p className={styles.warning} role="alert">{t("two.main.error.configSelection")}<button type="button" className={styles.textButton} disabled={controlsLocked} onClick={() => openSettings("search")}>{t("two.main.openSettings")}</button></p>}
       </div>}
 
-      {tab === "practice" && timer.storageError && <p className={styles.warning} role="alert">{timer.storageError}</p>}
-      {tab === "practice" && display.showStats && !timer.isTiming && <div className={styles.practiceStats}><PracticeStats records={timer.history} precision={display.precision} onReview={reviewRecord} windowSize={display.chartWindow} /></div>}
-      {tab === "practice" && historyOpen && <section id="two-practice-history" className={styles.historyPanel} aria-label={t("two.main.practiceHistory")}>
+      {timed && timer.storageError && <p className={styles.warning} role="alert">{timer.storageError}</p>}
+      {timed && display.showStats && !timer.isTiming && <div className={styles.practiceStats}><PracticeStats records={timer.history} precision={display.precision} onReview={reviewRecord} windowSize={display.chartWindow} /></div>}
+      {timed && historyOpen && <section id="two-practice-history" className={styles.historyPanel} aria-label={t("two.main.practiceHistory")}>
         <div className={styles.sectionHeading}><h2>{t("two.main.practiceRecords")}</h2><span className={styles.small}>{t("two.main.recentDevice")}</span></div>
         {timer.history.length === 0 ? <p className={styles.emptyHistory}>{t("two.main.emptyHistory")}</p> : <div className={styles.historyList}>{timer.history.map((record, index) => <details key={record.id} className={styles.historyRow}>
           <summary><span className={styles.muted}>#{number.format(timer.history.length - index)}</span><strong>{formatTime(adjustedTime(record), display.precision)}{record.penalty === "+2" ? " (+2)" : ""}</strong><span className={styles.small}>{new Date(record.date).toLocaleString(locale)}</span></summary>
