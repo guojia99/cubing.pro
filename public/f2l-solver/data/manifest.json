@@ -1,0 +1,35 @@
+{
+  "source": "../cubing-pro/build/Algs/algs/3x3",
+  "categories": {
+    "f2l": {
+      "classId": "F2L",
+      "cases": 41,
+      "algorithms": 812
+    },
+    "advancedF2l": {
+      "classId": "Advanced F2L",
+      "cases": 54,
+      "algorithms": 598
+    },
+    "pseudoslotting": {
+      "classId": "Pseudoslotting",
+      "cases": 33,
+      "algorithms": 33
+    },
+    "zbls": {
+      "classId": "ZBLS",
+      "cases": 305,
+      "algorithms": 2004
+    },
+    "wv": {
+      "classId": "WV",
+      "cases": 27,
+      "algorithms": 392
+    },
+    "sv": {
+      "classId": "SV",
+      "cases": 27,
+      "algorithms": 58
+    }
+  }
+}

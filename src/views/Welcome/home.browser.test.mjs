@@ -37,10 +37,11 @@ try {
         assert.equal(await github.getAttribute("rel"), "noopener noreferrer");
         assert.equal(await github.getAttribute("title"), locale === "zh-CN" ? "查看源码、反馈问题或参与贡献" : "Explore the source, report issues or contribute");
         const shortcuts = await page.locator(".welcome-shortcuts a").evaluateAll((links) => links.map((link) => link.getAttribute("href").replace(/\/$/, "")));
-        assert.deepEqual(shortcuts.sort(), ["/algs", "/tools/floppy-reduction", "/tools/solver/222"].sort());
+        assert.deepEqual(shortcuts.sort(), ["/algs", "/tools/floppy-reduction", "/tools/solver/222", "/tools/solver/333/f2l"].sort());
         const groups = page.locator(".welcome-directory-group");
-        assert.equal(await groups.count(), 4);
-        for (const group of await groups.all()) assert.equal(await group.locator(".welcome-directory-link").count(), 4);
+        assert.equal(await groups.count(), 5);
+        const directorySizes = await groups.evaluateAll((elements) => elements.map((element) => element.querySelectorAll(".welcome-directory-link").length).sort((a, b) => a - b));
+        assert.deepEqual(directorySizes, [1, 4, 4, 4, 4]);
         const size = await groups.evaluateAll((elements) => ({
           heights: elements.map((element) => element.getBoundingClientRect().height),
           rows: elements.flatMap((element) => [...element.querySelectorAll(".welcome-directory-link")].map((row) => row.getBoundingClientRect().height)),

@@ -2,7 +2,7 @@
 
 import { Box, Button, Flex, Image, Link, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import NextLink from "next/link";
-import { FiBookOpen, FiGrid, FiActivity, FiAward, FiArrowUpRight, FiGithub } from "react-icons/fi";
+import { FiBookOpen, FiGrid, FiActivity, FiAward, FiArrowUpRight, FiGithub, FiBox } from "react-icons/fi";
 
 import { FeatureLink, PageHeader, SectionHeader, Surface } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -21,6 +21,7 @@ export function WelcomePageView() {
   const shortcuts = [
     { href: "/algs", title: t("home.welcome.algs.title"), description: sc("siteContent.algsShortcut"), icon: <FiBookOpen /> },
     { href: "/tools/solver/222", title: t("home.welcome.practiceTools.twoSolver.title"), description: sc("siteContent.twoShortcut"), icon: <FiGrid /> },
+    { href: "/tools/solver/333/f2l", title: t("shell.route.tool-f2l-solver"), description: sc("siteContent.f2lShortcut"), icon: <FiBox /> },
     { href: "/tools/floppy-reduction", title: t("home.welcome.practiceTools.fr.title"), description: sc("siteContent.frShortcut"), icon: <FiActivity /> },
   ];
   return (
@@ -51,7 +52,7 @@ export function WelcomePageView() {
       </Surface>
       <Box as="section">
         <SectionHeader title={t("home.welcome.practiceTools.title")} />
-        <SimpleGrid className="welcome-shortcuts" columns={{ base: 1, md: 3 }} gap="3" mt="3">
+        <SimpleGrid className="welcome-shortcuts" columns={{ base: 1, md: 2, lg: 4 }} gap="3" mt="3">
           {shortcuts.map((item) => <FeatureLink key={item.href} {...item} />)}
         </SimpleGrid>
       </Box>

@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { Alg } from "cubing/alg";
+import { puzzles } from "cubing/puzzles";
+import { build } from "esbuild";
+
+const bundle = await build({
+  stdin: {
+    contents: ["cube", "catalog", "search", "candidates", "../../Algs/utils/formulaDeepLink"]
+      .map((name) => `export * from './${name}';`).join("\n"),
+    resolveDir: fileURLToPath(new URL(".", import.meta.url)),
+  },
+  bundle: true, platform: "node", format: "esm", write: false,
+});
+const engine = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString("base64")}`);
+const manifest = JSON.parse(await readFile(new URL("../../../../public/f2l-solver/data/manifest.json", import.meta.url), "utf8"));
+const originalFetch = global.fetch;
+const files = new Map();
+global.fetch = async (url) => {
+  const text = await readFile(`public${url}`, "utf8");
+  files.set(JSON.parse(text).key, JSON.parse(text));
+  return new Response(text);
+};
+const catalog = await engine.loadFormulaCatalog().finally(() => { global.fetch = originalFetch; });
+const solved = (await puzzles["3x3x3"].kpuzzle()).defaultPattern();
+const settings = { categories: engine.CATEGORY_IDS, limit: 20, timeoutMs: 8000 };
+const examples = ["R U' R' L' U L R' U R L U' L'", "R U' R' L' U L R' U R", "R U' R' L' U L", "R U' R'"];
+
+// Cubing.js uses ULFRBD for center identities. Each candidate bottom/front
+// pair selects the matching rotated solved pattern as its independent goal;
+// this avoids relying on the solver's internal cubie-coordinate arrays.
+const centerFaces = "ULFRBD";
+const viewRotations = new Map();
+for (const base of ["", "x", "x2", "x'", "z", "z'"]) for (const grip of ["", "y", "y2", "y'"]) {
+  const rotation = new Alg(`${base} ${grip}`.trim());
+  const centers = solved.applyAlg(rotation).patternData.CENTERS.pieces;
+  viewRotations.set(`${centerFaces[centers[5]]}${centerFaces[centers[2]]}`, rotation);
+}
+assert.equal(viewRotations.size, 24, "all bottom/front orientations are independently represented");
+
+// KPuzzle's native piece coordinates: D cross edges are 4..7; the four
+// F2L corner positions are 4..7 and pair with middle edges 8,9,11,10.
+const KP_SLOTS = [[4, 8], [5, 9], [6, 11], [7, 10]];
+function apply(pattern, text) { return text ? pattern.applyAlg(new Alg(text)) : pattern; }
+function inspectIndependent(pattern, route) {
+  const rotation = viewRotations.get(`${route.bottom}${route.front}`);
+  assert.ok(rotation, `orientation ${route.bottom}/${route.front}`);
+  const goal = solved.applyAlg(rotation).patternData;
+  const { EDGES, CORNERS, CENTERS } = pattern.patternData;
+  assert.deepEqual(CENTERS.pieces, goal.CENTERS.pieces, "route is in the selected bottom/front view");
+  const cross = [4, 5, 6, 7].every((i) => EDGES.pieces[i] === goal.EDGES.pieces[i]
+    && EDGES.orientation[i] === goal.EDGES.orientation[i]);
+  const slots = KP_SLOTS.flatMap(([corner, edge], index) =>
+    CORNERS.pieces[corner] === goal.CORNERS.pieces[corner]
+      && CORNERS.orientation[corner] === goal.CORNERS.orientation[corner]
+      && EDGES.pieces[edge] === goal.EDGES.pieces[edge]
+      && EDGES.orientation[edge] === goal.EDGES.orientation[edge] ? [index] : []);
+  return { EDGES, CORNERS, goal, cross, slots };
+}
+
+function verifyRoute(scramble, route) {
+  // Apply the original input (including any whole-cube rotations), then the
+  // route's lead-in and each shown step. Never compare private cubie arrays.
+  let pattern = apply(solved, [scramble, route.leadIn].filter(Boolean).join(" "));
+  let previous = [];
+  let moves = 0;
+  assert.equal(route.stages.length, route.steps.length + 1);
+  for (let i = 0; i < route.stages.length; i++) {
+    const step = route.steps[i - 1];
+    if (step) {
+      pattern = apply(pattern, step.execution);
+      assert.equal(step.moveCount, engine.parseAlgorithm(step.execution).filter(({ family }) => !["x", "y", "z"].includes(family)).length);
+      assert.ok(step.gripScore >= 1 && step.gripScore <= 100);
+      moves += step.moveCount;
+    }
+    const state = inspectIndependent(pattern, route);
+    assert.ok(state.cross, "D cross remains solved throughout the route");
+    assert.ok(previous.every((slot) => state.slots.includes(slot)), "completed F2L pairs remain solved");
+    if (i === 0) assert.equal(state.slots.length, route.initialSolvedSlots);
+    else {
+      const added = state.slots.filter((slot) => !previous.includes(slot));
+      // The site's slot labels are relative to the selected front; KPuzzle's
+      // fixed piece ordering is a different coordinate frame after regrips.
+      assert.equal(step.slots.length, added.length, `${route.bottom}/${route.front} ${step.record.category}: ${step.execution}`);
+      if (["zbls", "wv", "sv"].includes(step.record.category)) {
+        assert.ok(previous.length >= 3, `${step.record.category} only applies to the last slot`);
+        assert.equal(state.slots.length, 4);
+        assert.ok(state.EDGES.orientation.every((orientation, i) => orientation === state.goal.EDGES.orientation[i]), `${step.record.category} orients all edges`);
+        if (step.record.category !== "zbls") {
+          assert.ok(state.CORNERS.orientation.every((orientation, i) => orientation === state.goal.CORNERS.orientation[i]));
+        }
+      }
+    }
+    previous = state.slots;
+  }
+  assert.equal(moves, route.moves);
+  assert.ok(route.gripScore >= 1 && route.gripScore <= 100);
+  assert.equal(previous.length, 4, "route finishes with all F2L pairs solved");
+}
+
+function search(scramble, options = {}) {
+  const cube = engine.parseScramble(scramble);
+  assert.ok(!cube.error, cube.error);
+  const result = engine.searchF2LSolutions(cube, catalog.records, { ...settings, ...options });
+  assert.equal(result.timedOut, false);
+  assert.ok(result.solutions.length <= (options.limit ?? settings.limit));
+  assert.equal(new Set(result.solutions.map((route) => route.id)).size, result.solutions.length);
+  for (const solution of result.solutions) verifyRoute(scramble, solution);
+  return result;
+}
+
+test("all six catalogs are loaded and indexed, with exact source deep links", () => {
+  assert.equal(catalog.skipped, 0);
+  assert.equal(catalog.records.length, catalog.total);
+  const indexes = engine.prepareIndexes(catalog.records, settings.categories);
+  for (const [category, expected] of Object.entries(manifest.categories)) {
+    const file = files.get(category);
+    assert.ok(file, `${category} JSON loaded`);
+    assert.equal(file.records.length, expected.cases);
+    assert.equal(file.records.reduce((sum, record) => sum + record.algs.length, 0), expected.algorithms);
+    const records = catalog.records.filter((record) => record.category === category);
+    assert.equal(records.length, expected.algorithms);
+    const index = indexes.find((entry) => entry.category === category).index;
+    assert.equal(new Set([...index.values()].flat().map((entry) => entry.record)).size, records.length);
+    for (const record of records) {
+      const normalized = engine.analyzeAlgorithm(record.rawAlg);
+      assert.deepEqual(normalized.transform, record.transform, record.rawAlg);
+      const link = new URL(engine.formulaLink(record), "https://cubing.pro");
+      assert.equal(decodeURIComponent(link.pathname), `/algs/333/${expected.classId}/`);
+      const parsed = engine.parseFormulaDeepLink(link.search);
+      assert.deepEqual(parsed.target, { set: record.set, group: record.group, name: record.caseName, rawAlg: record.rawAlg });
+    }
+  }
+});
+
+test("raw sources open the selected library variant, not the executed AUF or regrip", () => {
+  for (const [category, file] of files) {
+    const sets = [...new Set(file.records.map((item) => item.set))].map((name) => {
+      const rows = file.records.filter((item) => item.set === name);
+      const groups = [...new Set(rows.map((item) => item.group))].map((group) => ({ name: group, algs: rows.filter((item) => item.group === group) }));
+      return { name, groups };
+    });
+    const record = catalog.records.filter((item) => item.category === category).at(-1);
+    const link = new URL(engine.formulaLink(record), "https://cubing.pro");
+    const resolved = engine.resolveFormulaDeepLink({ sets }, engine.parseFormulaDeepLink(link.search).target);
+    assert.equal(resolved.kind, "found");
+    assert.equal(resolved.item.alg.algs[resolved.libraryIndex], record.rawAlg);
+  }
+});
+
+test("legal stickers round trip, including rotations, slices, wide moves and grouped notation", () => {
+  for (const text of ["", "[R, U] [F: L2]", "Rw U r' S E M' x y", "(R U)3 z2"]) {
+    const parsed = engine.parseScramble(text);
+    assert.deepEqual(engine.parseFaceletInput(parsed.inputFacelets.toLowerCase()), parsed);
+    assert.equal(engine.cubeToFacelets(parsed.state), parsed.facelets);
+  }
+  for (const invalid of ["R ?", "R Q", "(R U)126", "R ".repeat(1001)]) assert.ok(engine.parseScramble(invalid).error);
+  for (const indices of [[7, 19], [8, 9, 20], [10, 19], [4, 13]]) {
+    const stickers = [...engine.SOLVED_FACELETS];
+    indices.forEach((i, j) => { stickers[i] = engine.SOLVED_FACELETS[indices[(j + 1) % indices.length]]; });
+    assert.ok(engine.parseFaceletInput(stickers.join("")).error, `illegal cycle ${indices}`);
+  }
+  assert.ok(engine.parseFaceletInput("U".repeat(54)).error);
+  assert.ok(engine.parseFaceletInput("URFDLB").error);
+});
+
+test("Cross through last slot: preserve each pair and return multiple front choices", () => {
+  for (const [count, scramble] of examples.entries()) {
+    const { solutions } = search(scramble);
+    assert.ok(solutions.length > 0);
+    assert.deepEqual(new Set(solutions.filter((s) => s.bottom === "D").map((s) => s.front)), new Set(["R", "F", "L", "B"]));
+    assert.ok(solutions.every((s) => s.initialSolvedSlots === count && s.bottom === "D"));
+  }
+});
+
+test("all six bottom colors, rotated starts and sticker input", () => {
+  const bottoms = new Set();
+  for (const rotation of ["", "x", "x2", "x'", "z", "z'"]) {
+    const scramble = `${rotation} ${examples[2]} ${new Alg(rotation).invert()} x y`.trim();
+    const result = search(scramble, { limit: 8 });
+    assert.equal(result.solutions.length, 8);
+    for (const item of result.solutions) bottoms.add(item.bottom);
+    const stickers = engine.parseScramble(scramble).inputFacelets;
+    const fromStickers = engine.searchF2LSolutions(engine.parseFaceletInput(stickers), catalog.records, { ...settings, limit: 8 });
+    assert.deepEqual(fromStickers, result);
+  }
+  assert.equal(bottoms.size, 6);
+});
+
+test("each method works alone, including pseudo pairs and EO-only ZBLS", () => {
+  for (const [category, scramble] of [
+    ["f2l", examples[0]], ["advancedF2l", "S R S'"], ["pseudoslotting", "D R U' R' D'"],
+    ["pseudoslotting", "D R U R' U' R U R' D'"], ["zbls", examples[3]], ["zbls", "F U R U' R' F'"],
+    ["wv", "L' U2 R U' R' U2 L U'"], ["sv", "R U R' U2 L U' R U R' L'"],
+  ]) {
+    const { solutions } = search(scramble, { categories: [category] });
+    assert.ok(solutions.length, `${category}: ${scramble}`);
+    assert.ok(solutions.every((s) => s.steps.every((step) => step.record.category === category)));
+  }
+});
+
+test("seeded cross positions include trapped pieces requiring extraction", () => {
+  const triggers = ["R U R'", "L' U2 L", "R' U' R", "L U' L'", "F U' F'", "B' U B", "F' U F", "B U2 B'"];
+  let seed = 13, extracted = false;
+  for (let i = 0; i < 24; i++) {
+    const scramble = Array.from({ length: 10 }, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return triggers[seed >>> 29];
+    }).join(" ");
+    const { solutions } = search(scramble, { limit: 8, categories: i % 2 ? ["f2l"] : settings.categories });
+    assert.deepEqual(new Set(solutions.filter((s) => s.bottom === "D").map((s) => s.front)), new Set(["R", "F", "L", "B"]), scramble);
+    extracted ||= solutions.some((s) => s.steps.some((step) => step.setup));
+  }
+  assert.ok(extracted);
+});
+
+test("distinguishes no cross, solved, disabled methods and timeout", () => {
+  assert.equal(search("R U R' F D B").initialDirections, 0);
+  assert.equal(search("").alreadySolvedDirections, 24);
+  assert.equal(search(examples[0], { categories: ["wv"] }).solutions.length, 0);
+  const result = engine.searchF2LSolutions(engine.parseScramble(examples[0]), catalog.records, { ...settings, timeoutMs: 0 });
+  assert.ok(result.timedOut);
+  assert.equal(result.solutions.length, 0);
+});

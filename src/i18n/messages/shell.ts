@@ -68,6 +68,7 @@ const routeNames = {
   "tool-fr": ["FR练习器", "FR trainer", "FR トレーナー", "FR 練習器", "FR 연습 도구", "Entraînement FR", "Entrenador FR"],
   "tool-csp-practice": ["CSP练习器", "CSP trainer", "CSP トレーナー", "CSP 練習器", "CSP 연습 도구", "Entraînement CSP", "Entrenador CSP"],
   "tool-two-solver": ["二阶求解器", "2×2 solver", "2×2 ソルバー", "二階求解器", "2×2 솔버", "Solveur 2×2", "Solucionador 2×2"],
+  "tool-f2l-solver": ["三阶 F2L 求解器", "3×3 F2L solver", "3×3 F2L ソルバー", "三階 F2L 求解器", "3×3 F2L 솔버", "Solveur F2L 3×3", "Solucionador F2L 3×3"],
   test: ["测试", "Test", "テスト", "測試", "테스트", "Test", "Prueba"],
   "wca-comps": ["WCA 赛事", "WCA competitions", "WCA 大会", "WCA 賽事", "WCA 대회", "Compétitions WCA", "Competiciones WCA"],
   "wca-player": ["WCA 选手", "WCA competitor", "WCA 選手", "WCA 選手", "WCA 선수", "Compétiteur WCA", "Competidor WCA"],

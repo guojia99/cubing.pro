@@ -77,6 +77,7 @@ export const APP_ROUTES: AppRoute[] = [
   { id: "tool-fr", name: "FR练习器", pattern: "/tools/floppy-reduction", implType: "frontend-only", renderMode: "client-spa", pageComponent: "FloppyReduction/FloppyReductionView.tsx", tags: ["tool"] },
   { id: "tool-csp-practice", name: "CSP练习器", pattern: "/tools/csp-practice", implType: "frontend-only", renderMode: "client-spa", pageComponent: "CspPractice/CspPracticeView.tsx", tags: ["tool"] },
   { id: "tool-two-solver", name: "二阶求解器", pattern: "/tools/solver/222", implType: "frontend-only", renderMode: "client-spa", pageComponent: "TwoSolver/TwoSolverView.tsx", tags: ["tool"] },
+  { id: "tool-f2l-solver", name: "三阶 F2L 求解器", pattern: "/tools/solver/333/f2l", implType: "frontend-only", renderMode: "client-spa", pageComponent: "F2LSolver/F2LSolverView.tsx", tags: ["tool"] },
   { id: "test", name: "测试", pattern: "/test", implType: "frontend-only", renderMode: "client-spa", pageComponent: "Tests/Test.tsx" },
   { id: "wca-comps", name: "WCA 赛事", pattern: "/wca/wca-comps", implType: "api-driven", renderMode: "client-spa", pageComponent: "Tools/Comps/WCAComps.tsx", tags: ["wca"] },
   { id: "wca-player", name: "WCA 选手", pattern: "/wca/player/:wcaId", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/Player.tsx", tags: ["wca"] },
