@@ -326,11 +326,13 @@ export default function CspCaseSelection({
               <Dialog.CloseTrigger asChild><CloseButton size="sm" aria-label={t("algs.modal.close")} /></Dialog.CloseTrigger>
             </Dialog.Header>
             <Dialog.Body pt="0">
-              <VStack align="stretch" gap="5">
-                {formulaPreview?.items.map((entry) => <VStack key={entry.id} align="stretch" gap="2">
-                  <HStack gap="3" align="center">
-                    <CspCasePreview item={entry} />
-                    <Text fontWeight="semibold" overflowWrap="anywhere">
+              <VStack align="stretch" gap="5" w="full" minW={0}>
+                {formulaPreview?.items.map((entry) => <VStack key={entry.id} align="stretch" gap="2" w="full" minW={0}>
+                  <HStack gap="3" align="center" w="full" minW={0}>
+                    <Box w="116px" flexShrink={0}>
+                      <CspCasePreview item={entry} />
+                    </Box>
+                    <Text flex="1" minW={0} fontWeight="semibold" overflowWrap="anywhere">
                       {displayCaseName(entry.shapeName, entry.variant)}
                     </Text>
                   </HStack>
