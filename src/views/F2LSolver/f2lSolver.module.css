@@ -31,8 +31,8 @@
 .page button svg { flex: none; width: 16px; height: 16px; }
 .page button:hover:not(:disabled) { border-color: var(--border-strong); background-color: var(--muted); }
 .page :is(button, select, textarea, input):disabled { cursor: not-allowed; opacity: .55; }
-.page :is(button, select, textarea, input, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.page .icon, .replay button { flex: none; width: 34px; height: 34px; padding: 0; }
+.page :is(button, select, textarea, input, a, .scene):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.page .icon, .transport button { flex: none; width: 34px; height: 34px; padding: 0; }
 .page :is(textarea, code) {
   overflow-wrap: anywhere;
   font: 500 15px/1.65 "SFMono-Regular", Consolas, monospace;
@@ -55,7 +55,7 @@
   align-items: start;
   gap: 24px;
 }
-.input, .settings, .preview, .replay > div:last-child { display: grid; min-width: 0; gap: 12px; }
+.input, .settings, .preview, .transport { display: grid; min-width: 0; gap: 12px; }
 .row, .controls, .examples, .palette, .stage, .actions, .summary, .route h3 {
   display: flex;
   align-items: center;
@@ -71,7 +71,42 @@
 .palette button { width: 34px; height: 34px; padding: 0; color: #111; border: 1px solid #0004; font-weight: 700; }
 .palette button[aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: 2px; }
 .preview { justify-items: center; gap: 8px; }
+.viewer { --tile: 42px; display: grid; width: 100%; justify-items: center; gap: 6px; }
+.scene {
+  display: grid;
+  place-items: center;
+  width: min(100%, 284px);
+  height: calc(5.5 * var(--tile));
+  perspective: 860px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.scene:active { cursor: grabbing; }
+.cube { position: relative; width: calc(3 * var(--tile)); aspect-ratio: 1; pointer-events: none; }
+.cube, .turn { transform-style: preserve-3d; }
+.turn, .cut, .tile { position: absolute; inset: 0; }
+.turn { animation: twist 340ms ease-in-out; }
+@keyframes twist { from { transform: var(--from); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .turn { animation: none; } }
+.cut, .tile { background: #141922; }
+.tile { inset: var(--tile); padding: 1.5px; box-shadow: 0 0 0 .6px #141922; backface-visibility: hidden; }
+.tile::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: currentColor;
+  border-radius: 12%;
+  box-shadow: inset 0 2px 2px #ffffff60, inset 0 -2px 4px #0002;
+}
+.viewTools, .viewTools span { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.viewTools { flex-wrap: wrap; color: var(--muted-foreground); font-size: 12px; }
+.viewTools span { gap: 5px; }
+.viewTools .segment { flex: none; }
+.viewTools .segment button { min-height: 26px; padding: 3px 9px; font-size: 12px; }
+.viewTools .icon { height: 32px; width: 32px; min-height: 32px; }
 .net { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; width: min(100%, 288px); }
+.input .net { width: min(100%, 348px); justify-self: center; }
 .net > div {
   display: grid;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
@@ -105,8 +140,8 @@
 .controls label { display: grid; gap: 4px; flex: 1; color: var(--muted-foreground); font-size: 13px; }
 .actions { margin-top: 16px; gap: 14px; color: var(--muted-foreground); }
 .actions button { min-height: 40px; min-width: 140px; font-size: 14px; font-weight: 600; }
-.actions .primary { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
-.actions .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, black); }
+.page .primary { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
+.page .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, black); }
 .error { color: var(--destructive); }
 .results { display: grid; gap: 12px; margin-top: 24px; border-top: 1px solid var(--border-default); padding-top: 18px; }
 .results p, .summary span, .alignment, .route h3 span, .route li > span, .route small { color: var(--muted-foreground); }
@@ -134,8 +169,16 @@
 .route a:hover { text-decoration: underline; }
 .route a svg { display: inline; vertical-align: middle; }
 .replay { display: flex; align-items: center; justify-content: center; gap: 24px; padding-top: 12px; border-top: 1px solid var(--border-default); }
-.replay .net { flex: none; width: min(220px, 100%); }
-.replay > div:last-child { justify-items: center; }
+.replay .viewer { flex: none; width: min(100%, 288px); }
+.transport { width: min(100%, 360px); justify-items: center; }
+.progress { display: flex; align-items: center; gap: 12px; width: 100%; color: var(--muted-foreground); font-size: 13px; }
+.progress input { flex: 1; min-width: 0; appearance: auto; accent-color: var(--accent); }
+.transport code { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.transport code span { padding: 0 4px; border-radius: 4px; }
+.transport code [aria-current=step] { color: var(--accent-foreground); background: var(--accent); }
+@media (max-width: 1100px) {
+  .viewer { --tile: 38px; }
+}
 @media (max-width: 980px) {
   .workbench { grid-template-columns: minmax(0, 1fr) minmax(230px, 34%); gap: 16px 24px; }
   .settings { grid-column: 1 / -1; grid-template-columns: minmax(300px, 1fr) 40%; align-items: end; }

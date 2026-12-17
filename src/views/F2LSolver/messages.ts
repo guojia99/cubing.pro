@@ -5,6 +5,8 @@ const messages = {
   scramble: ["打乱与十字步骤", "Scramble + cross moves", "スクランブルとクロス手順", "打亂同十字步驟", "스크램블과 크로스 수순", "Mélange et croix", "Mezcla y cruz"],
   facelets: ["贴纸编辑", "Sticker editor", "ステッカー編集", "貼紙編輯", "스티커 편집", "Éditeur de stickers", "Editar pegatinas"],
   input: ["当前状态", "Current state", "現在の状態", "目前狀態", "현재 상태", "État actuel", "Estado actual"],
+  cube: ["3D 魔方", "3D cube", "3D キューブ", "3D 魔方", "3D 큐브", "Cube 3D", "Cubo 3D"],
+  drag: ["拖动旋转", "Drag to rotate", "ドラッグで回転", "拖動旋轉", "드래그로 회전", "Glisser pour tourner", "Arrastra para girar"],
   colors: ["贴纸颜色", "Sticker color", "ステッカーの色", "貼紙顏色", "스티커 색", "Couleur du sticker", "Color de pegatina"],
   reset: ["重置", "Reset", "リセット", "重設", "초기화", "Réinitialiser", "Restablecer"],
   examples: ["示例", "Examples", "例", "例子", "예시", "Exemples", "Ejemplos"],
@@ -44,6 +46,8 @@ const messages = {
   replay: ["逐步回放", "Replay", "再生", "逐步重播", "다시 보기", "Rejouer", "Reproducir"],
   previous: ["上一步", "Previous", "前へ", "上一步", "이전", "Précédent", "Anterior"],
   next: ["下一步", "Next", "次へ", "下一步", "다음", "Suivant", "Siguiente"],
+  previousFormula: ["回到公式起点", "Go to start of algorithm", "手順の先頭へ", "返到公式起點", "공식 시작으로", "Début de la formule", "Inicio del algoritmo"],
+  nextFormula: ["跳到公式终点", "Go to end of algorithm", "手順の最後へ", "跳到公式終點", "공식 끝으로", "Fin de la formule", "Fin del algoritmo"],
   copy: ["复制完整路线", "Copy full route", "解をコピー", "複製完整路線", "해법 복사", "Copier la solution", "Copiar solución"],
   copied: ["已复制", "Copied", "コピー済み", "已複製", "복사됨", "Copié", "Copiado"],
 } as const satisfies Record<string, readonly [string, string, string, string, string, string, string]>;

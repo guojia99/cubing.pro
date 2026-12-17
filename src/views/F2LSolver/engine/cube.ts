@@ -32,6 +32,9 @@ const SIM_TO_NET = Uint8Array.from({ length: 54 }, (_, index) => {
 });
 const SLICES: Record<string, Face> = { M: "L", E: "D", S: "F" };
 const AXES: Record<string, [Face, Face]> = { x: ["R", "L"], y: ["U", "D"], z: ["F", "B"] };
+function turnFace(family: string): Face {
+  return AXES[family]?.[0] ?? SLICES[family] ?? family[0] as Face;
+}
 function composePermutations(first: Uint8Array, second: Uint8Array): Uint8Array {
   return Uint8Array.from(second, (source) => first[source]);
 }
@@ -48,7 +51,7 @@ function layerMove(family: string, amount: number): Uint8Array {
   if (cached) return cached;
   const ids = SIM_TO_NET.slice();
   const axis = AXES[family];
-  const face = CUBE_FACE_LETTERS.indexOf(axis?.[0] ?? SLICES[family] ?? family[0] as Face);
+  const face = CUBE_FACE_LETTERS.indexOf(turnFace(family));
   if (!SLICES[family]) doslice(face, 0, normalized, 3, ids);
   if (axis || SLICES[family] || family.endsWith("w")) doslice(face, 1, normalized, 3, ids);
   if (axis) doslice(CUBE_FACE_LETTERS.indexOf(axis[1]), 0, 4 - normalized, 3, ids);
@@ -199,6 +202,26 @@ export function applyAlgorithmToFacelets(facelets: string, text: string): string
   for (const move of parseAlgorithm(text)) state = applyPermutation(state, layerMove(move.family, move.amount));
   return faceletsToString(state);
 }
+
+/** Only expanded routes need intermediate turns. Use the solver's actual sticker
+ * permutations so wide moves, slices and regrips animate in the same frame. */
+export function turnFrames(facelets: string, text: string) {
+  const parsed = parseCanonicalFacelets(facelets);
+  if (parsed.error) throw new Error(parsed.error);
+  let state = parsed.facelets;
+  return parseAlgorithm(text).map((move) => {
+    const { family, amount } = move;
+    const permutation = layerMove(family, amount);
+    state = applyPermutation(state, permutation);
+    const face = turnFace(family);
+    const center = FACE_INDEX[face] * 9 + 4;
+    // A turning face's center rotates in place; a regrip also turns its opposite.
+    const moving = Array.from(permutation, (from, i) => from !== i || !!AXES[family] || (!SLICES[family] && i === center));
+    return { facelets: faceletsToString(state), move, face, moving };
+  });
+}
+
+export type TurnFrame = ReturnType<typeof turnFrames>[number];
 
 export function parseScramble(text: string): CubeCheck | CubeError {
   try {

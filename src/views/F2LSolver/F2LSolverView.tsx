@@ -8,6 +8,7 @@ import { FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FAC
 import type { Reply, SolveRequest } from "./solver.worker";
 import { getF2LCopy } from "./messages";
 import { CubeNet, color } from "./CubeNet";
+import { CubeViewer } from "./CubeViewer";
 import { SolverResults } from "./SolverResults";
 import styles from "./f2lSolver.module.css";
 
@@ -117,9 +118,10 @@ export default function F2LSolverView() {
           <span>{copy.examples}</span>
           {EXAMPLES.map(([name, alg]) => <button key={name} type="button" onClick={() => { setScramble(alg); setReply(null); }}>{name}</button>)}
         </div>}
+        {editing && <CubeNet facelets={facelets} onPaint={paintSticker} />}
       </div>
       <div className={styles.preview} aria-label={copy.input}>
-        <CubeNet facelets={preview} onPaint={editing ? paintSticker : undefined} />
+        <CubeViewer facelets={preview} copy={copy} editing={editing} />
         <div className={styles.stage}>
           {bases.map(({ face, label }) => <span key={face}><i style={{ backgroundColor: color(face) }} />{face} · {label}</span>)}
         </div>

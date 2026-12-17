@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { FiArrowLeft, FiArrowRight, FiCheck, FiCopy, FiExternalLink, FiPlay, FiX } from "react-icons/fi";
+import { useMemo, useState } from "react";
+import { FiBox, FiCheck, FiCopy, FiExternalLink, FiX } from "react-icons/fi";
 import { CATEGORY_NAMES, formulaLink } from "./engine/catalog";
 import type { SearchResult, SearchSolution } from "./engine/search";
-import { CubeNet, color } from "./CubeNet";
+import { color } from "./CubeNet";
+import { RouteReplay, routeFrames } from "./RouteReplay";
 import type { Copy } from "./messages";
 import styles from "./f2lSolver.module.css";
 
@@ -38,8 +39,11 @@ export function SolverResults({ result, skipped, copy }: Props) {
 }
 
 function Route({ solution, number, copy }: { solution: SearchSolution; number: number; copy: Copy }) {
-  const { bottom, front, steps, leadIn, stages } = solution;
-  const [stage, setStage] = useState<number | null>(null);
+  const { bottom, front, steps, leadIn } = solution;
+  const [position, setPosition] = useState<number | null>(null);
+  const expanded = position !== null;
+  const frames = useMemo(() => expanded ? routeFrames(solution) : [], [expanded, solution]);
+  const stage = position ? frames[position - 1].stage : 0;
   const [clipboard, setClipboard] = useState<"copied" | "fallback" | null>(null);
   const algorithm = [leadIn, ...steps.map((step) => step.execution)].filter(Boolean).join(" ");
   async function copyRoute() {
@@ -56,8 +60,8 @@ function Route({ solution, number, copy }: { solution: SearchSolution; number: n
       <div className={styles.summary}>
         <b>{solution.moves} {copy.moves}</b>
         <span title={copy.scale}>{copy.grip} <b>{solution.gripScore}</b>/100</span>
-        <button type="button" className={styles.icon} title={copy.replay} aria-label={copy.replay} aria-expanded={stage !== null}
-          onClick={() => setStage(stage === null ? 0 : null)}>{stage === null ? <FiPlay /> : <FiX />}</button>
+        <button type="button" title={copy.replay} aria-label={copy.replay} aria-expanded={expanded}
+          onClick={() => setPosition(expanded ? null : 0)}>{expanded ? <FiX /> : <FiBox />} 3D</button>
         <button type="button" className={styles.icon} title={clipboard === "copied" ? copy.copied : copy.copy}
           aria-label={clipboard === "copied" ? copy.copied : copy.copy} onClick={copyRoute}>{clipboard === "copied" ? <FiCheck /> : <FiCopy />}</button>
       </div>
@@ -77,17 +81,6 @@ function Route({ solution, number, copy }: { solution: SearchSolution; number: n
       </li>)}
     </ol>
     {clipboard === "fallback" && <textarea aria-label={copy.copy} readOnly onFocus={(event) => event.target.select()} value={algorithm} />}
-    {stage !== null && <div className={styles.replay}>
-      <CubeNet facelets={stages[stage]} />
-      <div>
-        <div className={styles.controls}>
-          <button type="button" disabled={!stage} aria-label={copy.previous} title={copy.previous} onClick={() => setStage(stage - 1)}><FiArrowLeft /></button>
-          <b>{stage} / {steps.length}</b>
-          <button type="button" disabled={stage === steps.length} aria-label={copy.next} title={copy.next} onClick={() => setStage(stage + 1)}><FiArrowRight /></button>
-        </div>
-        <code>{stage ? steps[stage - 1].execution : leadIn || copy.input}</code>
-        {stage === steps.length && <b>{copy.solved}</b>}
-      </div>
-    </div>}
+    {expanded && <RouteReplay solution={solution} frames={frames} position={position} onSeek={setPosition} copy={copy} />}
   </article>;
 }

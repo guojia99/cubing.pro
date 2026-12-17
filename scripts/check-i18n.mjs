@@ -54,6 +54,7 @@ export const ALLOWLIST = [
   ["src/views/Competition/CompetitionComponents/CompetitionDetail.tsx", "attribute:label", "QQ", "QQ contact platform name."],
   ["src/views/Competition/CompetitionComponents/groupTimer/GroupTimer.tsx", "jsx", "DNF", "Standard competition did-not-finish score code."],
   ["src/views/Competition/CompetitionComponents/groupTimer/GroupTimer.tsx", "jsx", "DNS", "Standard competition did-not-start score code."],
+  ["src/views/F2LSolver/SolverResults.tsx", "jsx", "3D", "Three-dimensional puzzle replay mode."],
   ["src/views/FloppyReduction/components/FrTutorialPanel.tsx", "attribute:title", "2FB → R2 U2", "Case identifier followed by literal cube moves."],
   ["src/views/FloppyReduction/components/FrTutorialPanel.tsx", "attribute:title", "4-0 → U2", "Case identifier followed by literal U2 move."],
   ["src/views/FloppyReduction/components/FrTutorialPanel.tsx", "jsx", "2014MIAO02", "Credited contributor's exact WCA identifier."],
