@@ -1,6 +1,6 @@
 import { bottomPieces, inspectBottomStage, parseScramble, type Face } from "./cube";
 
-export type ScrambleSettings = { bottom?: Face; solvedSlots: 0 | 1 | 2; previousFacelets?: string };
+export type ScrambleSettings = { bottom?: Face; solvedSlots: 0 | 1 | 2 | null; previousFacelets?: string };
 
 function customMask(bottom: Face, count: number) {
   const { cross, slots } = bottomPieces(bottom);
@@ -24,15 +24,16 @@ export function generateF2LScramble(
   { bottom = "D", solvedSlots, previousFacelets }: ScrambleSettings,
   getScramble: typeof import("cstimer_module").getScramble,
 ): string | null {
-  const mask = bottom === "D" && solvedSlots === 0 ? null : customMask(bottom, solvedSlots);
+  const mask = solvedSlots === null || (bottom === "D" && solvedSlots === 0) ? null : customMask(bottom, solvedSlots);
   // Free pieces can solve another pair by chance. Check the actual scramble
   // before showing it, and never return the same position twice in a row.
   for (let attempt = 0; attempt < 12; attempt++) {
-    const raw = mask ? getScramble("333custom", 0, mask) : getScramble("f2l", 0);
+    const raw = mask ? getScramble("333custom", 0, mask) : getScramble(solvedSlots === null ? "333" : "f2l", 0);
     const scramble = raw.trim().replace(/\s+/g, " ");
     if (!scramble.split(" ").every((move) => /^[URFDLB][2']?$/.test(move))) continue;
     const cube = parseScramble(scramble);
     if ("error" in cube || cube.facelets === previousFacelets) continue;
+    if (solvedSlots === null) return scramble;
     const stage = inspectBottomStage(cube.state, bottom);
     if (stage.crossSolved && stage.solvedSlots.length === solvedSlots) return scramble;
   }

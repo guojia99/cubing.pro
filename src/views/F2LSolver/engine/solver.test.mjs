@@ -9,7 +9,7 @@ import { build } from "esbuild";
 
 const bundle = await build({
   stdin: {
-    contents: ["cube", "catalog", "search", "scramble", "candidates"]
+    contents: ["cube", "cross", "catalog", "search", "scramble", "candidates"]
       .map((name) => `export * from './${name}';`).join("\n"),
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
   },
@@ -169,6 +169,60 @@ test("legal stickers round trip, including rotations, slices, wide moves and gro
   }
   assert.ok(engine.parseFaceletInput("U".repeat(54)).error);
   assert.ok(engine.parseFaceletInput("URFDLB").error);
+});
+
+test("a regular csTimer 333 scramble, cross and F2L route execute in sequence", () => {
+  cstimer.setSeed("f2l-full-scramble");
+  const reference = cstimer.getScramble("333", 0).trim().replace(/\s+/g, " ");
+  cstimer.setSeed("f2l-full-scramble");
+  const scramble = engine.generateF2LScramble({ solvedSlots: null }, cstimer.getScramble);
+  assert.equal(scramble, reference);
+  const start = engine.parseScramble(scramble);
+  const { algorithm, bottom } = engine.solveCross(start);
+  assert.match(algorithm, /^[URFDLB][2']?( [URFDLB][2']?)*$/);
+  const after = engine.parseScramble(algorithm, start.inputFacelets);
+  const result = engine.searchF2LSolutions(after, catalog.records, { ...settings, bottom, limit: 8 });
+  assert.equal(result.initialDirections, 4);
+  assert.ok(result.solutions.length);
+  for (const route of result.solutions) verifyRoute(`${scramble} ${algorithm}`, route);
+});
+
+test("cross turns use the original grip for all 24 rotations and six bottoms", () => {
+  const start = "Rw F' L2 D B R U' M E2 S'";
+  let reference;
+  for (const rotation of viewRotations.values()) {
+    const scramble = `${start} ${rotation}`.trim();
+    const cube = engine.parseScramble(scramble);
+    const lengths = engine.FACES.map((bottom) => {
+      const solution = engine.solveCross(cube, bottom);
+      assert.equal(solution.bottom, bottom);
+      const { algorithm } = solution;
+      assert.match(algorithm, /^[URFDLB][2']?( [URFDLB][2']?){0,7}$/);
+      const view = engine.bottomView(cube.inputFacelets, bottom);
+      const pattern = apply(solved, `${scramble} ${algorithm} ${view.rotation}`.trim());
+      assert.ok(inspectIndependent(pattern, { bottom, front: view.facelets[22] }).cross);
+      return algorithm.split(" ").length;
+    });
+    reference ??= lengths;
+    assert.deepEqual(lengths, reference, "regrips do not change the shortest lengths");
+    const best = engine.solveCross(cube);
+    assert.equal(best.algorithm.split(" ").length, Math.min(...lengths));
+    assert.deepEqual(best, engine.solveCross(cube, best.bottom));
+  }
+});
+
+test("cross counts half turns as one move and leaves completed crosses and pairs intact", () => {
+  for (const scramble of examples) {
+    const cube = engine.parseScramble(scramble);
+    assert.deepEqual(engine.solveCross(cube), { bottom: "D", algorithm: "" });
+    assert.deepEqual(engine.solveCross(cube, "D"), { bottom: "D", algorithm: "" });
+  }
+  // Each side half turn puts one more D edge in the U layer. Each needs
+  // its own side turn to leave that layer again.
+  for (const [i, scramble] of ["R2", "R2 F2", "R2 F2 B2", "R2 F2 B2 L2"].entries()) {
+    const { algorithm } = engine.solveCross(engine.parseScramble(scramble), "D");
+    assert.equal(algorithm.split(" ").length, i + 1);
+  }
 });
 
 test("csTimer scrambles cover every bottom and every single and double slot combination", (t) => {

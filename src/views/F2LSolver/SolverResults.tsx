@@ -11,9 +11,9 @@ import styles from "./f2lSolver.module.css";
 
 const AlgsModal = dynamic(() => import("../Algs/components/AlgsModal"), { ssr: false });
 
-type Props = { result: SearchResult; skipped: number; copy: Copy };
+type Props = { result: SearchResult; skipped: number; copy: Copy; cross: string };
 
-export function SolverResults({ result, skipped, copy }: Props) {
+export function SolverResults({ result, skipped, copy, cross }: Props) {
   const [direction, setDirection] = useState("");
   const [byGrip, setByGrip] = useState(false);
   const [source, setSource] = useState<{ solution: SearchSolution; index: number } | null>(null);
@@ -39,7 +39,7 @@ export function SolverResults({ result, skipped, copy }: Props) {
           </select>
         </div>
       </div>
-      {visible.map((solution, index) => <Route key={solution.id} solution={solution} number={index + 1} copy={copy}
+      {visible.map((solution, index) => <Route key={solution.id} solution={solution} number={index + 1} copy={copy} cross={cross}
         suspended={source !== null} onSource={(index) => setSource({ solution, index })} />)}
       <Portal>
         <AlgsModal open={source !== null} onClose={() => setSource(null)} cube="333" classId={active?.classId ?? ""}
@@ -53,20 +53,22 @@ export function SolverResults({ result, skipped, copy }: Props) {
 
 type RouteProps = {
   solution: SearchSolution;
+  cross: string;
   number: number;
   copy: Copy;
   suspended: boolean;
   onSource: (index: number) => void;
 };
 
-function Route({ solution, number, copy, suspended, onSource }: RouteProps) {
+function Route({ solution, number, copy, cross, suspended, onSource }: RouteProps) {
   const { bottom, front, steps, leadIn } = solution;
   const [position, setPosition] = useState<number | null>(null);
   const expanded = position !== null;
   const frames = useMemo(() => expanded ? routeFrames(solution) : [], [expanded, solution]);
   const stage = position ? frames[position - 1].stage : 0;
   const [clipboard, setClipboard] = useState<"copied" | "fallback" | null>(null);
-  const algorithm = [leadIn, ...steps.map((step) => step.execution)].filter(Boolean).join(" ");
+  const f2l = [leadIn, ...steps.map((step) => step.execution)].filter(Boolean).join(" ");
+  const algorithm = cross ? `${cross}\n${f2l}` : f2l;
   async function copyRoute() {
     try { await navigator.clipboard.writeText(algorithm); setClipboard("copied"); }
     catch { setClipboard("fallback"); }
@@ -79,7 +81,7 @@ function Route({ solution, number, copy, suspended, onSource }: RouteProps) {
         <i style={{ backgroundColor: color(front) }} />{copy.front} {front}
       </h3>
       <div className={styles.summary}>
-        <b>{solution.moves} {copy.moves}</b>
+        <b>{cross && `${CATEGORY_NAMES.f2l} `}{solution.moves} {copy.moves}</b>
         <span title={copy.scale}>{copy.grip} <b>{solution.gripScore}</b>/100</span>
         <button type="button" title={copy.replay} aria-label={copy.replay} aria-expanded={expanded}
           onClick={() => setPosition(expanded ? null : 0)}>{expanded ? <FiX /> : <FiBox />} 3D</button>

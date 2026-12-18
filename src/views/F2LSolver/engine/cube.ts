@@ -231,9 +231,9 @@ export function turnFrames(facelets: string, text: string) {
 
 export type TurnFrame = ReturnType<typeof turnFrames>[number];
 
-export function parseScramble(text: string): CubeCheck | CubeError {
+export function parseScramble(text: string, start = SOLVED_FACELETS): CubeCheck | CubeError {
   try {
-    return parseFaceletInput(applyAlgorithmToFacelets(SOLVED_FACELETS, text));
+    return parseFaceletInput(applyAlgorithmToFacelets(start, text));
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }

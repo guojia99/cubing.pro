@@ -68,7 +68,15 @@
 .segment button[aria-pressed=true] { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px var(--border-default); }
 .random { font-size: 13px; color: var(--muted-foreground); }
 .random span, .random > div { display: flex; align-items: center; gap: 6px; }
+.random > div { flex-wrap: wrap; }
 .random button { min-height: 34px; padding: 4px 8px; }
+.cross { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border-default); }
+.cross label { font-weight: 600; }
+.cross small { color: var(--muted-foreground); font-size: 12px; }
+.cross span { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.cross button { margin-left: auto; color: var(--accent); background: var(--accent-soft); }
+.cross textarea { field-sizing: content; min-height: 48px; max-height: 180px; }
+.cross textarea[aria-invalid=true] { border-color: var(--destructive); }
 .bottom legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .bottom > div { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); gap: 4px; }
 .bottom button { padding: 5px 0; gap: 4px; }
@@ -207,7 +215,7 @@
   .workbench, .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .segment { flex: 1; }
   .segment button { flex: auto; padding: 5px; gap: 4px; }
-  .input .row { flex-wrap: nowrap; }
+  .input > .row { flex-wrap: nowrap; }
   .net { width: min(100%, 248px); }
   .net:has(button) { width: min(100%, 360px); }
   .categories { gap: 10px 16px; font-size: 13px; }
