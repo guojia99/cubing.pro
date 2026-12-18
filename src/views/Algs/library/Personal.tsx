@@ -261,9 +261,7 @@ export function Personal({ owner }: { owner: number }) {
           </Button>
         </HStack>
       )}
-      {editing && (
-        <Editor entry={editing.entry} busy={busy} save={save} close={() => setEditing(undefined)} error={msg} />
-      )}
+      <Editor entry={editing?.entry} busy={busy} save={save} close={() => setEditing(undefined)} error={msg} />
     </VStack>
   );
 }

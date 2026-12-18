@@ -74,6 +74,12 @@ try {
     await dialog.getByLabel("私人备注").fill("notes");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
+    // A refresh would mask a stale modal lock. Exercise real pointer clicks first.
+    await button("编辑").first().click();
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.locator("summary").filter({ hasText: "2D / 3D" }).first().click();
+    await button("2D").first().waitFor();
     await page.reload();
     await page.getByText("测试公式", { exact: false }).first().waitFor();
     assert.equal(await page.getByText("PLL · Case", { exact: false }).count(), 1);
