@@ -68,6 +68,11 @@
 .segment button[aria-pressed=true] { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px var(--border-default); }
 .examples { font-size: 13px; color: var(--muted-foreground); gap: 6px; }
 .examples button { min-height: 30px; padding: 4px 8px; }
+.bottom legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.bottom > div { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); gap: 4px; }
+.bottom button { padding: 5px 0; gap: 4px; }
+.bottom button:first-child { padding-inline: 8px; }
+.bottom button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .palette button { width: 34px; height: 34px; padding: 0; color: #111; border: 1px solid #0004; font-weight: 700; }
 .palette button[aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: 2px; }
 .preview { justify-items: center; gap: 8px; }
@@ -102,6 +107,7 @@
 .viewTools, .viewTools span { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .viewTools { flex-wrap: wrap; color: var(--muted-foreground); font-size: 12px; }
 .viewTools span { gap: 5px; }
+.viewActions { display: flex; gap: 4px; }
 .viewTools .segment { flex: none; }
 .viewTools .segment button { min-height: 26px; padding: 3px 9px; font-size: 12px; }
 .viewTools .icon { height: 32px; width: 32px; min-height: 32px; }
@@ -206,6 +212,8 @@
 }
 @media (max-width: 380px) {
   .segment svg { display: none; }
+  .bottom > div { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
+  .bottom button:first-child { grid-row: span 2; }
   .examples button { font-size: 12px; padding-inline: 5px; }
   .palette { justify-content: space-between; gap: 4px; }
   .summary { gap: 6px; }

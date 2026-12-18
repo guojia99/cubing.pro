@@ -6,7 +6,7 @@ import {
   type CubeCheck, type CubieState, type Face, type ParsedMove,
 } from "./cube";
 
-export type SearchSettings = { categories: CategoryId[]; limit: number; timeoutMs: number };
+export type SearchSettings = { bottom?: Face; categories: CategoryId[]; limit: number; timeoutMs: number };
 export type SearchStep = ReturnType<typeof metrics> & {
   record: FormulaRecord;
   slots: string[];
@@ -145,7 +145,7 @@ export function searchF2LSolutions(
 ): SearchResult {
   const directions: Direction[] = [];
   let alreadySolvedDirections = 0;
-  for (const bottom of FACES) {
+  for (const bottom of settings.bottom ? [settings.bottom] : FACES) {
     const stage = inspectBottomStage(initial.state, bottom);
     if (!stage.crossSolved) continue;
     for (const view of orientStateToBottom(initial.state, bottom)) {

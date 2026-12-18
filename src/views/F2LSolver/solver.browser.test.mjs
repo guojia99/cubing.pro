@@ -24,6 +24,22 @@ page.on("console", (message) => {
   if (message.type() === "error") consoleErrors.push(message.text());
 });
 
+function readView(scene) {
+  return scene.locator("[data-cube-view]").evaluate((cube) => {
+    const { m11, m21, m22 } = new DOMMatrixReadOnly(getComputedStyle(cube).transform);
+    return { m11, m21, m22 };
+  });
+}
+async function drag(scene, dx, dy) {
+  await scene.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const box = await scene.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
 try {
   const response = await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
   assert.equal(response.status(), 200);
@@ -31,17 +47,62 @@ try {
   await scrambleInput.waitFor();
   await page.waitForFunction(() => document.documentElement.lang === "zh-CN" && document.documentElement.classList.contains("light"));
   assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /F2L/);
+  const bottomPicker = page.getByRole("group", { name: "底色", exact: true });
+  const pick = (name) => bottomPicker.getByRole("button", { name, exact: true }).click();
+  const preview = page.getByRole("group", { name: /3D 魔方/ }).first();
+  const solve = page.getByRole("button", { name: "开始求解" });
+  for (const name of ["白色 U", "红色 R", "绿色 F", "黄色 D", "橙色 L", "蓝色 B"]) {
+    await pick(name);
+    await page.getByRole("button", { name: "XX-Cross", exact: true }).click();
+    assert.equal((await preview.getAttribute("data-facelets"))[31], name.at(-1));
+    assert.equal(await page.locator('[class*="stage"]').innerText(), `${name.at(-1)} · XX-Cross`);
+    assert.ok(await solve.isEnabled());
+  }
+  await pick("自动");
   // The example sets a legal state that already has its cross. The worker loads
   // the real six local catalogs, then searches and renders actual source-backed routes.
   await page.getByRole("button", { name: "Cross", exact: true }).click();
   assert.ok(await page.locator("[class*=\"stage\"]").innerText());
+  const scramble = await scrambleInput.inputValue();
+  const original = await preview.getAttribute("data-facelets");
+  await pick("白色 U");
+  assert.equal((await preview.getAttribute("data-facelets"))[31], "U");
+  assert.equal(await scrambleInput.inputValue(), scramble);
+  assert.ok(await solve.isDisabled());
+  await page.getByRole("alert").filter({ hasText: "所选底色的十字" }).waitFor();
+  await pick("自动");
+
+  const home = await readView(preview);
+  await drag(preview, 0, 235);
+  const inverted = await readView(preview);
+  assert.ok(inverted.m22 < -.95, "drag continues past the pole to an upside-down view");
+  await drag(preview, 90, 0);
+  assert.notEqual((await readView(preview)).m11, inverted.m11);
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await pick("白色 U");
+  assert.equal(await preview.count(), 0, "changing the bottom keeps the 2D view");
+  assert.equal((await page.locator("[data-facelets]").getAttribute("data-facelets"))[31], "U");
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  assert.deepEqual(await readView(preview), home, "a new bottom resets the camera");
+  await pick("自动");
+  await preview.press("e");
+  assert.ok((await readView(preview)).m21 < -.2);
+  await preview.press("Home");
+  await page.getByRole("button", { name: "顺时针旋转视角", exact: true }).click();
+  assert.ok((await readView(preview)).m21 < -.2, "roll around the screen normal");
+  await preview.press("q");
+  assert.ok(Math.abs((await readView(preview)).m21) < .0001);
+  for (let i = 0; i < 14; i++) await preview.press("ArrowUp");
+  assert.ok((await readView(preview)).m22 < -.95, "keyboard can flip over the other pole");
+  await page.getByRole("button", { name: "重置视角", exact: true }).click();
+  assert.deepEqual(await readView(preview), home);
+  assert.equal(await preview.getAttribute("data-facelets"), original);
+  assert.equal(await scrambleInput.inputValue(), scramble);
   await page.getByLabel("最多路线").selectOption("8");
-  await page.getByRole("button", { name: "开始求解" }).click();
+  await solve.click();
   const routes = page.locator("article[data-direction]");
   await routes.first().waitFor({ timeout: 90000 });
-  await page.waitForFunction(() => document.querySelectorAll("article[data-direction]").length > 0, null, { timeout: 90000 });
   assert.ok(workers.some((worker) => new URL(worker).origin === new URL(origin).origin), "search runs in a real same-origin worker");
-  await page.waitForFunction(() => document.querySelectorAll("article[data-direction]").length > 0);
   assert.equal(new Set(dataResponses.filter(({ status }) => status === 200).map(({ url }) => new URL(url).pathname)).size, 6,
     "all six formula catalogs load through actual browser requests");
   assert.ok(await routes.count() <= 8);
@@ -68,9 +129,21 @@ try {
   const replay = firstRoute.getByRole("button", { name: "逐步回放" });
   await replay.click();
   assert.equal(await replay.getAttribute("aria-expanded"), "true");
+  const replayScene = firstRoute.getByRole("group", { name: /3D 魔方/ });
+  const start = await replayScene.getAttribute("data-facelets");
+  await drag(replayScene, 0, 235);
+  const replayView = await readView(replayScene);
+  assert.ok(replayView.m22 < -.95);
+  assert.equal(await replayScene.getAttribute("data-facelets"), start);
+  await firstRoute.getByRole("button", { name: "下一步", exact: true }).click();
+  assert.notEqual(await replayScene.getAttribute("data-facelets"), start);
+  assert.deepEqual(await readView(replayScene), replayView, "seeking keeps the chosen camera");
+  assert.deepEqual(await readView(preview), home, "preview and replay cameras are independent");
   // Check responsive overflow while routes and their controls are visible, in both themes.
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 960 });
+    assert.ok(await bottomPicker.getByRole("button").evaluateAll((items) => items.every((el) => el.offsetWidth >= 32)),
+      `bottom buttons remain easy to tap at ${width}px`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false,
       `no horizontal overflow at ${width}px`);
   }
@@ -85,10 +158,26 @@ try {
       `no dark-theme horizontal overflow at ${width}px`);
   }
 
-  // Switching to sticker mode imports the scramble's exact 54-sticker state.
+  // All six crosses are solved here. Restrict the worker before it divides
+  // the route budget, and keep the original coordinates in the sticker editor.
+  const multiCross = "R U R' U' R U R' U' R U R' U' x y";
+  await scrambleInput.fill(multiCross);
+  const raw = await preview.getAttribute("data-facelets");
+  await pick("白色 U");
+  await solve.click();
+  await routes.first().waitFor();
+  const selected = await routes.evaluateAll((items) => items.map((route) => route.dataset.direction));
+  assert.deepEqual(new Set(selected), new Set(["U/F", "U/R", "U/L", "U/B"]));
+  await pick("绿色 F");
+  assert.equal(await routes.count(), 0, "a new bottom clears stale results");
   await page.getByRole("button", { name: "贴纸编辑" }).click();
   const stickerInput = page.getByRole("textbox", { name: "贴纸编辑 URFDLB" });
-  assert.equal((await stickerInput.inputValue()).length, 54);
+  assert.equal(await stickerInput.inputValue(), raw);
+  assert.equal((await preview.getAttribute("data-facelets"))[31], "F");
+  await solve.click();
+  await routes.first().waitFor();
+  assert.deepEqual(new Set(await routes.evaluateAll((items) => items.map((route) => route.dataset.direction))),
+    new Set(["F/U", "F/R", "F/L", "F/D"]));
   await page.getByRole("button", { name: "B", exact: true }).click();
   // Pick a sticker whose current color differs from B, so the edit is certainly invalid.
   const stickerButtons = await page.locator("[class*=\"net\"] button").all();
@@ -103,12 +192,12 @@ try {
   assert.ok(painted, "the sticker net exposes editable stickers");
   assert.ok((await page.locator('[role="alert"]').filter({ hasText: "贴纸状态不合法" }).innerText()).includes("贴纸状态不合法"));
   await page.getByRole("button", { name: "打乱与十字步骤" }).click();
-  assert.match(await scrambleInput.inputValue(), /R U' R'/, "mode switching preserves the scramble");
+  assert.equal(await scrambleInput.inputValue(), multiCross, "mode switching preserves the scramble");
   await page.getByRole("button", { name: "重置", exact: true }).click();
   assert.equal(await scrambleInput.inputValue(), "");
   assert.deepEqual(pageErrors, [], "no uncaught page errors");
   assert.deepEqual(consoleErrors.filter((text) => /hydration|uncaught|cannot read properties/i.test(text)), [], "no hydration or runtime console errors");
-  console.log("F2L solver browser checks passed: real worker/catalogs, orientations, scoring, source links, replay, sticker editing, themes and responsive widths.");
+  console.log("F2L solver browser checks passed: worker/catalogs, six bottoms, four fronts, camera flips and roll, scoring, sources, replay, sticker editing, themes and responsive widths.");
 } finally {
   await context.close();
   await browser.close();

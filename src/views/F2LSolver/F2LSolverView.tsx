@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FiCheck, FiEdit3, FiGrid, FiRotateCcw, FiSearch, FiX } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
+import { translatePuzzleExtra } from "@/i18n/messages/puzzle-extra";
 import { CATEGORY_IDS, CATEGORY_NAMES, type CategoryId } from "./engine/catalog";
-import { FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FACELETS, type Face } from "./engine/cube";
+import { bottomView, FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FACELETS, type Face } from "./engine/cube";
 import type { Reply, SolveRequest } from "./solver.worker";
 import { getF2LCopy } from "./messages";
 import { CubeNet, color } from "./CubeNet";
@@ -17,6 +18,7 @@ const EXAMPLES = [
   ["X-Cross", "R U' R' L' U L R' U R"],
   ["XX-Cross", "R U' R' L' U L"],
 ] as const;
+const COLOR_NAMES = { U: "white", R: "red", F: "green", D: "yellow", L: "orange", B: "blue" } as const;
 
 export default function F2LSolverView() {
   const { locale, t } = useI18n();
@@ -26,6 +28,7 @@ export default function F2LSolverView() {
   const [facelets, setFacelets] = useState(SOLVED_FACELETS);
   const importedScramble = useRef("");
   const [paint, setPaint] = useState<Face>("U");
+  const [bottom, setBottom] = useState<Face>();
   const [categories, setCategories] = useState<CategoryId[]>([...CATEGORY_IDS]);
   const [limit, setLimit] = useState(20);
   const [timeoutMs, setTimeoutMs] = useState(8000);
@@ -38,12 +41,14 @@ export default function F2LSolverView() {
   const value = editing ? facelets : scramble;
   const cube = useMemo(() => editing ? parseFaceletInput(value) : parseScramble(value), [editing, value]);
   const invalid = "error" in cube;
-  const preview = editing ? facelets : invalid ? "" : cube.inputFacelets;
-  const bases = invalid || !value.trim() ? [] : FACES.flatMap((face) => {
+  const input = editing ? facelets : invalid ? "" : cube.inputFacelets;
+  const preview = bottomView(input, bottom).facelets;
+  const bases = invalid || !value.trim() ? [] : (bottom ? [bottom] : FACES).flatMap((face) => {
     const stage = inspectBottomStage(cube.state, face);
     const count = stage.solvedSlots.length;
     return stage.crossSolved ? [{ face, label: EXAMPLES[count]?.[0] ?? (count === 3 ? copy.lastSlot : copy.solved) }] : [];
   });
+  const missingBottomCross = !!bottom && !invalid && !!value.trim() && !bases.length;
 
   function cancel() {
     worker.current?.terminate();
@@ -66,7 +71,7 @@ export default function F2LSolverView() {
         cancel();
         setReply({ type: "error", stage: "solver" });
       };
-      instance.postMessage({ mode, value, categories, limit, timeoutMs } satisfies SolveRequest);
+      instance.postMessage({ mode, value, bottom, categories, limit, timeoutMs } satisfies SolveRequest);
     } catch {
       cancel();
       setReply({ type: "error", stage: "solver" });
@@ -89,6 +94,7 @@ export default function F2LSolverView() {
   const problem = invalid || (reply?.type === "error" && reply.stage === "input")
     ? (editing ? copy.invalidCube : copy.invalidAlg)
     : reply?.type === "error" ? copy[reply.stage as "data" | "solver"]
+    : missingBottomCross ? copy.missingBottomCross
     : !categories.length ? copy.noCategory : null;
 
   return <div className={styles.page}>
@@ -111,17 +117,35 @@ export default function F2LSolverView() {
             setReply(null);
             if (editing) setFacelets(target.value.toUpperCase().replace(/\s/g, "")); else setScramble(target.value);
           }} />
+        <fieldset className={styles.bottom}>
+          <legend>{translatePuzzleExtra(locale, "puzzleExtra.bottom")}</legend>
+          <div>
+            {[undefined, ...FACES].map((face) => {
+              const label = translatePuzzleExtra(locale, face ? `puzzleExtra.${COLOR_NAMES[face]}` : "puzzleExtra.auto");
+              return <button type="button" key={face ?? "auto"} title={label} aria-label={face ? `${label} ${face}` : label}
+                aria-pressed={bottom === face} onClick={() => {
+                  if (bottom === face) return;
+                  setBottom(face);
+                  setReply(null);
+                }}>{face ? <><i style={{ backgroundColor: color(face) }} />{face}</> : label}</button>;
+            })}
+          </div>
+        </fieldset>
         {editing ? <div className={styles.palette} aria-label={copy.colors}>
           {FACES.map((face) => <button key={face} type="button" aria-pressed={face === paint} aria-label={face} title={face}
             style={{ backgroundColor: color(face) }} onClick={() => setPaint(face)}>{face === paint ? <FiCheck /> : face}</button>)}
         </div> : <div className={styles.examples}>
           <span>{copy.examples}</span>
-          {EXAMPLES.map(([name, alg]) => <button key={name} type="button" onClick={() => { setScramble(alg); setReply(null); }}>{name}</button>)}
+          {EXAMPLES.map(([name, alg]) => <button key={name} type="button" onClick={() => {
+            const { rotation } = bottomView(SOLVED_FACELETS, bottom);
+            setScramble(`${rotation} ${alg}`.trim());
+            setReply(null);
+          }}>{name}</button>)}
         </div>}
         {editing && <CubeNet facelets={facelets} onPaint={paintSticker} />}
       </div>
       <div className={styles.preview} aria-label={copy.input}>
-        <CubeViewer facelets={preview} copy={copy} editing={editing} />
+        <CubeViewer bottom={bottom} facelets={preview} copy={copy} editing={editing} />
         <div className={styles.stage}>
           {bases.map(({ face, label }) => <span key={face}><i style={{ backgroundColor: color(face) }} />{face} · {label}</span>)}
         </div>
@@ -146,7 +170,7 @@ export default function F2LSolverView() {
     </fieldset>
     <div className={styles.actions}>
       {busy ? <button type="button" onClick={cancel}><FiX />{copy.cancel}</button>
-        : <button type="button" className={styles.primary} disabled={!value.trim() || invalid || !categories.length} onClick={solve}>
+        : <button type="button" className={styles.primary} disabled={!value.trim() || invalid || missingBottomCross || !categories.length} onClick={solve}>
           <FiSearch />{copy.solve}
         </button>}
       {busy && <span role="status">{reply?.type === "search-progress"

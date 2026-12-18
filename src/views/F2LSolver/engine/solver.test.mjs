@@ -44,6 +44,11 @@ assert.equal(viewRotations.size, 24, "all bottom/front orientations are independ
 // F2L corner positions are 4..7 and pair with middle edges 8,9,11,10.
 const KP_SLOTS = [[4, 8], [5, 9], [6, 11], [7, 10]];
 function apply(pattern, text) { return text ? pattern.applyAlg(new Alg(text)) : pattern; }
+// A last-layer piece may be oriented but permuted. After a change of bottom,
+// KPuzzle's solved orientation can differ between pieces in the same layer.
+function allOriented(current, goal) {
+  return current.pieces.every((piece, position) => current.orientation[position] === goal.orientation[goal.pieces.indexOf(piece)]);
+}
 function inspectIndependent(pattern, route) {
   const rotation = viewRotations.get(`${route.bottom}${route.front}`);
   assert.ok(rotation, `orientation ${route.bottom}/${route.front}`);
@@ -87,9 +92,9 @@ function verifyRoute(scramble, route) {
       if (["zbls", "wv", "sv"].includes(step.record.category)) {
         assert.ok(previous.length >= 3, `${step.record.category} only applies to the last slot`);
         assert.equal(state.slots.length, 4);
-        assert.ok(state.EDGES.orientation.every((orientation, i) => orientation === state.goal.EDGES.orientation[i]), `${step.record.category} orients all edges`);
+        assert.ok(allOriented(state.EDGES, state.goal.EDGES), `${step.record.category} orients all edges`);
         if (step.record.category !== "zbls") {
-          assert.ok(state.CORNERS.orientation.every((orientation, i) => orientation === state.goal.CORNERS.orientation[i]));
+          assert.ok(allOriented(state.CORNERS, state.goal.CORNERS));
         }
       }
     }
@@ -187,6 +192,26 @@ test("all six bottom colors, rotated starts and sticker input", () => {
     assert.deepEqual(fromStickers, result);
   }
   assert.equal(bottoms.size, 6);
+});
+
+test("a chosen bottom searches only its four fronts, even with multiple completed crosses", () => {
+  const scramble = "R U R' U' R U R' U' R U R' U' x y";
+  assert.equal(search(scramble).initialDirections, 24);
+  const input = engine.parseScramble(scramble).inputFacelets;
+  assert.equal(engine.bottomView(input).facelets, input);
+  for (const bottom of engine.FACES) {
+    const { rotation, facelets } = engine.bottomView(input, bottom);
+    assert.equal(facelets[31], bottom);
+    assert.equal(engine.applyAlgorithmToFacelets(input, rotation), facelets);
+    assert.equal(engine.bottomView(facelets, bottom).rotation, "");
+    const result = search(scramble, { bottom, limit: 4 });
+    assert.equal(result.initialDirections, 4);
+    assert.deepEqual(new Set(result.solutions.map((item) => item.bottom)), new Set([bottom]));
+    assert.equal(new Set(result.solutions.map((item) => item.front)).size, 4);
+    for (const solution of result.solutions) assert.equal(solution.stages[0][31], bottom);
+  }
+  assert.equal(search(examples[0], { bottom: "U" }).initialDirections, 0);
+  assert.equal(search("", { bottom: "U" }).alreadySolvedDirections, 4);
 });
 
 test("each method works alone, including pseudo pairs and EO-only ZBLS", () => {

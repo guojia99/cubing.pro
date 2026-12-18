@@ -83,6 +83,14 @@ function cubeRotations(): { text: string; permutation: Uint8Array }[] {
   return queue;
 }
 
+/** Use the shortest whole-cube rotation from the input's actual center colors. */
+export function bottomView(facelets: string, bottom?: Face) {
+  if (!bottom || facelets.length !== 54) return { facelets, rotation: "" };
+  const view = cubeRotations().find(({ permutation }) => facelets[permutation[FACE_INDEX.D * 9 + 4]] === bottom);
+  if (!view?.text) return { facelets, rotation: "" };
+  return { facelets: Array.from(view.permutation, (source) => facelets[source]).join(""), rotation: view.text };
+}
+
 function parseCanonicalFacelets(input: string): { facelets: Uint8Array; error?: string } {
   const source = input.replace(/\s+/g, "").toUpperCase();
   if (source.length !== 54) return { facelets: new Uint8Array(54), error: "按 URFDLB 顺序输入 54 个贴纸颜色" };
