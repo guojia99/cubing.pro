@@ -56,7 +56,7 @@
   gap: 24px;
 }
 .input, .settings, .preview, .transport { display: grid; min-width: 0; gap: 12px; }
-.row, .controls, .examples, .palette, .stage, .actions, .summary, .route h3 {
+.row, .controls, .random, .palette, .stage, .actions, .summary, .route h3 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -66,8 +66,9 @@
 .segment { display: flex; max-width: 100%; padding: 3px; border-radius: 7px; background: var(--muted); }
 .segment button { background: transparent; color: var(--muted-foreground); border: 0; }
 .segment button[aria-pressed=true] { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px var(--border-default); }
-.examples { font-size: 13px; color: var(--muted-foreground); gap: 6px; }
-.examples button { min-height: 30px; padding: 4px 8px; }
+.random { font-size: 13px; color: var(--muted-foreground); }
+.random span, .random > div { display: flex; align-items: center; gap: 6px; }
+.random button { min-height: 34px; padding: 4px 8px; }
 .bottom legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .bottom > div { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); gap: 4px; }
 .bottom button { padding: 5px 0; gap: 4px; }
@@ -214,7 +215,7 @@
   .segment svg { display: none; }
   .bottom > div { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
   .bottom button:first-child { grid-row: span 2; }
-  .examples button { font-size: 12px; padding-inline: 5px; }
+  .random button { font-size: 12px; padding-inline: 5px; }
   .palette { justify-content: space-between; gap: 4px; }
   .summary { gap: 6px; }
 }

@@ -51,19 +51,32 @@ try {
   const pick = (name) => bottomPicker.getByRole("button", { name, exact: true }).click();
   const preview = page.getByRole("group", { name: /3D 魔方/ }).first();
   const solve = page.getByRole("button", { name: "开始求解" });
-  for (const name of ["白色 U", "红色 R", "绿色 F", "黄色 D", "橙色 L", "蓝色 B"]) {
-    await pick(name);
-    await page.getByRole("button", { name: "XX-Cross", exact: true }).click();
-    assert.equal((await preview.getAttribute("data-facelets"))[31], name.at(-1));
-    assert.equal(await page.locator('[class*="stage"]').innerText(), `${name.at(-1)} · XX-Cross`);
+  const random = page.getByRole("group", { name: "csTimer 随机打乱" });
+  async function generate(stage, bottom) {
+    const previous = await scrambleInput.inputValue();
+    const previousState = await preview.getAttribute("data-facelets");
+    await random.getByRole("button", { name: stage, exact: true }).click();
+    await page.locator("textarea:enabled").waitFor();
+    const scramble = await scrambleInput.inputValue();
+    assert.match(scramble, /^[URFDLB][2']?( [URFDLB][2']?)+$/);
+    assert.notEqual(scramble, previous);
+    const state = await preview.getAttribute("data-facelets");
+    assert.notEqual(state, previousState);
+    assert.equal(state[31], bottom);
+    assert.ok((await page.locator('[class*="stage"] span').allTextContents()).includes(`${bottom} · ${stage}`));
     assert.ok(await solve.isEnabled());
   }
+  for (const name of ["白色 U", "红色 R", "绿色 F", "黄色 D", "橙色 L", "蓝色 B"]) {
+    await pick(name);
+    for (const stage of ["Cross", "X-Cross", "XX-Cross"]) await generate(stage, name.at(-1));
+  }
   await pick("自动");
-  // The example sets a legal state that already has its cross. The worker loads
-  // the real six local catalogs, then searches and renders actual source-backed routes.
-  await page.getByRole("button", { name: "Cross", exact: true }).click();
-  assert.ok(await page.locator("[class*=\"stage\"]").innerText());
-  const scramble = await scrambleInput.inputValue();
+  await generate("Cross", "D");
+  await generate("Cross", "D");
+  assert.equal(dataResponses.length, 0, "random scrambles do not load the formula catalogs");
+  // Use a known D-only cross for deterministic camera and route assertions.
+  const scramble = "R U' R' L' U L R' U R L U' L'";
+  await scrambleInput.fill(scramble);
   const original = await preview.getAttribute("data-facelets");
   await pick("白色 U");
   assert.equal((await preview.getAttribute("data-facelets"))[31], "U");
@@ -158,6 +171,9 @@ try {
       `no dark-theme horizontal overflow at ${width}px`);
   }
 
+  await generate("X-Cross", "D");
+  assert.equal(await routes.count(), 0, "a new scramble clears stale routes");
+
   // All six crosses are solved here. Restrict the worker before it divides
   // the route budget, and keep the original coordinates in the sticker editor.
   const multiCross = "R U R' U' R U R' U' R U R' U' x y";
@@ -197,7 +213,7 @@ try {
   assert.equal(await scrambleInput.inputValue(), "");
   assert.deepEqual(pageErrors, [], "no uncaught page errors");
   assert.deepEqual(consoleErrors.filter((text) => /hydration|uncaught|cannot read properties/i.test(text)), [], "no hydration or runtime console errors");
-  console.log("F2L solver browser checks passed: worker/catalogs, six bottoms, four fronts, camera flips and roll, scoring, sources, replay, sticker editing, themes and responsive widths.");
+  console.log("F2L solver browser checks passed: csTimer scrambles, worker/catalogs, six bottoms, four fronts, camera flips and roll, scoring, sources, replay, sticker editing, themes and responsive widths.");
 } finally {
   await context.close();
   await browser.close();

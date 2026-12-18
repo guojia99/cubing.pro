@@ -293,8 +293,11 @@ const BASES = FACES.map((bottom) => {
   });
   return { cross, slots };
 });
+export function bottomPieces(bottom: Face) {
+  return BASES[FACE_INDEX[bottom]];
+}
 export function inspectBottomStage(state: CubieState, bottom: Face): BottomStage {
-  const { cross, slots } = BASES[FACE_INDEX[bottom]];
+  const { cross, slots } = bottomPieces(bottom);
   const crossSolved = cross.every((index) => state.ep[index] === index && !state.eo[index]);
   const solvedSlots = slots.filter(({ corner, edge }) => state.cp[corner] === corner && !state.co[corner] && state.ep[edge] === edge && !state.eo[edge]).map(({ corner }) => corner);
   return { crossSolved, solvedSlots, slots };

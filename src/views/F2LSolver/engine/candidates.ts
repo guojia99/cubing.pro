@@ -1,11 +1,11 @@
 import { evaluateErgonomics } from "@/views/TwoSolver/engine/ergonomics";
 import type { CategoryId, FormulaRecord } from "./catalog";
 import {
-  analyzeAlgorithm, applyTransform, inspectBottomStage, parseAlgorithm, solvedCubieState,
+  analyzeAlgorithm, applyTransform, bottomPieces, inspectBottomStage, parseAlgorithm,
   type CubieState, type ParsedMove,
 } from "./cube";
 
-export const SLOTS = inspectBottomStage(solvedCubieState(), "D").slots;
+export const SLOTS = bottomPieces("D").slots;
 const AUFS = ["", "U", "U2", "U'"].map(analyzeAlgorithm);
 const GRIPS = ["", "y", "y2", "y'"];
 const ROTATION = /^[xyz]$/;

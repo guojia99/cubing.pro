@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import cstimer from "cstimer_module";
 import { Alg } from "cubing/alg";
 import { puzzles } from "cubing/puzzles";
 import { build } from "esbuild";
 
 const bundle = await build({
   stdin: {
-    contents: ["cube", "catalog", "search", "candidates", "../../Algs/utils/formulaDeepLink"]
+    contents: ["cube", "catalog", "search", "scramble", "candidates", "../../Algs/utils/formulaDeepLink"]
       .map((name) => `export * from './${name}';`).join("\n"),
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
   },
@@ -169,6 +170,55 @@ test("legal stickers round trip, including rotations, slices, wide moves and gro
   }
   assert.ok(engine.parseFaceletInput("U".repeat(54)).error);
   assert.ok(engine.parseFaceletInput("URFDLB").error);
+});
+
+test("csTimer scrambles cover every bottom and every single and double slot combination", (t) => {
+  cstimer.setSeed("f2l-random-states");
+  // Exercise all choices without replacement, including diagonal XX-Crosses.
+  const draws = [];
+  t.mock.method(Math, "random", () => draws.shift());
+  for (const bottom of engine.FACES) {
+    const [direction, rotation] = [...viewRotations].find(([key]) => key.startsWith(bottom));
+    const combinations = [new Set(), new Set(), new Set()];
+    function check(...choices) {
+      draws.push(...choices.map((index, i) => (index + 0.5) / (4 - i)));
+      const solvedSlots = choices.length;
+      const scramble = engine.generateF2LScramble({ bottom, solvedSlots }, cstimer.getScramble);
+      assert.match(scramble, /^[URFDLB][2']?( [URFDLB][2']?)+$/);
+      const pattern = apply(solved, scramble).applyAlg(rotation);
+      const state = inspectIndependent(pattern, { bottom, front: direction[1] });
+      assert.ok(state.cross, scramble);
+      assert.equal(state.slots.length, solvedSlots, scramble);
+      combinations[solvedSlots].add(state.slots.join(","));
+    }
+    check();
+    for (let i = 0; i < 4; i++) {
+      check(i);
+      for (let j = i; j < 3; j++) check(i, j);
+    }
+    assert.deepEqual(combinations.map((slots) => slots.size), [1, 4, 6], bottom);
+  }
+});
+
+test("automatic Cross uses the native csTimer F2L generator and supports verified routes", () => {
+  cstimer.setSeed("f2l-test-13");
+  const reference = cstimer.getScramble("f2l", 0).trim();
+  cstimer.setSeed("f2l-test-13");
+  const scramble = engine.generateF2LScramble({ solvedSlots: 0 }, cstimer.getScramble);
+  assert.equal(scramble, reference);
+  assert.ok(search(scramble, { bottom: "D", limit: 8 }).solutions.length);
+});
+
+test("resample extra pairs, missing crosses, rotations and repeated states with bounded retries", () => {
+  const previousFacelets = engine.parseScramble(examples[0]).facelets;
+  const next = `${examples[0]} U`;
+  const samples = [examples[1], "R", `x x' ${next}`, `${examples[0]} U U'`, ` ${next}  `];
+  const request = { solvedSlots: 0, previousFacelets };
+  assert.equal(engine.generateF2LScramble(request, () => samples.shift()), next);
+  assert.equal(samples.length, 0);
+  let calls = 0;
+  assert.equal(engine.generateF2LScramble(request, () => { calls++; return examples[0]; }), null);
+  assert.ok(calls > 1 && calls < 20);
 });
 
 test("Cross through last slot: preserve each pair and return multiple front choices", () => {

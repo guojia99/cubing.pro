@@ -1,23 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FiCheck, FiEdit3, FiGrid, FiRotateCcw, FiSearch, FiX } from "react-icons/fi";
+import { FiCheck, FiEdit3, FiGrid, FiRotateCcw, FiSearch, FiShuffle, FiX } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import { translatePuzzleExtra } from "@/i18n/messages/puzzle-extra";
 import { CATEGORY_IDS, CATEGORY_NAMES, type CategoryId } from "./engine/catalog";
 import { bottomView, FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FACELETS, type Face } from "./engine/cube";
-import type { Reply, SolveRequest } from "./solver.worker";
+import type { Reply, SolveRequest, WorkerRequest } from "./solver.worker";
 import { getF2LCopy } from "./messages";
 import { CubeNet, color } from "./CubeNet";
 import { CubeViewer } from "./CubeViewer";
 import { SolverResults } from "./SolverResults";
 import styles from "./f2lSolver.module.css";
 
-const EXAMPLES = [
-  ["Cross", "R U' R' L' U L R' U R L U' L'"],
-  ["X-Cross", "R U' R' L' U L R' U R"],
-  ["XX-Cross", "R U' R' L' U L"],
-] as const;
+const STAGES = [["Cross", 0], ["X-Cross", 1], ["XX-Cross", 2]] as const;
 const COLOR_NAMES = { U: "white", R: "red", F: "green", D: "yellow", L: "orange", B: "blue" } as const;
 
 export default function F2LSolverView() {
@@ -33,7 +29,8 @@ export default function F2LSolverView() {
   const [limit, setLimit] = useState(20);
   const [timeoutMs, setTimeoutMs] = useState(8000);
   const [reply, setReply] = useState<Reply | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<WorkerRequest["mode"] | null>(null);
+  const busy = pending !== null;
   const worker = useRef<Worker | null>(null);
   useEffect(() => () => worker.current?.terminate(), []);
 
@@ -46,35 +43,37 @@ export default function F2LSolverView() {
   const bases = invalid || !value.trim() ? [] : (bottom ? [bottom] : FACES).flatMap((face) => {
     const stage = inspectBottomStage(cube.state, face);
     const count = stage.solvedSlots.length;
-    return stage.crossSolved ? [{ face, label: EXAMPLES[count]?.[0] ?? (count === 3 ? copy.lastSlot : copy.solved) }] : [];
+    return stage.crossSolved ? [{ face, label: STAGES[count]?.[0] ?? (count === 3 ? copy.lastSlot : copy.solved) }] : [];
   });
   const missingBottomCross = !!bottom && !invalid && !!value.trim() && !bases.length;
 
   function cancel() {
     worker.current?.terminate();
     worker.current = null;
-    setBusy(false);
+    setPending(null);
     setReply(null);
   }
-  function solve() {
-    setBusy(true);
+  function run(request: WorkerRequest) {
+    setPending(request.mode);
     setReply(null);
+    function fail() {
+      cancel();
+      setReply({ type: "error", stage: request.mode === "random" ? "scrambleError" : "solver" });
+    }
     try {
       const instance = worker.current ??= new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
       instance.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (worker.current !== instance) return;
-        setReply(data);
-        if (data.type === "result" || data.type === "error") setBusy(false);
+        if (data.type === "scrambled") setScramble(data.scramble);
+        else setReply(data);
+        if (data.type === "result" || data.type === "scrambled" || data.type === "error") setPending(null);
       };
       instance.onerror = () => {
-        if (worker.current !== instance) return;
-        cancel();
-        setReply({ type: "error", stage: "solver" });
+        if (worker.current === instance) fail();
       };
-      instance.postMessage({ mode, value, bottom, categories, limit, timeoutMs } satisfies SolveRequest);
+      instance.postMessage(request);
     } catch {
-      cancel();
-      setReply({ type: "error", stage: "solver" });
+      fail();
     }
   }
   function changeMode(next: SolveRequest["mode"]) {
@@ -91,9 +90,8 @@ export default function F2LSolverView() {
     const current = facelets.length === 54 ? facelets : SOLVED_FACELETS;
     setFacelets(current.slice(0, index) + paint + current.slice(index + 1));
   }
-  const problem = invalid || (reply?.type === "error" && reply.stage === "input")
-    ? (editing ? copy.invalidCube : copy.invalidAlg)
-    : reply?.type === "error" ? copy[reply.stage as "data" | "solver"]
+  const problem = reply?.type === "error" && reply.stage !== "input" ? copy[reply.stage]
+    : invalid || reply?.type === "error" ? (editing ? copy.invalidCube : copy.invalidAlg)
     : missingBottomCross ? copy.missingBottomCross
     : !categories.length ? copy.noCategory : null;
 
@@ -112,7 +110,7 @@ export default function F2LSolverView() {
           }}><FiRotateCcw /></button>
         </div>
         <textarea value={value} rows={editing ? 2 : 3} maxLength={2000} spellCheck={false} autoCapitalize="off"
-          aria-label={editing ? `${copy.facelets} ${FACES.join("")}` : copy.scramble} placeholder={editing ? FACES.join("") : EXAMPLES[0][1]}
+          aria-label={editing ? `${copy.facelets} ${FACES.join("")}` : copy.scramble} placeholder={editing ? FACES.join("") : copy.scrambleHint}
           onChange={({ target }) => {
             setReply(null);
             if (editing) setFacelets(target.value.toUpperCase().replace(/\s/g, "")); else setScramble(target.value);
@@ -134,13 +132,11 @@ export default function F2LSolverView() {
         {editing ? <div className={styles.palette} aria-label={copy.colors}>
           {FACES.map((face) => <button key={face} type="button" aria-pressed={face === paint} aria-label={face} title={face}
             style={{ backgroundColor: color(face) }} onClick={() => setPaint(face)}>{face === paint ? <FiCheck /> : face}</button>)}
-        </div> : <div className={styles.examples}>
-          <span>{copy.examples}</span>
-          {EXAMPLES.map(([name, alg]) => <button key={name} type="button" onClick={() => {
-            const { rotation } = bottomView(SOLVED_FACELETS, bottom);
-            setScramble(`${rotation} ${alg}`.trim());
-            setReply(null);
-          }}>{name}</button>)}
+        </div> : <div className={styles.random} role="group" aria-label={copy.random}>
+          <span><FiShuffle />{copy.random}</span>
+          <div>{STAGES.map(([name, solvedSlots]) => <button key={name} type="button" onClick={() => run({
+            mode: "random", bottom, solvedSlots, previousFacelets: invalid ? undefined : cube.facelets,
+          })}>{name}</button>)}</div>
         </div>}
         {editing && <CubeNet facelets={facelets} onPaint={paintSticker} />}
       </div>
@@ -169,11 +165,12 @@ export default function F2LSolverView() {
       </div>
     </fieldset>
     <div className={styles.actions}>
-      {busy ? <button type="button" onClick={cancel}><FiX />{copy.cancel}</button>
-        : <button type="button" className={styles.primary} disabled={!value.trim() || invalid || missingBottomCross || !categories.length} onClick={solve}>
+      {busy ? <button type="button" onClick={cancel}><FiX />{pending === "random" ? copy.cancelScramble : copy.cancel}</button>
+        : <button type="button" className={styles.primary} disabled={!value.trim() || invalid || missingBottomCross || !categories.length}
+          onClick={() => run({ mode, value, bottom, categories, limit, timeoutMs })}>
           <FiSearch />{copy.solve}
         </button>}
-      {busy && <span role="status">{reply?.type === "search-progress"
+      {busy && <span role="status">{pending === "random" ? copy.generating : reply?.type === "search-progress"
         ? `${copy.searching} ${reply.progress.direction}/${reply.progress.totalDirections} · ${reply.progress.bottom}/${reply.progress.front}`
         : reply?.type === "catalog-progress" ? `${copy.loading} ${CATEGORY_NAMES[reply.progress.category]} ${reply.progress.done}/${reply.progress.total}` : copy.loading}</span>}
       {problem && <span className={styles.error} role="alert">{problem}</span>}
