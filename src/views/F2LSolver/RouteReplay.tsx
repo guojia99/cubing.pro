@@ -20,10 +20,11 @@ type Props = {
   frames: ReturnType<typeof routeFrames>;
   position: number;
   onSeek: (position: number) => void;
+  suspended: boolean;
   copy: Copy;
 };
 
-export function RouteReplay({ solution, frames, position, onSeek, copy }: Props) {
+export function RouteReplay({ solution, frames, position, onSeek, suspended, copy }: Props) {
   const { locale } = useI18n();
   const [playing, setPlaying] = useState(false);
   const [direction, setDirection] = useState(0);
@@ -36,10 +37,10 @@ export function RouteReplay({ solution, frames, position, onSeek, copy }: Props)
     onSeek(target);
   }, [frames.length, position, onSeek]);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || suspended) return;
     const timer = window.setTimeout(() => seek(position + 1, true), 520);
     return () => window.clearTimeout(timer);
-  }, [playing, position, seek]);
+  }, [playing, position, seek, suspended]);
 
   const frame = direction === 1 ? current : direction === -1 ? next : undefined;
   return <div className={styles.replay}>

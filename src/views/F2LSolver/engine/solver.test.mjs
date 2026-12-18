@@ -9,7 +9,7 @@ import { build } from "esbuild";
 
 const bundle = await build({
   stdin: {
-    contents: ["cube", "catalog", "search", "scramble", "candidates", "../../Algs/utils/formulaDeepLink"]
+    contents: ["cube", "catalog", "search", "scramble", "candidates"]
       .map((name) => `export * from './${name}';`).join("\n"),
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
   },
@@ -117,7 +117,7 @@ function search(scramble, options = {}) {
   return result;
 }
 
-test("all six catalogs are loaded and indexed, with exact source deep links", () => {
+test("all six catalogs are loaded and indexed", () => {
   assert.equal(catalog.skipped, 0);
   assert.equal(catalog.records.length, catalog.total);
   const indexes = engine.prepareIndexes(catalog.records, settings.categories);
@@ -133,26 +133,25 @@ test("all six catalogs are loaded and indexed, with exact source deep links", ()
     for (const record of records) {
       const normalized = engine.analyzeAlgorithm(record.rawAlg);
       assert.deepEqual(normalized.transform, record.transform, record.rawAlg);
-      const link = new URL(engine.formulaLink(record), "https://cubing.pro");
-      assert.equal(decodeURIComponent(link.pathname), `/algs/333/${expected.classId}/`);
-      const parsed = engine.parseFormulaDeepLink(link.search);
-      assert.deepEqual(parsed.target, { set: record.set, group: record.group, name: record.caseName, rawAlg: record.rawAlg });
+      assert.equal(record.classId, expected.classId);
     }
   }
 });
 
-test("raw sources open the selected library variant, not the executed AUF or regrip", () => {
+test("each source carries the full case and exact library variant for the dialog", () => {
   for (const [category, file] of files) {
-    const sets = [...new Set(file.records.map((item) => item.set))].map((name) => {
-      const rows = file.records.filter((item) => item.set === name);
-      const groups = [...new Set(rows.map((item) => item.group))].map((group) => ({ name: group, algs: rows.filter((item) => item.group === group) }));
-      return { name, groups };
-    });
-    const record = catalog.records.filter((item) => item.category === category).at(-1);
-    const link = new URL(engine.formulaLink(record), "https://cubing.pro");
-    const resolved = engine.resolveFormulaDeepLink({ sets }, engine.parseFormulaDeepLink(link.search).target);
-    assert.equal(resolved.kind, "found");
-    assert.equal(resolved.item.alg.algs[resolved.libraryIndex], record.rawAlg);
+    const records = catalog.records.filter((record) => record.category === category);
+    let offset = 0;
+    for (const { set, group, name, algs } of file.records) {
+      const item = records[offset].item;
+      assert.deepEqual([item.setName, item.groupName, item.alg.name, item.alg.algs], [set, group, name, algs]);
+      for (const rawAlg of algs) {
+        const record = records[offset++];
+        assert.equal(record.item, item);
+        assert.equal(record.rawAlg, rawAlg);
+        assert.equal(item.alg.algs[record.libraryIndex], rawAlg);
+      }
+    }
   }
 });
 

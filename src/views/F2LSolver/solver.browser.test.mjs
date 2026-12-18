@@ -194,10 +194,28 @@ try {
   assert.deepEqual(scores, [...scores].sort((a, b) => b - a), "smoothness sorting is descending");
 
   const firstRoute = routes.first();
-  const formulaLink = firstRoute.locator("ol a").first();
-  await formulaLink.waitFor();
-  assert.match(await formulaLink.getAttribute("href"), /^\/algs\/333\//);
-  assert.equal(await formulaLink.getAttribute("target"), "_blank");
+  const sources = firstRoute.locator('ol button[aria-haspopup="dialog"]');
+  const formulas = await sources.evaluateAll((buttons) => buttons.map((button) => button.title.replace(/^公式来源: /, "")));
+  assert.equal(formulas.length, await firstRoute.locator("li").count());
+  assert.ok(formulas.length > 1);
+  const catalogRequests = dataResponses.length;
+  const dialog = page.getByRole("dialog");
+  async function checkSource(index) {
+    await dialog.locator(".algs-formula-detail-modal__list")
+      .getByRole("button", { name: formulas[index], exact: true, pressed: true }).waitFor();
+    await dialog.locator(".algs-formula-detail-modal__preview").getByRole("button", { name: "复制公式" }).waitFor();
+    assert.equal(page.url(), url);
+    assert.equal(context.pages().length, 1, "the formula opens in the solver tab");
+    assert.equal(dataResponses.length, catalogRequests, "the dialog reuses the worker's catalogs");
+  }
+  await sources.first().click();
+  await checkSource(0);
+  await dialog.getByRole("button", { name: /下一个/ }).click();
+  await checkSource(1);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await sources.first().evaluate((button) => document.activeElement === button));
+  assert.equal(await resultSection.getByRole("combobox").nth(1).inputValue(), "grip");
   const replay = firstRoute.getByRole("button", { name: "逐步回放" });
   await replay.click();
   assert.equal(await replay.getAttribute("aria-expanded"), "true");
@@ -226,6 +244,13 @@ try {
   assert.deepEqual(await readView(replayScene), replayOrbit);
   assert.equal(await replayScene.getAttribute("data-facelets"), stepOne);
   assert.equal(await firstRoute.getByRole("slider").inputValue(), "1", "locking the bottom does not restart replay");
+  await sources.last().click();
+  await checkSource(formulas.length - 1);
+  await dialog.locator(".algs-formula-detail-modal__close").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await firstRoute.getByRole("slider").inputValue(), "1");
+  assert.equal(await replayScene.getAttribute("data-facelets"), stepOne);
+  assert.deepEqual(await readView(replayScene), replayOrbit);
   await freeReplay.click();
   // Check responsive overflow while routes and their controls are visible, in both themes.
   for (const width of [320, 390, 1440]) {
@@ -244,6 +269,20 @@ try {
     await page.setViewportSize({ width, height: 960 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false,
       `no dark-theme horizontal overflow at ${width}px`);
+    if (width === 320) {
+      await firstRoute.getByRole("button", { name: "播放", exact: true }).click();
+      await sources.nth(1).click();
+      const slider = firstRoute.locator('input[type="range"]');
+      const position = await slider.inputValue();
+      await checkSource(1);
+      assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
+      await page.waitForTimeout(650); // Longer than the 520 ms between turns.
+      assert.equal(await slider.inputValue(), position, "playback is suspended while reading the formula");
+      await dialog.locator(".algs-formula-detail-modal__close").click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.waitForFunction((from) => document.querySelector('article[data-direction] input[type="range"]').value !== from, position);
+      await firstRoute.getByRole("button", { name: "暂停", exact: true }).click();
+    }
   }
 
   await generate("X-Cross", "D");

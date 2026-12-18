@@ -1,3 +1,5 @@
+import type { FormulaItem } from "../../Algs/types";
+import { groupFormulaItemsByCase } from "../../Algs/utils/formulaPracticeCases";
 import { analyzeAlgorithm, type CubieTransform, type ParsedMove } from "./cube";
 
 export const CATEGORY_IDS = ["f2l", "advancedF2l", "pseudoslotting", "zbls", "wv", "sv"] as const;
@@ -10,9 +12,8 @@ export type FormulaRecord = {
   id: string;
   category: CategoryId;
   classId: string;
-  set: string;
-  group: string;
-  caseName: string;
+  item: FormulaItem;
+  libraryIndex: number;
   rawAlg: string;
   moves: ParsedMove[];
   restoreRotation: string;
@@ -42,19 +43,22 @@ export async function loadFormulaCatalog(
   for (const catalog of catalogs) {
     const category = catalog.key;
     let done = 0;
-    const categoryTotal = catalog.records.reduce((sum, record) => sum + record.algs.length, 0);
-    for (const item of catalog.records) for (const rawAlg of item.algs) {
+    // Share one library case across its variants. The worker sends only the cases used by the routes.
+    const items = groupFormulaItemsByCase(catalog.records.map(({ set, group, name, algs }) => ({
+      setName: set, groupName: group, alg: { name, algs },
+    })));
+    const categoryTotal = items.reduce((sum, item) => sum + item.alg.algs.length, 0);
+    for (const item of items) for (const [libraryIndex, rawAlg] of item.alg.algs.entries()) {
       done++;
       total++;
       try {
         const parsed = analyzeAlgorithm(rawAlg);
         records.push({
-          id: `${category}:${item.name}:${done}`,
+          id: `${category}:${item.alg.name}:${done}`,
           category,
           classId: catalog.classId,
-          set: item.set,
-          group: item.group,
-          caseName: item.name,
+          item,
+          libraryIndex,
           rawAlg,
           ...parsed,
         });
@@ -66,9 +70,4 @@ export async function loadFormulaCatalog(
     onProgress({ category, done, total: categoryTotal });
   }
   return { records, skipped, total };
-}
-
-export function formulaLink(record: Pick<FormulaRecord, "classId" | "set" | "group" | "caseName" | "rawAlg">): string {
-  const query = new URLSearchParams({ set: record.set, group: record.group, case: record.caseName, alg: record.rawAlg });
-  return `/algs/333/${encodeURIComponent(record.classId)}/?${query.toString()}`;
 }

@@ -1,17 +1,23 @@
+import { Portal } from "@chakra-ui/react";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { FiBox, FiCheck, FiCopy, FiExternalLink, FiX } from "react-icons/fi";
-import { CATEGORY_NAMES, formulaLink } from "./engine/catalog";
+import { FiBookOpen, FiBox, FiCheck, FiCopy, FiX } from "react-icons/fi";
+import { CATEGORY_NAMES } from "./engine/catalog";
 import type { SearchResult, SearchSolution } from "./engine/search";
 import { color } from "./CubeNet";
 import { RouteReplay, routeFrames } from "./RouteReplay";
 import type { Copy } from "./messages";
 import styles from "./f2lSolver.module.css";
 
+const AlgsModal = dynamic(() => import("../Algs/components/AlgsModal"), { ssr: false });
+
 type Props = { result: SearchResult; skipped: number; copy: Copy };
 
 export function SolverResults({ result, skipped, copy }: Props) {
   const [direction, setDirection] = useState("");
   const [byGrip, setByGrip] = useState(false);
+  const [source, setSource] = useState<{ solution: SearchSolution; index: number } | null>(null);
+  const active = source?.solution.steps[source.index].record;
   const directions = [...new Set(result.solutions.map(({ bottom, front }) => `${bottom}/${front}`))];
   const visible = result.solutions.filter((item) => !direction || `${item.bottom}/${item.front}` === direction)
     .sort((a, b) => byGrip ? b.gripScore - a.gripScore || a.moves - b.moves : a.moves - b.moves || b.gripScore - a.gripScore);
@@ -33,12 +39,27 @@ export function SolverResults({ result, skipped, copy }: Props) {
           </select>
         </div>
       </div>
-      {visible.map((solution, index) => <Route key={solution.id} solution={solution} number={index + 1} copy={copy} />)}
+      {visible.map((solution, index) => <Route key={solution.id} solution={solution} number={index + 1} copy={copy}
+        suspended={source !== null} onSource={(index) => setSource({ solution, index })} />)}
+      <Portal>
+        <AlgsModal open={source !== null} onClose={() => setSource(null)} cube="333" classId={active?.classId ?? ""}
+          items={source?.solution.steps.map(({ record }) => record.item) ?? []} currentIndex={source?.index ?? 0}
+          initialLibraryIndex={active?.libraryIndex} removeInitialAuf={false}
+          onNavigate={(index) => source && setSource({ ...source, index })} />
+      </Portal>
     </>}
   </section>;
 }
 
-function Route({ solution, number, copy }: { solution: SearchSolution; number: number; copy: Copy }) {
+type RouteProps = {
+  solution: SearchSolution;
+  number: number;
+  copy: Copy;
+  suspended: boolean;
+  onSource: (index: number) => void;
+};
+
+function Route({ solution, number, copy, suspended, onSource }: RouteProps) {
   const { bottom, front, steps, leadIn } = solution;
   const [position, setPosition] = useState<number | null>(null);
   const expanded = position !== null;
@@ -74,13 +95,15 @@ function Route({ solution, number, copy }: { solution: SearchSolution; number: n
           <code>{execution}</code>
           {setup && <small>{copy.setup}: {setup}</small>}
         </div>
-        <a href={formulaLink(record)} target="_blank" rel="noopener noreferrer" title={`${copy.source}: ${record.rawAlg}`}>
-          {CATEGORY_NAMES[record.category]} · {record.group === record.set ? "" : `${record.group} / `}{record.caseName} <FiExternalLink />
-        </a>
+        <button type="button" className={styles.source} aria-haspopup="dialog" title={`${copy.source}: ${record.rawAlg}`}
+          onClick={() => onSource(i)}>
+          {CATEGORY_NAMES[record.category]} · {record.item.groupName === record.item.setName ? "" : `${record.item.groupName} / `}
+          {record.item.alg.name} <FiBookOpen aria-hidden="true" />
+        </button>
         <span>{moveCount} {copy.moves} · {gripScore}/100</span>
       </li>)}
     </ol>
     {clipboard === "fallback" && <textarea aria-label={copy.copy} readOnly onFocus={(event) => event.target.select()} value={algorithm} />}
-    {expanded && <RouteReplay solution={solution} frames={frames} position={position} onSeek={setPosition} copy={copy} />}
+    {expanded && <RouteReplay solution={solution} frames={frames} position={position} onSeek={setPosition} suspended={suspended} copy={copy} />}
   </article>;
 }

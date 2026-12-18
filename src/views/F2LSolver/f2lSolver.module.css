@@ -171,9 +171,19 @@
 .route li[aria-current=step] { background: var(--accent-soft); }
 .route li > span:last-child { text-align: right; min-width: 106px; }
 .route small { display: block; font-size: 12px; }
-.route a { color: var(--accent); overflow-wrap: anywhere; }
-.route a:hover { text-decoration: underline; }
-.route a svg { display: inline; vertical-align: middle; }
+.route .source {
+  display: inline;
+  justify-self: start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.route .source:hover:not(:disabled) { background-color: transparent; text-decoration: underline; }
+.route .source svg { display: inline; vertical-align: middle; width: 14px; height: 14px; }
 .replay { display: flex; align-items: center; justify-content: center; gap: 24px; padding-top: 12px; border-top: 1px solid var(--border-default); }
 .replay .viewer { flex: none; width: min(100%, 288px); }
 .transport { width: min(100%, 360px); justify-items: center; }
@@ -189,7 +199,7 @@
   .workbench { grid-template-columns: minmax(0, 1fr) minmax(230px, 34%); gap: 16px 24px; }
   .settings { grid-column: 1 / -1; grid-template-columns: minmax(300px, 1fr) 40%; align-items: end; }
   .route li { grid-template-columns: 70px 1fr auto; }
-  .route a { grid-area: 2 / 2 / auto / -1; }
+  .route .source { grid-area: 2 / 2 / auto / -1; }
 }
 @media (max-width: 680px) {
   .page { padding: 14px 12px 40px; }
@@ -207,7 +217,7 @@
   .summary button:first-of-type { margin-left: auto; }
   .route li { grid-template-columns: 1fr auto; }
   .route li > div { grid-area: 2 / 1 / auto / -1; }
-  .route a { grid-area: 3 / 1 / auto / -1; }
+  .route .source { grid-area: 3 / 1 / auto / -1; }
   .replay { flex-direction: column; gap: 12px; }
 }
 @media (max-width: 380px) {
