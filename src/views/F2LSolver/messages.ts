@@ -37,7 +37,6 @@ const messages = {
   limit: ["最多路线", "Route limit", "解の上限", "最多路線", "최대 해법 수", "Limite de solutions", "Límite de soluciones"],
   timeout: ["搜索时限", "Time limit", "制限時間", "搜尋時限", "제한 시간", "Durée limite", "Tiempo límite"],
   seconds: ["秒", "s", "秒", "秒", "초", "s", "s"],
-  solve: ["求解 F2L", "Solve F2L", "F2L を解く", "求解 F2L", "F2L 풀기", "Résoudre le F2L", "Resolver F2L"],
   cancel: ["取消搜索", "Cancel", "キャンセル", "取消搜尋", "취소", "Annuler", "Cancelar"],
   loading: ["正在载入公式", "Loading formulas", "手順を読込中", "載入公式中", "공식 불러오는 중", "Chargement des formules", "Cargando fórmulas"],
   searching: ["正在搜索", "Searching", "探索中", "搜尋中", "검색 중", "Recherche", "Buscando"],

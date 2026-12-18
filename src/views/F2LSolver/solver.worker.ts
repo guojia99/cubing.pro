@@ -6,33 +6,39 @@ import { searchCrossCandidates, type CrossCandidate } from "./engine/cross";
 import type { CubeCheck, Face } from "./engine/cube";
 
 export type WorkerRequest =
-  | (SearchSettings & { mode: "solve"; cube: CubeCheck })
-  | { mode: "cross"; cube: CubeCheck; bottoms: Face[] }
-  | (ScrambleSettings & { mode: "random" });
+  | (SearchSettings & { mode: "solve"; cube: CubeCheck; requestId: number })
+  | { mode: "cross"; cube: CubeCheck; bottoms: Face[]; requestId: number }
+  | (ScrambleSettings & { mode: "random"; requestId: number });
 export type Reply =
-  | { type: "scrambled"; scramble: string }
-  | { type: "cross"; candidates: CrossCandidate[] }
-  | { type: "catalog-progress"; progress: CatalogProgress }
-  | { type: "search-progress"; progress: SearchProgress }
-  | { type: "result"; result: SearchResult; skipped: number }
-  | { type: "error"; stage: "data" | "solver" | "scrambleError" };
+  | { requestId: number; type: "scrambled"; scramble: string }
+  | { requestId: number; type: "cross"; candidates: CrossCandidate[] }
+  | { requestId: number; type: "catalog-progress"; progress: CatalogProgress }
+  | { requestId: number; type: "search-progress"; progress: SearchProgress }
+  | { requestId: number; type: "result"; result: SearchResult; skipped: number }
+  | { requestId: number; type: "error"; stage: "data" | "solver" | "scrambleError" };
+type ReplyPayload = Reply extends infer Message
+  ? Message extends { requestId: number } ? Omit<Message, "requestId"> : never
+  : never;
 
 let catalog: CatalogLoad | undefined;
-function send(message: Reply) { self.postMessage(message); }
+let catalogPromise: Promise<CatalogLoad> | undefined;
+function send(requestId: number, message: ReplyPayload) { self.postMessage({ ...message, requestId }); }
 
 // Reuse the csTimer, cross and formula tables. Only F2L needs the catalogs.
 self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
   try {
     if (data.mode === "random") {
       const scramble = generateF2LScramble(data, cstimer.getScramble);
-      return send(scramble ? { type: "scrambled", scramble } : { type: "error", stage: "scrambleError" });
+      return send(data.requestId, scramble ? { type: "scrambled", scramble } : { type: "error", stage: "scrambleError" });
     }
-    if (data.mode === "cross") return send({ type: "cross", candidates: searchCrossCandidates(data.cube, data.bottoms) });
-    catalog ??= await loadFormulaCatalog((progress) => send({ type: "catalog-progress", progress }));
-    if (!catalog.records.length) return send({ type: "error", stage: "data" });
-    const result = searchF2LSolutions(data.cube, catalog.records, data, (progress) => send({ type: "search-progress", progress }));
-    send({ type: "result", result, skipped: catalog.skipped });
+    if (data.mode === "cross") return send(data.requestId, { type: "cross", candidates: searchCrossCandidates(data.cube, data.bottoms) });
+    catalogPromise ??= loadFormulaCatalog((progress) => send(data.requestId, { type: "catalog-progress", progress }));
+    catalog = await catalogPromise;
+    if (!catalog.records.length) return send(data.requestId, { type: "error", stage: "data" });
+    const result = searchF2LSolutions(data.cube, catalog.records, data, (progress) => send(data.requestId, { type: "search-progress", progress }));
+    send(data.requestId, { type: "result", result, skipped: catalog.skipped });
   } catch {
-    send({ type: "error", stage: data.mode === "random" ? "scrambleError" : data.mode === "solve" && !catalog ? "data" : "solver" });
+    if (data.mode === "solve" && !catalog) catalogPromise = undefined;
+    send(data.requestId, { type: "error", stage: data.mode === "random" ? "scrambleError" : data.mode === "solve" && !catalog ? "data" : "solver" });
   }
 };

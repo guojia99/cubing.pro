@@ -51,7 +51,7 @@
 }
 .workbench {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(224px, 26%) minmax(294px, 28%);
+  grid-template-columns: minmax(0, 1fr) minmax(294px, 28%);
   align-items: start;
   gap: 24px;
 }
@@ -222,8 +222,6 @@
 .controls label { display: grid; gap: 4px; flex: 1; color: var(--muted-foreground); font-size: 13px; }
 .actions { margin-top: 16px; gap: 14px; color: var(--muted-foreground); }
 .actions button { min-height: 40px; min-width: 140px; font-size: 14px; font-weight: 600; }
-.page .primary { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
-.page .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, black); }
 .error { color: var(--destructive); }
 .results { display: grid; gap: 12px; margin-top: 24px; border-top: 1px solid var(--border-default); padding-top: 18px; }
 .results p, .summary span, .alignment, .route h3 span, .route li > span, .route small { color: var(--muted-foreground); }
