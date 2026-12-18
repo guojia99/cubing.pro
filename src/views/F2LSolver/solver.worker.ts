@@ -5,20 +5,19 @@ import { generateF2LScramble, type ScrambleSettings } from "./engine/scramble";
 import { searchCrossCandidates, type CrossCandidate } from "./engine/cross";
 import type { CubeCheck, Face } from "./engine/cube";
 
-export type WorkerRequest =
-  | (SearchSettings & { mode: "solve"; cube: CubeCheck; requestId: number })
-  | { mode: "cross"; cube: CubeCheck; bottoms: Face[]; requestId: number }
-  | (ScrambleSettings & { mode: "random"; requestId: number });
-export type Reply =
-  | { requestId: number; type: "scrambled"; scramble: string }
-  | { requestId: number; type: "cross"; candidates: CrossCandidate[] }
-  | { requestId: number; type: "catalog-progress"; progress: CatalogProgress }
-  | { requestId: number; type: "search-progress"; progress: SearchProgress }
-  | { requestId: number; type: "result"; result: SearchResult; skipped: number }
-  | { requestId: number; type: "error"; stage: "data" | "solver" | "scrambleError" };
-type ReplyPayload = Reply extends infer Message
-  ? Message extends { requestId: number } ? Omit<Message, "requestId"> : never
-  : never;
+export type WorkerInput =
+  | (SearchSettings & { mode: "solve"; cube: CubeCheck })
+  | { mode: "cross"; cube: CubeCheck; bottoms: Face[] }
+  | (ScrambleSettings & { mode: "random" });
+type ReplyPayload =
+  | { type: "scrambled"; scramble: string }
+  | { type: "cross"; candidates: CrossCandidate[] }
+  | { type: "catalog-progress"; progress: CatalogProgress }
+  | { type: "search-progress"; progress: SearchProgress }
+  | { type: "result"; result: SearchResult; skipped: number }
+  | { type: "error"; stage: "data" | "solver" | "scrambleError" };
+export type WorkerRequest = WorkerInput & { requestId: number };
+export type Reply = ReplyPayload & { requestId: number };
 
 let catalog: CatalogLoad | undefined;
 let catalogPromise: Promise<CatalogLoad> | undefined;

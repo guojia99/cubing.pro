@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiCheck, FiEdit3, FiGrid, FiPlus, FiRotateCcw, FiSettings, FiShuffle, FiX } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import { CATEGORY_IDS, CATEGORY_NAMES, type CategoryId } from "./engine/catalog";
 import { bottomView, FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FACELETS, type Face } from "./engine/cube";
-import type { Reply, WorkerRequest } from "./solver.worker";
+import type { Reply, WorkerInput, WorkerRequest } from "./solver.worker";
 import { getF2LCopy } from "./messages";
 import { CubeNet, color } from "./CubeNet";
 import { BottomPicker, CrossFilters, CrossList, matchingCrosses, STAGES, type CrossFilter } from "./CrossOptions";
@@ -17,9 +17,10 @@ import styles from "./f2lSolver.module.css";
 const SCRAMBLES = [["3×3", null], ...STAGES] as const;
 type Mode = "scramble" | "facelets";
 type Entry = { value: string; cross?: string; autoBottom?: Face };
-type WorkerInput = WorkerRequest extends infer Request
-  ? Request extends { requestId: number } ? Omit<Request, "requestId"> : never
-  : never;
+
+function crossEntry(value: string, item?: CrossCandidate): Entry {
+  return { value, cross: item?.algorithm, autoBottom: item?.bottom };
+}
 
 export default function F2LSolverView() {
   const { locale, t } = useI18n();
@@ -36,15 +37,16 @@ export default function F2LSolverView() {
   const [categories, setCategories] = useState<CategoryId[]>([...CATEGORY_IDS]);
   const [limit, setLimit] = useState(20);
   const [timeoutMs, setTimeoutMs] = useState(8000);
-  const [reply, setReply] = useState<Reply | null>(null);
+  const [reply, setReply] = useState<Reply | { type: "cancelled" } | null>(null);
   const [pending, setPending] = useState<WorkerRequest["mode"] | null>(null);
   const busy = pending !== null;
   const worker = useRef<Worker | null>(null);
   const requestSequence = useRef(0);
-  const activeSolveKey = useRef<string | null>(null);
-  const lastAutoSolveKey = useRef<string | null>(null);
-  const cancelledSolveKey = useRef<string | null>(null);
-  useEffect(() => () => worker.current?.terminate(), []);
+  const stopWorker = useCallback(() => {
+    worker.current?.terminate();
+    worker.current = null;
+  }, []);
+  useEffect(() => stopWorker, [stopWorker]);
   useEffect(() => {
     const element = dialogRef.current;
     if (!element) return;
@@ -67,27 +69,13 @@ export default function F2LSolverView() {
   const previewBottom = targets.length === 1 ? targets[0] : bases.length === 1 ? bases[0].face : undefined;
   const preview = bottomView(input, previewBottom).facelets;
   const missingCross = ready && !("error" in cube) && !bases.length;
-  const hasBase = bases.length > 0;
-  const autoSolve = useMemo(() => {
-    if (!ready || "error" in cube || !hasBase || !categories.length) return null;
-    const key = JSON.stringify([cube.inputFacelets, targets, categories, limit, timeoutMs]);
-    return {
-      key,
-      request: { mode: "solve" as const, cube, bottoms: targets, categories, limit, timeoutMs },
-    };
-  }, [ready, cube, hasBase, targets, categories, limit, timeoutMs]);
+  const canSolve = bases.length > 0 && categories.length > 0;
 
-  function invalidate() {
+  function invalidate(cancelled = false) {
     requestSequence.current += 1;
-    if (pending) {
-      worker.current?.terminate();
-      worker.current = null;
-    }
-    activeSolveKey.current = null;
-    lastAutoSolveKey.current = null;
-    cancelledSolveKey.current = null;
+    if (pending) stopWorker();
     setPending(null);
-    setReply(null);
+    setReply(cancelled ? { type: "cancelled" } : null);
   }
 
   function updateInput(entry: Entry) {
@@ -99,7 +87,8 @@ export default function F2LSolverView() {
     updateInput({ value });
   }
   function chooseCross(item?: CrossCandidate) {
-    updateInput({ value, cross: item?.algorithm, autoBottom: item?.bottom });
+    if (autoBottom === item?.bottom && entries[mode].cross === item?.algorithm) return;
+    updateInput(crossEntry(value, item));
   }
   function changeFilter(next: CrossFilter) {
     setFilter(next);
@@ -119,31 +108,16 @@ export default function F2LSolverView() {
     const keep = (entry: Entry) => entry.autoBottom && !next.includes(entry.autoBottom) ? { value: entry.value } : entry;
     setEntries({ scramble: keep(entries.scramble), facelets: keep(entries.facelets) });
   }
-  function cancel() {
-    if (pending === "solve" && activeSolveKey.current) cancelledSolveKey.current = activeSolveKey.current;
-    requestSequence.current += 1;
-    activeSolveKey.current = null;
-    worker.current?.terminate();
-    worker.current = null;
-    setPending(null);
-    setReply(null);
-  }
-  function run(request: WorkerInput, solveKey?: string) {
-    if (pending) {
-      worker.current?.terminate();
-      worker.current = null;
-    }
+  const run = useCallback((request: WorkerInput) => {
+    if (pending) stopWorker();
     const requestId = ++requestSequence.current;
-    activeSolveKey.current = request.mode === "solve" ? solveKey ?? null : null;
     setPending(request.mode);
     setReply(null);
-    const payload = { ...request, requestId } as WorkerRequest;
+    const payload: WorkerRequest = { ...request, requestId };
     function fail() {
       if (requestSequence.current !== requestId) return;
-      worker.current?.terminate();
-      worker.current = null;
+      stopWorker();
       requestSequence.current += 1;
-      activeSolveKey.current = null;
       setPending(null);
       setReply({ requestId, type: "error", stage: request.mode === "random" ? "scrambleError" : "solver" });
     }
@@ -151,16 +125,16 @@ export default function F2LSolverView() {
       const instance = worker.current ??= new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
       instance.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (worker.current !== instance || data.requestId !== requestSequence.current) return;
-        if (data.type === "scrambled") changePosition(data.scramble);
-        else if (data.type === "cross") {
+        if (data.type === "scrambled") {
+          setCandidates(null);
+          setEntries((current) => ({ ...current, [mode]: { value: data.scramble } }));
+        } else if (data.type === "cross") {
           setCandidates(data.candidates);
           const [first] = matchingCrosses(data.candidates, filter);
-          if (first || autoBottom) chooseCross(first);
+          setEntries((current) => first || current[mode].autoBottom
+            ? { ...current, [mode]: crossEntry(current[mode].value, first) } : current);
         } else setReply(data);
-        if (data.type !== "search-progress" && data.type !== "catalog-progress" && data.requestId === requestSequence.current) {
-          activeSolveKey.current = null;
-          setPending(null);
-        }
+        if (data.type !== "search-progress" && data.type !== "catalog-progress") setPending(null);
       };
       instance.onerror = () => {
         if (worker.current === instance) fail();
@@ -169,18 +143,18 @@ export default function F2LSolverView() {
     } catch {
       fail();
     }
-  }
-  const runRef = useRef(run);
-  runRef.current = run;
+  }, [filter, mode, pending, stopWorker]);
+
+  // A result, error or explicit cancellation stays put until the input or settings change.
   useEffect(() => {
-    if (dialog || !autoSolve || autoSolve.key === lastAutoSolveKey.current || autoSolve.key === cancelledSolveKey.current) return;
+    if (dialog || pending || reply || !canSolve || "error" in cube) return;
+    const sequence = requestSequence.current;
     const timer = window.setTimeout(() => {
-      if (dialogRef.current?.open) return;
-      lastAutoSolveKey.current = autoSolve.key;
-      runRef.current(autoSolve.request, autoSolve.key);
+      if (sequence !== requestSequence.current || dialogRef.current?.open) return;
+      run({ mode: "solve", cube, bottoms: targets, categories, limit, timeoutMs });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [dialog, autoSolve]);
+  }, [dialog, pending, reply, canSolve, cube, targets, categories, limit, timeoutMs, run]);
   function changeMode(next: Mode) {
     if (next === mode) return;
     if (next === "facelets" && ready && !("error" in cube) && importedFacelets.current !== cube.inputFacelets) {
@@ -193,6 +167,7 @@ export default function F2LSolverView() {
   }
   function paintSticker(index: number) {
     const current = value.length === 54 ? value : SOLVED_FACELETS;
+    if (current[index] === paint) return;
     changePosition(current.slice(0, index) + paint + current.slice(index + 1));
   }
   function changeCategories(next: CategoryId[]) {
@@ -217,7 +192,7 @@ export default function F2LSolverView() {
 
   return <div className={styles.page}>
     <h1>{t("shell.route.tool-f2l-solver")}</h1>
-    <fieldset className={styles.workbench}>
+    <fieldset className={styles.workbench} disabled={pending === "random" || pending === "cross"}>
       <div className={styles.input}>
         <div className={styles.row}>
           <div className={styles.segment}>
@@ -236,7 +211,7 @@ export default function F2LSolverView() {
             style={{ backgroundColor: color(face) }} onClick={() => setPaint(face)}>{face === paint ? <FiCheck /> : face}</button>)}
         </div> : <div className={styles.random} role="group" aria-label={copy.random}>
           <span><FiShuffle />{copy.random}</span>
-          <div>{SCRAMBLES.map(([name, solvedSlots]) => <button key={name} type="button" disabled={pending === "random"} onClick={() => run({
+          <div>{SCRAMBLES.map(([name, solvedSlots]) => <button key={name} type="button" onClick={() => run({
             mode: "random", bottom: bottoms[Math.floor(Math.random() * bottoms.length)], solvedSlots,
             previousFacelets: "error" in start ? undefined : start.facelets,
           })}>{name}</button>)}</div>
@@ -249,7 +224,11 @@ export default function F2LSolverView() {
             {candidates && <button type="button" onClick={() => setDialog("candidates")}>
               {copy.candidates} · {candidates.length}
             </button>}
-            <button type="button" disabled={!ready} onClick={() => ready && run({ mode: "cross", cube: start, bottoms })}>
+            <button type="button" disabled={!ready || pending !== null} onClick={() => {
+              if (!ready) return;
+              setCandidates(null);
+              run({ mode: "cross", cube: start, bottoms });
+            }}>
               <FiPlus />{copy.solveCross}
             </button>
           </div>
@@ -299,13 +278,13 @@ export default function F2LSolverView() {
         </div>}
       </div>
     </dialog>
-    <div className={styles.actions}>
-      {busy && <button type="button" onClick={cancel}><FiX />{pending === "random" ? copy.cancelScramble : copy.cancel}</button>}
+    {(busy || problem) && <div className={styles.actions}>
+      {busy && <button type="button" onClick={() => invalidate(true)}><FiX />{pending === "random" ? copy.cancelScramble : copy.cancel}</button>}
       {busy && <span role="status">{pending === "random" ? copy.generating : pending === "cross" ? copy.solvingCross : reply?.type === "search-progress"
         ? `${copy.searching} ${reply.progress.direction}/${reply.progress.totalDirections} · ${reply.progress.bottom}/${reply.progress.front}`
         : reply?.type === "catalog-progress" ? `${copy.loading} ${CATEGORY_NAMES[reply.progress.category]} ${reply.progress.done}/${reply.progress.total}` : copy.loading}</span>}
       {!busy && problem && <span className={missingCross && !cross ? undefined : styles.error} role="alert">{problem}</span>}
-    </div>
+    </div>}
     {reply?.type === "result" && <SolverResults result={reply.result} skipped={reply.skipped} copy={copy} cross={cross.trim()} />}
   </div>;
 }

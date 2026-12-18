@@ -60,32 +60,74 @@ try {
   await scrambleInput.waitFor();
   await page.waitForFunction(() => document.documentElement.lang === "zh-CN" && document.documentElement.classList.contains("light"));
   assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /F2L/);
+  const solverDialog = page.locator('dialog[aria-labelledby="f2l-dialog-title"]');
+  const settingsButton = page.getByRole("button", { name: "求解设置", exact: true });
   const bottomPicker = page.getByRole("group", { name: "底色", exact: true });
-  const pick = (name) => bottomPicker.getByRole("button", { name, exact: true }).click();
+  const dialogTitle = solverDialog.locator("#f2l-dialog-title");
+  const closeSolverDialog = async () => {
+    if (await solverDialog.evaluate((element) => element.open)) {
+      await solverDialog.getByRole("button", { name: "完成", exact: true }).click();
+      await solverDialog.waitFor({ state: "hidden" });
+    }
+  };
+  const openSettings = async () => {
+    if (await solverDialog.evaluate((element) => element.open)) {
+      if (await dialogTitle.innerText() === "求解设置") return;
+      await closeSolverDialog();
+    }
+    await settingsButton.click();
+    await bottomPicker.waitFor();
+  };
+  const openCandidates = async () => {
+    if (await solverDialog.evaluate((element) => element.open)) {
+      if (await dialogTitle.innerText() === "十字候选") return;
+      await closeSolverDialog();
+    }
+    await page.getByRole("button", { name: /十字候选/ }).click();
+    await filters.waitFor();
+  };
+  const pick = async (name) => {
+    await closeSolverDialog();
+    await openSettings();
+    await bottomPicker.getByRole("button", { name, exact: true }).click();
+    await closeSolverDialog();
+  };
   const filters = page.getByRole("group", { name: "十字候选", exact: true });
-  const filterStage = (name) => filters.getByRole("button", { name, exact: true }).click();
+  const filterStage = async (name) => {
+    await openCandidates();
+    await filters.getByRole("button", { name, exact: true }).click();
+  };
   const shortPair = filters.getByRole("checkbox", { name: "可接 3–4 步 F2L" });
   const options = page.getByRole("region", { name: "十字候选" });
   const cards = options.getByRole("button");
   const activeCard = options.getByRole("button", { pressed: true });
-  const cardColors = async () => new Set(await cards.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()[0])));
+  const cardColors = async () => {
+    await openCandidates();
+    return new Set(await cards.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()[0])));
+  };
   const sample = "D2 F' R2 U' R U F L2 B D2 R2 B' U D2 L2 F2 U2 F2 L'";
-  const preview = page.getByRole("group", { name: /3D 魔方/ }).first();
-  const solve = page.getByRole("button", { name: "求解 F2L" });
+  const preview = page.locator('fieldset').filter({ has: page.locator('#f2l-cross') }).getByRole("group", { name: /3D 魔方/ });
+  const routes = page.locator("article[data-direction]");
+  const solveButton = page.getByRole("button", { name: "求解 F2L" });
+  assert.equal(await solveButton.count(), 0, "F2L starts automatically without a solve button");
   const random = page.getByRole("group", { name: "csTimer 随机打乱" });
-  const idle = page.locator('textarea[aria-label="打乱"]:enabled');
   async function fillCross() {
+    await closeSolverDialog();
     const before = await scrambleInput.inputValue();
     await solveCross.click();
-    await idle.waitFor();
+    await page.getByRole("button", { name: /十字候选/ }).waitFor();
     assert.equal(await scrambleInput.inputValue(), before);
     return crossInput.inputValue();
   }
   async function generate(stage, bottom) {
+    await closeSolverDialog();
     const previous = await scrambleInput.inputValue();
     const previousState = await preview.getAttribute("data-facelets");
     await random.getByRole("button", { name: stage, exact: true }).click();
-    await idle.waitFor();
+    await page.waitForFunction((old) => {
+      const input = [...document.querySelectorAll("textarea")].find((item) => item.getAttribute("aria-label") === "打乱");
+      return input && input.value !== old;
+    }, previous);
     const scramble = await scrambleInput.inputValue();
     assert.equal(await crossInput.inputValue(), "", "a new scramble clears the cross");
     assert.match(scramble, /^[URFDLB][2']?( [URFDLB][2']?)+$/);
@@ -94,40 +136,89 @@ try {
     assert.notEqual(state, previousState);
     assert.equal(state[31], bottom);
     assert.ok((await page.locator('[class*="stage"] span').allTextContents()).includes(`${bottom} · ${stage}`));
-    assert.ok(await solve.isEnabled());
   }
   assert.ok(await solveCross.isDisabled());
   await scrambleInput.fill("R ?");
   assert.ok(await solveCross.isDisabled());
+  const scramble = "R U' R' L' U L R' U R L U' L'"; // D-only cross
+  const unsolved = "R U R' F D B";
+  const cancel = page.getByRole("button", { name: "取消搜索", exact: true });
+  await scrambleInput.fill(unsolved);
+  await page.waitForTimeout(400); // Longer than the input debounce.
+  assert.equal(dataResponses.length, 0, "an invalid or missing cross does not load the catalogs");
+
+  // Keep the first catalog request pending so cancellation is testable on fast machines.
+  const catalogs = "**/f2l-solver/data/*.json";
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await context.route(catalogs, async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await scrambleInput.fill(scramble);
+    await cancel.waitFor();
+    assert.ok(await scrambleInput.isEditable() && await crossInput.isEditable());
+    await cancel.click();
+    await openSettings();
+    await closeSolverDialog();
+    await page.waitForTimeout(400);
+    assert.equal(await cancel.count(), 0, "closing settings does not restart a cancelled search");
+    assert.equal(await routes.count(), 0);
+  } finally {
+    release();
+    await context.unroute(catalogs);
+  }
+  await crossInput.fill("U");
+  await crossInput.fill("?");
+  await page.getByRole("alert").filter({ hasText: "十字解法无效" }).waitFor();
+  await crossInput.fill("");
+  await routes.first().waitFor({ timeout: 90000 });
+  assert.equal(await solveButton.count(), 0, "a valid cross directly produces F2L routes");
+  assert.ok(await routes.evaluateAll((items) => items.every((item) => item.dataset.direction.startsWith("D/"))));
+  const previousScramble = await scrambleInput.inputValue();
   await random.getByRole("button", { name: "3×3", exact: true }).click();
-  await idle.waitFor();
+  await page.waitForFunction((old) => {
+    const input = [...document.querySelectorAll("textarea")].find((item) => item.getAttribute("aria-label") === "打乱");
+    return input && input.value !== old;
+  }, previousScramble);
   assert.match(await scrambleInput.inputValue(), /^[URFDLB][2']?( [URFDLB][2']?)+$/);
   assert.equal(await crossInput.inputValue(), "");
   await fillCross();
-  assert.ok(await solve.isEnabled());
-  const unsolved = "R U R' F D B";
   await scrambleInput.fill(unsolved);
   assert.equal(await crossInput.inputValue(), "");
-  assert.ok(await solve.isDisabled());
+  assert.equal(await routes.count(), 0, "no result is shown until the scramble has a cross");
+  await openSettings();
   const categories = await page.getByRole("group", { name: "公式库" }).getByRole("checkbox").all();
   assert.equal(categories.length, 6);
   for (const checkbox of categories) await checkbox.uncheck();
+  await closeSolverDialog();
   const auto = await fillCross();
   assert.match(auto, /^[URFDLB][2']?( [URFDLB][2']?)*$/);
-  assert.ok(await solve.isDisabled(), "cross solving is independent of the formula sets");
+  await page.getByRole("alert").filter({ hasText: "请至少选择一个公式库" }).waitFor();
+  assert.equal(await cancel.count(), 0);
+  assert.equal(await routes.count(), 0, "the search waits until a formula category is enabled");
+  await openSettings();
   for (const checkbox of categories) await checkbox.check();
-  assert.ok(await solve.isEnabled());
+  await closeSolverDialog();
+  await routes.first().waitFor({ timeout: 90000 });
   const chosen = (await preview.getAttribute("data-facelets"))[31];
   assert.ok((await page.locator('[class*="stage"] span').allTextContents()).some((s) => s.startsWith(`${chosen} ·`)));
   assert.equal(await fillCross(), auto, "the automatic cross is recalculated from the original scramble");
+  await routes.first().waitFor();
+  await openCandidates();
+  await activeCard.click();
+  await solverDialog.waitFor({ state: "hidden" });
+  assert.ok(await routes.count() > 0, "picking the current cross preserves the results");
   await pick(chosen === "D" ? "白色 U" : "黄色 D");
   assert.equal(await crossInput.inputValue(), "", "a new bottom discards an incompatible automatic cross");
   await pick("黄色 D");
   await crossInput.fill("Q ?");
   await page.getByRole("alert").filter({ hasText: "十字解法无效" }).waitFor();
-  assert.ok(await solve.isDisabled());
+  assert.equal(await routes.count(), 0);
   const fixedCross = await fillCross();
-  assert.ok(fixedCross && await solve.isEnabled(), "auto solve can replace invalid manual moves");
+  assert.ok(fixedCross, "auto cross can replace invalid manual moves");
+  await routes.first().waitFor({ timeout: 90000 });
   const afterCross = await preview.getAttribute("data-facelets");
   await stickerTab.click();
   assert.equal(await stickerInput.inputValue(), afterCross, "the editor imports the post-cross state");
@@ -144,7 +235,7 @@ try {
   assert.equal(await preview.getAttribute("data-facelets"), afterCross);
   await scrambleTab.click();
   await crossInput.fill(fixedCross);
-  assert.ok(await solve.isEnabled());
+  await routes.first().waitFor({ timeout: 90000 });
   await pick("白色 U");
   assert.equal(await crossInput.inputValue(), fixedCross, "selecting a bottom keeps manual moves");
   for (const name of ["白色 U", "红色 R", "绿色 F", "黄色 D", "橙色 L", "蓝色 B"]) {
@@ -155,7 +246,7 @@ try {
   await generate("Cross", "D");
   await generate("Cross", "D");
   assert.equal(await fillCross(), "", "a complete cross needs zero moves");
-  assert.ok(await solve.isEnabled());
+  await routes.first().waitFor({ timeout: 90000 });
 
   await pick("六色底");
   await scrambleInput.fill(sample);
@@ -163,15 +254,17 @@ try {
   assert.deepEqual(await cardColors(), new Set("URFDLB"));
   await pick("双色底");
   assert.equal(await cards.count(), 0, "changing the color range clears old candidates");
+  await openSettings();
   const firstColor = bottomPicker.getByRole("combobox", { name: "底色 1" });
   const secondColor = bottomPicker.getByRole("combobox", { name: "底色 2" });
   assert.deepEqual([await firstColor.inputValue(), await secondColor.inputValue()], ["D", "U"]);
   assert.ok(await firstColor.locator('option[value="U"]').isDisabled());
   assert.ok(await secondColor.locator('option[value="D"]').isDisabled());
+  await closeSolverDialog();
   await fillCross();
   assert.deepEqual(await cardColors(), new Set("DU"));
   const stages = ["Cross", "X-Cross", "XX-Cross", "XXX-Cross"];
-  assert.deepEqual(new Set((await cards.locator("b").allTextContents()).slice(0, 4)), new Set(stages));
+  assert.deepEqual(new Set(await cards.locator("b").allTextContents()), new Set(stages));
   assert.equal(await crossInput.inputValue(), await activeCard.locator("code").first().textContent());
   const order = options.getByRole("combobox");
   await order.selectOption("moves");
@@ -181,6 +274,11 @@ try {
   const hands = (await cards.allTextContents()).map((text) => Number(text.match(/(\d+)\/100/)[1]));
   assert.deepEqual(hands, [...hands].sort((a, b) => b - a));
   await order.selectOption("recommended");
+  const costs = await cards.evaluateAll((nodes) => nodes.map((node) => {
+    const [cross, next] = node.querySelectorAll("code");
+    return cross.textContent.split(" ").length + (next?.textContent.split(" ").length ?? 4);
+  }));
+  assert.deepEqual(costs, [...costs].sort((a, b) => a - b), "recommendations include the short continuation");
   for (const [i, stage] of ["Cross", "XC", "XXC", "XXXC"].entries()) {
     await filterStage(stage);
     assert.deepEqual(new Set(await cards.locator("b").allTextContents()), new Set([stages[i]]));
@@ -192,38 +290,42 @@ try {
   assert.ok(await cards.evaluateAll((nodes) => nodes.every((node) => node.querySelectorAll("code").length === 2)));
   const nextMoves = await cards.evaluateAll((nodes) => nodes.map((node) => node.querySelectorAll("code")[1].textContent.split(" ").length));
   assert.deepEqual(new Set(nextMoves), new Set([3, 4]));
+  await closeSolverDialog();
   await crossInput.fill("R2");
   await filterStage("XXC");
   assert.equal(await crossInput.inputValue(), "R2", "filtering does not overwrite manual moves");
   assert.equal(await activeCard.count(), 0);
+  const pickedAlgorithm = await cards.first().locator("code").first().textContent();
   await cards.first().click();
-  assert.equal(await crossInput.inputValue(), await activeCard.locator("code").first().textContent());
+  assert.equal(await crossInput.inputValue(), pickedAlgorithm);
   assert.equal(await scrambleInput.inputValue(), sample);
+  await openCandidates();
   await shortPair.uncheck();
   await filterStage("全部");
+  await openSettings();
   await firstColor.selectOption("R");
   await secondColor.selectOption("F");
+  await closeSolverDialog();
   await fillCross();
   assert.deepEqual(await cardColors(), new Set("RF"), "dual choices need not be opposite colors");
   await pick("单色底");
   await pick("黄色 D");
   await scrambleInput.fill("R U' R'");
-  await filterStage("XC");
   assert.equal(await fillCross(), "");
+  await filterStage("XC");
   await page.getByText(/没有找到符合条件的候选/).waitFor();
   await filterStage("XXXC");
   assert.equal(await activeCard.locator("code").first().textContent(), "—", "restore zero-move cross after empty results");
   assert.equal(await activeCard.locator("code").last().textContent(), "R U R'");
   await filterStage("全部");
-  assert.equal(dataResponses.length, 0, "random scrambles and automatic crosses do not load the formula catalogs");
-  // Use a known D-only cross for deterministic camera and route assertions.
-  const scramble = "R U' R' L' U L R' U R L U' L'";
+  await closeSolverDialog();
+  assert.ok(dataResponses.some(({ status }) => status === 200), "an existing cross automatically loads the formula catalogs");
   await scrambleInput.fill(scramble);
   const original = await preview.getAttribute("data-facelets");
   await pick("白色 U");
   assert.equal((await preview.getAttribute("data-facelets"))[31], "U");
   assert.equal(await scrambleInput.inputValue(), scramble);
-  assert.ok(await solve.isDisabled());
+  assert.equal(await routes.count(), 0);
   await page.getByRole("alert").filter({ hasText: "所选底色的十字" }).waitFor();
   await pick("黄色 D");
   const fixed = page.getByRole("button", { name: "固定底面", exact: true }).first();
@@ -273,7 +375,9 @@ try {
   await fixed.click();
   assert.deepEqual(await readView(preview), orbit, "relocking restores the last fixed side and tilt");
   assert.equal(await preview.getAttribute("data-facelets"), original);
+  await openSettings();
   assert.equal(await bottomPicker.getByRole("button", { name: "黄色 D" }).getAttribute("aria-pressed"), "true");
+  await closeSolverDialog();
   await preview.press("Home");
   assert.deepEqual(await readView(preview), home);
   await free.click();
@@ -304,13 +408,15 @@ try {
   assert.deepEqual(await readView(preview), home);
   assert.equal(await preview.getAttribute("data-facelets"), original);
   assert.equal(await scrambleInput.inputValue(), scramble);
+  await openSettings();
   await page.getByLabel("最多路线").selectOption("8");
+  await closeSolverDialog();
+  await routes.first().waitFor();
+  assert.ok(await routes.count() <= 8, "changing the route limit refreshes the search automatically");
   await pick("黄色 D");
   await scrambleInput.fill(`${scramble} R`);
   assert.equal(await fillCross(), "R'");
   assert.equal(await preview.getAttribute("data-facelets"), original);
-  await solve.click();
-  const routes = page.locator("article[data-direction]");
   await routes.first().waitFor({ timeout: 90000 });
   assert.ok(workers.some((worker) => new URL(worker).origin === new URL(origin).origin), "search runs in a real same-origin worker");
   assert.equal(new Set(dataResponses.filter(({ status }) => status === 200).map(({ url }) => new URL(url).pathname)).size, 6,
@@ -396,13 +502,17 @@ try {
   assert.deepEqual(await readView(replayScene), replayOrbit);
   await freeReplay.click();
   // Check responsive overflow while routes and their controls are visible, in both themes.
+  await openSettings();
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 960 });
-    assert.ok(await bottomPicker.getByRole("button").evaluateAll((items) => items.every((el) => el.offsetWidth >= 32)),
+    assert.ok(await bottomPicker.getByRole("button").evaluateAll((items) => items.length > 0 && items.every((el) => el.offsetWidth >= 32)),
       `bottom buttons remain easy to tap at ${width}px`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false,
       `no horizontal overflow at ${width}px`);
+    assert.ok(await solverDialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      `settings dialog does not overflow at ${width}px`);
   }
+  await closeSolverDialog();
   await page.getByRole("button", { name: "外观" }).click();
   await page.getByRole("button", { name: "深色", exact: true }).click();
   await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
@@ -430,24 +540,24 @@ try {
 
   await crossInput.fill("R' U");
   assert.equal(await routes.count(), 0, "editing the cross clears stale routes");
-  assert.ok(await solve.isEnabled());
-  await solve.click();
-  await routes.first().waitFor();
+  await routes.first().waitFor({ timeout: 90000 });
   await generate("X-Cross", "D");
   assert.equal(await routes.count(), 0, "a new scramble clears stale routes");
   await pick("双色底");
   await scrambleInput.fill(sample);
+  await fillCross();
   await filterStage("XXXC");
   await shortPair.check();
-  await fillCross();
   for (const color of ["D", "U"]) {
+    await openCandidates();
     const option = cards.filter({ hasText: new RegExp(`^${color}`) }).first();
+    const algorithm = await option.locator("code").first().textContent();
     await option.click();
+    await solverDialog.waitFor({ state: "hidden" });
     assert.equal(await routes.count(), 0, "changing candidates discards the previous F2L search");
-    assert.equal(await crossInput.inputValue(), await option.locator("code").first().textContent());
+    assert.equal(await crossInput.inputValue(), algorithm);
     assert.equal((await preview.getAttribute("data-facelets"))[31], color);
-    await solve.click();
-    await routes.first().waitFor();
+    await routes.first().waitFor({ timeout: 90000 });
     assert.deepEqual(new Set(await routes.evaluateAll((items) => items.map((route) => route.dataset.direction[0]))), new Set([color]));
     await firstRoute.getByRole("button", { name: "复制完整路线" }).click();
     assert.ok((await page.evaluate(() => navigator.clipboard.readText())).startsWith(await crossInput.inputValue()));
@@ -462,8 +572,7 @@ try {
   await scrambleInput.fill(multiCross);
   const raw = await preview.getAttribute("data-facelets");
   await pick("白色 U");
-  await solve.click();
-  await routes.first().waitFor();
+  await routes.first().waitFor({ timeout: 90000 });
   const selected = await routes.evaluateAll((items) => items.map((route) => route.dataset.direction));
   assert.deepEqual(new Set(selected), new Set(["U/F", "U/R", "U/L", "U/B"]));
   await pick("绿色 F");
@@ -471,8 +580,7 @@ try {
   await stickerTab.click();
   assert.equal(await stickerInput.inputValue(), raw);
   assert.equal((await preview.getAttribute("data-facelets"))[31], "F");
-  await solve.click();
-  await routes.first().waitFor();
+  await routes.first().waitFor({ timeout: 90000 });
   assert.deepEqual(new Set(await routes.evaluateAll((items) => items.map((route) => route.dataset.direction))),
     new Set(["F/U", "F/R", "F/L", "F/D"]));
   await page.getByRole("button", { name: "B", exact: true }).click();
@@ -497,7 +605,7 @@ try {
   assert.ok(await solveCross.isDisabled());
   assert.deepEqual(pageErrors, [], "no uncaught page errors");
   assert.deepEqual(consoleErrors.filter((text) => /hydration|uncaught|cannot read properties/i.test(text)), [], "no hydration or runtime console errors");
-  console.log("F2L solver browser checks passed: csTimer scrambles, single/dual/six bottoms, Cross through XXXC, short insertions, manual edits, full route copying, worker/catalogs, four fronts, cameras, scoring, sources, replay, sticker editing, themes and responsive widths.");
+  console.log("F2L solver browser checks passed: automatic search, cancellation and recovery, csTimer scrambles, single/dual/six bottoms, Cross through XXXC, short insertions, manual edits, full route copying, worker/catalogs, four fronts, cameras, scoring, sources, replay, sticker editing, themes and responsive widths.");
 } finally {
   await context.close();
   await browser.close();
