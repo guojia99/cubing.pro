@@ -1,6 +1,5 @@
 import { useState, type CSSProperties } from "react";
 import { FiMove } from "react-icons/fi";
-import { LuMoveHorizontal } from "react-icons/lu";
 import { CameraActions, CameraModes, useCubeCamera } from "@/components/puzzles/CubeCamera";
 import { CubeNet, color } from "./CubeNet";
 import { FACES, type Face, type TurnFrame } from "./engine/cube";
@@ -59,7 +58,7 @@ function CubeDisplay({ facelets, copy, editing, motion, display, setDisplay }: P
   return <div className={styles.viewer}>
     {showNet ? <CubeNet facelets={facelets} /> : <div className={styles.scene} {...camera.scene}
       aria-label={`${copy.cube} · ${camera.description}`} data-facelets={facelets}>
-      <div className={styles.cube} data-cube-view="" style={{ transform: camera.transform }}>
+      <div className={styles.cube} data-cube-view="" style={camera.cubeStyle}>
         <Layers facelets={facelets} motion={motion} />
       </div>
     </div>}
@@ -72,7 +71,7 @@ function CubeDisplay({ facelets, copy, editing, motion, display, setDisplay }: P
     </div>
     {!showNet && <div className={styles.viewTools}>
       <div className={styles.viewActions}><CameraActions camera={camera} className={styles.icon} /></div>
-      <span>{free ? <FiMove /> : <LuMoveHorizontal />}{camera.hint}</span>
+      <span><FiMove />{camera.hint}</span>
     </div>}
   </div>;
 }

@@ -40,7 +40,7 @@ const messages = {
   "puzzleExtra.speed": ["播放速度", "Playback speed", "再生速度", "播放速度", "재생 속도", "Vitesse de lecture", "Velocidad de reproducción"],
   "puzzleExtra.fixedBottom": ["固定底面", "Fixed bottom", "底面固定", "固定底面", "밑면 고정", "Base fixe", "Base fija"],
   "puzzleExtra.freeView": ["自由视角", "Free view", "自由視点", "自由視角", "자유 시점", "Vue libre", "Vista libre"],
-  "puzzleExtra.dragHorizontal": ["左右拖动", "Drag left or right", "左右にドラッグ", "左右拖動", "좌우로 드래그", "Glisser horizontalement", "Arrastra a los lados"],
+  "puzzleExtra.dragFixed": ["左右旋转，上下微调", "Drag to turn or tilt slightly", "左右に回転・上下に微調整", "左右旋轉，上下微調", "좌우 회전, 상하 미세 조절", "Glisser pour tourner ou incliner un peu", "Arrastra para girar o inclinar un poco"],
   "puzzleExtra.drag": ["拖动旋转", "Drag to rotate", "ドラッグで回転", "拖動旋轉", "드래그로 회전", "Glisser pour tourner", "Arrastra para girar"],
   "puzzleExtra.rollLeft": ["逆时针旋转视角", "Roll view counterclockwise", "視点を反時計回りに回転", "逆時針旋轉視角", "시점 반시계 방향 회전", "Incliner la vue vers la gauche", "Girar la vista a la izquierda"],
   "puzzleExtra.rollRight": ["顺时针旋转视角", "Roll view clockwise", "視点を時計回りに回転", "順時針旋轉視角", "시점 시계 방향 회전", "Incliner la vue vers la droite", "Girar la vista a la derecha"],

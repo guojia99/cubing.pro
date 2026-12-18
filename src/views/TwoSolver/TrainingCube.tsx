@@ -31,7 +31,7 @@ export default function TrainingCube({ stickers, onTurn, free, setFree }: {
       <div className={styles.cameraActions}><CameraActions camera={camera} className={styles.toggle} /></div>
     </div>
     <div className={styles.scene} data-training-cube="" {...camera.scene} aria-label={`${t("two.score.cube")} · ${camera.description}`}>
-      <div className={styles.cube} data-cube-view="" style={{ transform: camera.transform }}>
+      <div className={styles.cube} data-cube-view="" style={camera.cubeStyle}>
         {faces.map(([face, rotation, positions]) => <button type="button" className={styles.face} key={face} data-face={face}
           style={{ transform: `${rotation} translateZ(calc(var(--edge) / 2))` }} aria-label={face + suffix}
           onClick={e => { if (e.detail === 0) onTurn(face + suffix); }}>

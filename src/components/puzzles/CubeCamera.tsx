@@ -6,25 +6,31 @@ import { useI18n } from "@/contexts/I18nProvider";
 import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 
 const homeYaw = -34;
+const homePitch = -28;
+// A fixed bottom stays upright, but can tilt just past level to reveal D.
+const minPitch = -45, maxPitch = 15;
 type Drag = { id: number; x: number; y: number; target: Element; moved: boolean };
 
 /** Only the view rotates. A tap can perform a puzzle move, a drag never does. */
 export function useCubeCamera(free: boolean, setFree: (free: boolean) => void, onTap?: (target: Element, shift: boolean) => void) {
   const { locale } = useI18n();
   const [yaw, setYaw] = useState(homeYaw);
+  const [pitch, setPitch] = useState(homePitch);
   const [freeView, setFreeView] = useState<DOMMatrixReadOnly | null>(null);
   const drag = useRef<Drag | null>(null);
-  const fixedView = `rotateX(-28deg) rotateY(${yaw}deg)`;
+  const fixedView = `rotateX(${pitch}deg) rotateY(${yaw}deg)`;
   const fixedLabel = extra(locale, "puzzleExtra.fixedBottom");
   const freeLabel = extra(locale, "puzzleExtra.freeView");
-  const hint = extra(locale, free ? "puzzleExtra.drag" : "puzzleExtra.dragHorizontal");
+  const hint = extra(locale, free ? "puzzleExtra.drag" : "puzzleExtra.dragFixed");
 
   function reset() {
     setYaw(homeYaw);
+    setPitch(homePitch);
     setFreeView(null);
   }
   function rotate(x: number, y: number, z: number) {
     if (!free) {
+      if (x) setPitch((angle) => Math.max(minPitch, Math.min(maxPitch, angle + x)));
       if (y) setYaw((angle) => (angle + y) % 360);
       return;
     }
@@ -39,22 +45,25 @@ export function useCubeCamera(free: boolean, setFree: (free: boolean) => void, o
     const current = drag.current;
     if (current?.id !== event.pointerId) return;
     const dx = event.clientX - current.x, dy = event.clientY - current.y;
-    // Even an ignored vertical gesture in fixed mode must suppress a tap.
+    // Dragging against a pitch limit must still suppress a tap.
     if (!current.moved && onTap && Math.hypot(dx, dy) <= 6) return;
     current.moved = true;
-    rotate(-dy * .65, dx * .65, 0);
+    rotate(-dy * (free ? .65 : .4), dx * .65, 0);
     current.x = event.clientX;
     current.y = event.clientY;
   }
+  // On touch screens, drag the cube to tilt it; swipe the margins to scroll.
+  const cubeStyle = { transform: freeView?.toString() ?? fixedView, touchAction: "none" };
   const scene: HTMLAttributes<HTMLDivElement> = {
     role: "group", tabIndex: 0, style: { touchAction: free ? "none" : "pan-y" },
     onKeyDown(event) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (!free && !["Home", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      if (!free && !["Home", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+      const pitchStep = free ? 15 : 5;
       switch (event.key) {
         case "Home": reset(); break;
-        case "ArrowUp": rotate(15, 0, 0); break;
-        case "ArrowDown": rotate(-15, 0, 0); break;
+        case "ArrowUp": rotate(pitchStep, 0, 0); break;
+        case "ArrowDown": rotate(-pitchStep, 0, 0); break;
         case "ArrowLeft": rotate(0, -15, 0); break;
         case "ArrowRight": rotate(0, 15, 0); break;
         case "q": case "Q": rotate(0, 0, -15); break;
@@ -65,6 +74,7 @@ export function useCubeCamera(free: boolean, setFree: (free: boolean) => void, o
     },
     onPointerDown(event) {
       if (!event.isPrimary || event.button !== 0) return;
+      if (!free && event.pointerType === "touch" && event.target === event.currentTarget) return;
       drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target as Element, moved: false };
       event.currentTarget.setPointerCapture(event.pointerId);
     },
@@ -82,7 +92,7 @@ export function useCubeCamera(free: boolean, setFree: (free: boolean) => void, o
     if (!next) setFreeView(null);
     setFree(next);
   }
-  return { scene, transform: freeView?.toString() ?? fixedView, reset, rotate, free, selectMode,
+  return { scene, cubeStyle, reset, rotate, free, selectMode,
     fixedLabel, freeLabel, hint, description: `${free ? freeLabel : fixedLabel} · ${hint}` };
 }
 

@@ -88,7 +88,7 @@
   cursor: grab;
 }
 .scene:active { cursor: grabbing; }
-.cube { position: relative; width: calc(3 * var(--tile)); aspect-ratio: 1; pointer-events: none; }
+.cube { position: relative; width: calc(3 * var(--tile)); aspect-ratio: 1; }
 .cube, .turn { transform-style: preserve-3d; }
 .turn, .cut, .tile { position: absolute; inset: 0; }
 .turn { animation: twist 340ms ease-in-out; }

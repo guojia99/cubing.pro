@@ -32,7 +32,11 @@ function readView(scene) {
 }
 function assertOrbit(view, home) {
   assert.notEqual(view.m11, home.m11, "the visible sides change");
-  assert.deepEqual([view.m21, view.m22, view.m23], [home.m21, home.m22, home.m23], "the bottom normal stays fixed");
+  assert.deepEqual([view.m21, view.m22, view.m23], [home.m21, home.m22, home.m23], "horizontal orbit keeps the chosen tilt");
+}
+function pitch(view) {
+  assert.equal(view.m21, 0, "fixed-bottom view cannot roll");
+  return Math.round(Math.atan2(view.m23, view.m22) * 180 / Math.PI);
 }
 async function drag(scene, dx, dy) {
   await scene.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -95,9 +99,24 @@ try {
   assert.equal(await fixed.getAttribute("aria-pressed"), "true");
   assert.equal(await preview.evaluate((scene) => getComputedStyle(scene).touchAction), "pan-y");
   assert.equal(await rollRight.count(), 0);
+  await drag(preview, 0, -30);
+  const raised = await readView(preview);
+  assert.equal(raised.m11, home.m11, "a vertical drag keeps the same sides");
+  assert.ok(pitch(home) < pitch(raised) && pitch(raised) < 0, "a short drag raises the cube gradually");
+  await drag(preview, 0, -235);
+  assert.equal(pitch(await readView(preview)), 15, "a long drag only reveals a sliver of the bottom");
+  await preview.press("ArrowUp");
+  assert.equal(pitch(await readView(preview)), 15, "keyboard respects the upper limit");
   await drag(preview, 0, 235);
-  assert.deepEqual(await readView(preview), home, "vertical dragging cannot flip a fixed bottom");
-  for (const key of ["ArrowUp", "ArrowDown", "e", "q"]) {
+  assert.equal(pitch(await readView(preview)), -45, "dragging back cannot flip the cube");
+  await preview.press("ArrowDown");
+  assert.equal(pitch(await readView(preview)), -45);
+  await preview.press("Home");
+  await preview.press("ArrowUp");
+  assert.equal(pitch(await readView(preview)), pitch(home) + 5);
+  await preview.press("ArrowDown");
+  assert.deepEqual(await readView(preview), home);
+  for (const key of ["e", "q"]) {
     await preview.press(key);
     assert.deepEqual(await readView(preview), home, `fixed bottom ignores ${key}`);
   }
@@ -105,9 +124,10 @@ try {
   assertOrbit(await readView(preview), home);
   await preview.press("ArrowLeft");
   assert.deepEqual(await readView(preview), home);
-  await drag(preview, 120, 160);
+  await drag(preview, 120, 20);
   const orbit = await readView(preview);
-  assertOrbit(orbit, home);
+  assert.notEqual(orbit.m11, home.m11);
+  assert.ok(pitch(orbit) < pitch(home), "diagonal drag tilts and orbits without rolling");
   await free.click();
   assert.equal(await preview.evaluate((scene) => getComputedStyle(scene).touchAction), "none");
   assert.deepEqual(await readView(preview), orbit, "free viewing starts from the current side");
@@ -117,7 +137,7 @@ try {
   await drag(preview, 90, 0);
   assert.notEqual((await readView(preview)).m11, inverted.m11);
   await fixed.click();
-  assert.deepEqual(await readView(preview), orbit, "relocking restores the last fixed side");
+  assert.deepEqual(await readView(preview), orbit, "relocking restores the last fixed side and tilt");
   assert.equal(await preview.getAttribute("data-facelets"), original);
   assert.equal(await bottomPicker.getByRole("button", { name: "黄色 D" }).getAttribute("aria-pressed"), "true");
   await preview.press("Home");
@@ -186,9 +206,11 @@ try {
   const fixedReplay = firstRoute.getByRole("button", { name: "固定底面" });
   const freeReplay = firstRoute.getByRole("button", { name: "自由视角" });
   assert.equal(await fixedReplay.getAttribute("aria-pressed"), "true");
-  await drag(replayScene, 90, 90);
+  await drag(replayScene, 0, -30);
+  assert.deepEqual(await readView(replayScene), raised, "replay supports the same limited tilt");
+  await drag(replayScene, 90, 0);
   const replayOrbit = await readView(replayScene);
-  assertOrbit(replayOrbit, home);
+  assertOrbit(replayOrbit, raised);
   await freeReplay.click();
   assert.equal(await fixed.getAttribute("aria-pressed"), "true", "preview mode is independent of replay");
   await drag(replayScene, 0, 235);
