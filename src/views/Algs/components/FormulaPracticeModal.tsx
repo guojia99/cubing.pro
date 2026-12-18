@@ -142,13 +142,21 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     return groupFormulaItemsByCase(preferredAlgs);
   }, [open, cube, classId, flatAlgs, refreshVersion]);
   const selectedCases = useMemo(() => sourceAlgs.filter(item => selected.has(formulaKey(item))), [sourceAlgs, selected]);
-  const draft: PracticeSnapshot = { cube, classId, algs: selectedCases, mode, ...config, removeStartingAuf: removeInitialAuf };
+  // Catalog variants drive the picker, not the timer. Avoid persisting a second
+  // copy of every solution in the session while retaining custom metadata.
+  const sessionCases = useMemo(() => selectedCases.map(({ setName, groupName, alg }) => {
+    const snapshotAlg = { ...alg };
+    delete snapshotAlg.catalogVariants;
+    return { setName, groupName, alg: snapshotAlg };
+  }), [selectedCases]);
+  const draft: PracticeSnapshot = { cube, classId, algs: sessionCases, mode, ...config, removeStartingAuf: removeInitialAuf };
   const identity = snapshotIdentity(draft);
   const snapshotMatches = identity === state.identity;
   const locked = timer.isBlocked() || actionBusy;
   const slot = state.slots[state.index];
   const item = slot ? state.snapshot?.algs[slot.algIdx] : null;
   const { value: prepared, loading: setupBusy } = useFormulaSetup(open && snapshotMatches && view === "main" && Boolean(item), {
+    exactSetup: classId.startsWith("personal:") ? item?.alg.scrambles?.[0] : undefined,
     cube, classId, groupName: item?.groupName, formulas: item?.alg.algs ?? [], scrambles: item?.alg.scrambles, removeInitialAuf,
   });
   const scramble = prepared?.setup ?? "";
@@ -359,7 +367,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
   function renderRecords(list: FormulaPracticeRecord[], from: View) {
     return list.map((record) => <div className="fp-record" key={record.id}>
       <button type="button" className="fp-record-open" onClick={() => showDetail(record, from)} disabled={locked}>
-        {(record.algs[0] || record.scramble || record.image || formulaImages.get(record.formulaKey)) && <span className="fp-record-image" aria-hidden="true"><AlgsCubeDiagram cube={cube} classId={classId} setName={record.setName} groupName={record.groupName} formula={record.algs[0]} scramble={record.scramble} stateSource="scramble" interactive={false} imageSvg={record.image || formulaImages.get(record.formulaKey)} useVisualCube={Boolean(record.algs[0]?.trim() || record.scramble?.trim())} maxWidth={40} maxHeight={48} /></span>}
+        {(record.algs[0] || record.scramble || record.image || formulaImages.get(record.formulaKey)) && <span className="fp-record-image" aria-hidden="true"><AlgsCubeDiagram cube={cube} classId={classId} setName={record.setName} groupName={record.groupName} formula={record.algs[0]} scramble={record.scramble} stateSource="scramble" solvedSetup={classId.startsWith("personal:") && !record.scramble} interactive={false} imageSvg={record.image || formulaImages.get(record.formulaKey)} useVisualCube={Boolean(record.algs[0]?.trim() || record.scramble?.trim())} maxWidth={40} maxHeight={48} /></span>}
         <span className="fp-record-info"><strong>{getFormulaCaseName(record.formulaName)}</strong><small>{record.setName} / {record.groupName}</small></span>
         <span className="fp-record-time">{formatPracticeTime(record.timeMs)}</span>
       </button>

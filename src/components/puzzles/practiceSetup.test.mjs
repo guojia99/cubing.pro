@@ -128,6 +128,16 @@ test('native FTO setups survive practice history and remain separate from backen
   assert.equal(parsePuzzleAlg('R', 'skewb', 'setup').toString(), 'R');
 });
 
+test('personal practice preserves initial AUF, explicit scramble and solved setup', async () => {
+  const {prepareFormulaSetup} = await loadHelper();
+  const request = {cube: '333', classId: 'personal:owner:entry', formulas: ["U R U'"], removeInitialAuf: false};
+  for (const exactSetup of ["D2 U'", '']) {
+    const result = await prepareFormulaSetup({...request, exactSetup});
+    assert.equal(result.setup, exactSetup);
+    assert.equal(result.parts.formula, "U R U'");
+  }
+});
+
 test('FTO formula setup checks catalog states and falls back to the native inverse', async () => {
   const { prepareFormulaSetup, preparePuzzle, parsePuzzleAlg, applyPuzzleAlg } = await loadHelper();
   const formula = "L R' L' R' B' R' B";

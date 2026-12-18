@@ -1,7 +1,7 @@
 import { AuthHeader } from "@/services/cubing-pro/auth/token";
 import { Request } from "@/services/cubing-pro/request";
 
-export type ForumKind = "set" | "group" | "solution";
+export type ForumKind = "set" | "group" | "solution" | "shared";
 
 export interface ForumTarget {
   kind: ForumKind;

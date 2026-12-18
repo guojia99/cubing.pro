@@ -62,6 +62,8 @@ export const APP_ROUTES: AppRoute[] = [
   { id: "admin-sports", name: "体育赛事", pattern: "/admin/sports", implType: "api-driven", renderMode: "client-spa", pageComponent: "Admin/SportsComponents/Sports.tsx", tags: ["admin"] },
   { id: "admin-sports-events", name: "体育项目", pattern: "/admin/sports/events", implType: "api-driven", renderMode: "client-spa", pageComponent: "Admin/SportsComponents/Events.tsx", tags: ["admin"] },
   { id: "algs-list", name: "公式列表", pattern: "/algs", implType: "frontend-heavy", renderMode: "client-spa", pageComponent: "Algs/AlgsList.tsx" },
+  { id: "algs-custom", name: "我的公式库", pattern: "/algs/custom", implType: "frontend-heavy", renderMode: "client-spa", pageComponent: "Algs/library/LibraryView.tsx" },
+  { id: "algs-shared", name: "公式社区", pattern: "/algs/shared", implType: "frontend-heavy", renderMode: "client-spa", pageComponent: "Algs/library/LibraryView.tsx" },
   { id: "algs-detail", name: "公式详情", pattern: "/algs/:cube/:class", implType: "hybrid", renderMode: "client-spa", pageComponent: "Algs/AlgsDetail.tsx" },
   { id: "tool-bld-d", name: "BLD 练习", pattern: "/tools/bld-d", implType: "frontend-only", renderMode: "client-spa", pageComponent: "Tools/Bld/BldMeor.tsx", tags: ["tool"] },
   { id: "tool-bld-pingyin", name: "BLD 拼音", pattern: "/tools/bld-pingyin", implType: "frontend-only", renderMode: "client-spa", pageComponent: "Tools/Bld/BldPingYin.tsx", tags: ["tool"] },

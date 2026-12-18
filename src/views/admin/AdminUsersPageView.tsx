@@ -1,4 +1,6 @@
 "use client";
+import { FormulaQuotaModal } from "./FormulaQuotaModal";
+import { useLibraryText } from "@/views/Algs/library/messages";
 import { useI18n } from "@/contexts/I18nProvider";
 import { useAdminManagement } from "@/views/admin/useAdminManagement";
 
@@ -112,6 +114,8 @@ function UserRowActions({
   onSoftDelete,
   onPurge,
 }: UserRowActionsProps) {
+  const l = useLibraryText();
+  const [showQuota, setShowQuota] = useState(false);
   const { t } = useI18n();
   const m = useAdminManagement();
   if (isDeletedUser(player)) {
@@ -130,6 +134,7 @@ function UserRowActions({
   }
 
   const editMenu: MenuProps["items"] = [
+    { key: "formula-quota", label: l("quota"), onClick: () => setShowQuota(true) },
     {
       key: "name",
       icon: <UserOutlined />,
@@ -163,6 +168,7 @@ function UserRowActions({
       wrap
       className="admin-user-row-actions"
     >
+      {showQuota && <FormulaQuotaModal id={player.id} name={player.Name} close={() => setShowQuota(false)} />}
       <Dropdown menu={{ items: editMenu }} trigger={["click"]}>
         <Button type="link" size="small" icon={<EditOutlined />} className="admin-user-action-btn">
           {m("adminManagement.editProfile")}

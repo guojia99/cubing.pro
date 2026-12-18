@@ -19,6 +19,7 @@ export interface OpenThread {
 }
 
 function formulaHref(target: ForumTarget) {
+  if (target.kind === "shared") return `/algs/shared/?id=${encodeURIComponent(target.id)}`;
   const base = `/algs/${encodeURIComponent(target.cube)}/${encodeURIComponent(target.className)}/`;
   if (target.kind === "set") return `${base}#set-${target.id}`;
   if (target.kind === "solution" && target.id) {

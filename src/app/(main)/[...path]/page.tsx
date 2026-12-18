@@ -11,6 +11,7 @@ import { getAllCatchAllStaticParams } from "@/lib/staticExportPaths";
 import { FormulaModerationPage, FormulaRepliesPage } from "@/views/Algs/forum/ForumLists";
 import { FormulaDiscussionsPage, MyCommentsPage } from "@/views/Algs/forum/PersonalForumLists";
 import { NotificationsPage } from "@/views/Notifications/NotificationsPage";
+import { LibraryView } from "@/views/Algs/library/LibraryView";
 import { AlgsListView } from "@/views/Algs/AlgsListView";
 import { AlgsDetailView } from "@/views/Algs/AlgsDetailView";
 import { AdvertisementPageView } from "@/views/Advertisement/AdvertisementPageView";
@@ -94,6 +95,10 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <NotificationsPage />;
     case "user-formula-replies":
       return <FormulaRepliesPage />;
+    case "algs-shared":
+      return <LibraryView shared />;
+    case "algs-custom":
+      return <LibraryView />;
     case "algs-list":
       return <AlgsListView />;
     case "buy-coffee":

@@ -22,9 +22,10 @@ export interface ExportOptions {
 
 function entries({ cube, classId, groups, locale, removeInitialAuf }: ExportOptions) {
   return groups.flatMap(({ setName, groupName, algs }) => algs.map((alg) => {
-    const { formula, scramble } = selectedFormula(cube, classId, setName, groupName, alg);
+    const personal = cube === "personal";
+    const { formula, scramble } = personal ? { formula: alg.algs[0], scramble: alg.scrambles?.[0] ?? "" } : selectedFormula(cube, classId, setName, groupName, alg);
     return {
-      setName, groupName, scramble,
+      setName, groupName, scramble, exact: personal && alg.scrambles !== undefined,
       name: getAlgDisplayName(alg, locale, setName),
       formula: splitInitialAuf(cube, classId, formula, removeInitialAuf).formula,
     };
@@ -61,6 +62,7 @@ function paginate(items: Entry[], context: CanvasRenderingContext2D) {
   let y = 146;
   for (const item of items) {
     const lines = wrap(context, item.formula);
+    if (item.exact && item.scramble) lines.unshift(...wrap(context, item.scramble + " →"));
     // Repeat the name and diagram if a single formula needs another page.
     for (let start = 0; start < lines.length; start += 39) {
       const part = lines.slice(start, start + 39);
@@ -75,11 +77,12 @@ function paginate(items: Entry[], context: CanvasRenderingContext2D) {
 
 async function drawDiagram(context: CanvasRenderingContext2D, options: ExportOptions, item: Entry, colors: Record<string, string>, y: number) {
   const { classId, cube } = options;
-  const puzzle = resolvePuzzle(cube, classId);
+  const [kind, category] = item.setName.split(":");
+  const puzzle = cube === "personal" ? resolvePuzzle(kind, category) : resolvePuzzle(cube, classId);
   if (!puzzle) return;
   const { groupName, setName, formula, scramble } = item;
   const solved = puzzle === "square1" && /CS Solved/i.test(groupName) && !formula.trim();
-  const state = await preparePuzzle(puzzle, formula, scramble, "formula", solved);
+  const state = await preparePuzzle(puzzle, formula, scramble, item.exact ? "scramble" : "formula", solved || (item.exact && !scramble));
   // Render locally even for off-screen cards. A net includes both layers of LS/PBL.
   const svg = isTwoLayerPBL(puzzle, classId, setName, groupName)
     ? await renderCubeNetDiagram(puzzle, state, colors)

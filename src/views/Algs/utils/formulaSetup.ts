@@ -7,6 +7,8 @@ interface SetupRequest {
   groupName?: string;
   formulas: readonly string[];
   scrambles?: readonly string[];
+  /** A personal entry can specify the solved state as an empty string. */
+  exactSetup?: string;
   removeInitialAuf: boolean;
 }
 
@@ -16,7 +18,7 @@ export interface FormulaSetup {
 }
 
 export async function prepareFormulaSetup({
-  cube, classId, groupName, formulas, scrambles, removeInitialAuf,
+  cube, classId, groupName, formulas, scrambles, exactSetup, removeInitialAuf,
 }: SetupRequest, signal?: AbortSignal): Promise<FormulaSetup | null> {
   const model = await import("@/components/puzzles/model");
   if (signal?.aborted) return null;
@@ -24,6 +26,10 @@ export async function prepareFormulaSetup({
   if (!puzzle) return null;
   const first = formulas[0] ?? "";
   const parts = splitInitialAuf(cube, classId, first, removeInitialAuf);
+  if (exactSetup !== undefined) {
+    model.applyPuzzleAlg((await model.puzzleLoader(puzzle).kpuzzle()).defaultPattern(), model.parsePuzzleAlg(exactSetup, puzzle, "setup"), puzzle);
+    return { setup: exactSetup, parts };
+  }
   if (puzzle === "square1" && /CS Solved/i.test(groupName ?? "") && !formulas.some((formula) => formula.trim())) {
     return { setup: "", parts };
   }
