@@ -1,5 +1,5 @@
 import { evaluateErgonomics, SCORE_VERSION } from "./ergonomics";
-import { type CubeModel, moveCount, parseMoves, SOLVED, type State } from "./state";
+import { type CubeModel, isRotation, isSetupRotation, moveCount, parseMoves, SOLVED, type State } from "./state";
 import { describe, matchesStructure } from "./structure";
 import { COLORS, METHODS, type MethodId, type SearchOptions, type SearchResult, type Solution } from "./types";
 
@@ -55,8 +55,18 @@ export function benchmarks(model: CubeModel, initial: State, target: Target, res
   };
 }
 
-export function initialState(model: CubeModel, scramble: string) {
-  return model.applySequence(SOLVED, parseMoves(scramble));
+/** Track the virtual centers through any whole-cube moves in the scramble.
+ * The same scramble keeps the same physical state whichever color is chosen. */
+export function practiceRotation(model: CubeModel, scramble: string, color: string): string | undefined {
+  const frame = model.applySequence(SOLVED, parseMoves(scramble).filter(isRotation));
+  const grip = model.rotations.find(({ tokens }) => model.stickers(model.applySequence(frame, tokens))[4][0] === color);
+  if (!grip) throw new Error("Unknown practice color");
+  return grip.tokens[0]; // BFS: any face can be brought to D in zero or one rotation.
+}
+
+export function initialState(model: CubeModel, scramble: string, setupRotation?: string) {
+  const state = model.applySequence(SOLVED, parseMoves(scramble));
+  return setupRotation ? model.apply(state, setupRotation) : state;
 }
 
 const efficiency = (reference: number, actual: number) => actual ? Math.min(100, 100 * reference / actual) : 100;
@@ -67,7 +77,7 @@ export function scoreAttempt(model: CubeModel, challenge: Challenge, attempt: At
   const end = mode === "base" ? moves.length : boundary;
   const validEnd = end !== null && Number.isInteger(end) && end >= 0 && end <= moves.length;
   const prefix = moves.slice(0, validEnd ? end : 0);
-  const state = initialState(model, challenge.scramble);
+  const state = initialState(model, challenge.scramble, challenge.options.setupRotation);
   const base = moveCount(prefix), total = moveCount(moves);
   const failure = !validEnd ? "boundary" : !isBase(model, model.applySequence(state, prefix), challenge) ? "base"
     : mode === "full" && !model.solved(model.applySequence(state, moves)) ? "unsolved" : null;
@@ -122,6 +132,7 @@ export function readRecords(raw: string | null): TrainingRecord[] {
     && notation(r.scramble) && Array.isArray(r.moves) && r.moves.length <= 200 && r.moves.every((m: unknown) => typeof m === "string" && /^[URFDLBxyz](?:2|')?$/.test(m))
     && (r.boundary === null || (Number.isInteger(r.boundary) && r.boundary >= 0 && r.boundary <= r.moves.length))
     && reference(r.benchmarks?.base) && reference(r.benchmarks?.full) && ["complete", "time", "limit", "cancelled"].includes(r.benchmarks.reason)
-    && Number.isFinite(r.options?.maxSolutions) && r.score && [null, "base", "unsolved", "boundary"].includes(r.score.failure)
+    && Number.isFinite(r.options?.maxSolutions) && (r.options.setupRotation === undefined || isSetupRotation(r.options.setupRotation))
+    && r.score && [null, "base", "unsolved", "boundary"].includes(r.score.failure)
     && (r.score.value === null || percentage(r.score.value)) && [r.score.base, r.score.total, r.score.baseEfficiency, r.score.totalEfficiency, r.score.smoothness].every(percentage));
 }

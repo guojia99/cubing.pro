@@ -2,11 +2,11 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
-import { type CubeModel, getModel, parseMoves } from "./engine/state";
+import { type CubeModel, getModel, parseMoves, type State } from "./engine/state";
 import { COLORS, METHODS, type MethodId, type SearchOptions, type SearchResult } from "./engine/types";
 import {
   averageScore, benchmarks, type Challenge, editAttempt, emptyAttempt, HISTORY_KEY, HISTORY_LIMIT,
-  initialState, readRecords, scoreAttempt, type TrainingMode, type TrainingRecord, TRAINING_VERSION,
+  initialState, practiceRotation, readRecords, scoreAttempt, type TrainingMode, type TrainingRecord, TRAINING_VERSION,
 } from "./engine/scoring";
 import { useTwoSolver } from "./useTwoSolver";
 import TrainingCube from "./TrainingCube";
@@ -17,7 +17,7 @@ import ui from "./TwoSolver.module.css";
 import styles from "./ScoredPractice.module.css";
 
 const colorKeys = { U: "two.main.color.U", R: "two.main.color.R", F: "two.main.color.F", D: "two.main.color.D", L: "two.main.color.L", B: "two.main.color.B" } as const;
-type Round = { model: CubeModel; question: Challenge; result: SearchResult };
+type Round = { model: CubeModel; initial: State; question: Challenge; result: SearchResult };
 
 function TargetLabel({ question }: { question: Challenge }) {
   const { t } = useI18n();
@@ -31,6 +31,7 @@ function TargetLabel({ question }: { question: Challenge }) {
 function Review({ record, result }: { record: TrainingRecord; result?: SearchResult }) {
   const { t, tf } = useI18n();
   const { score, benchmarks: refs, moves, boundary, mode, scramble } = record;
+  const setup = [scramble, record.options.setupRotation].filter(Boolean).join(" ");
   const [replay, setReplay] = useState<"mine" | "base" | "full">(mode === "base" ? "base" : "full");
   const [replayOpen, setReplayOpen] = useState(false);
   const alg = replay === "mine" ? moves.join(" ") : refs[replay].alg;
@@ -78,14 +79,15 @@ function Review({ record, result }: { record: TrainingRecord; result?: SearchRes
     </details>
     <details className={styles.replayPanel} open={replayOpen} onToggle={event => setReplayOpen(event.currentTarget.open)} data-replay-panel>
       <summary data-reveal-score="" aria-expanded={replayOpen}>{t("two.score.compare")} · {t(`two.score.${replay}`)}</summary>
-      <div className={styles.review}>
+      {/* The native player lives outside <details>. Release it while closed so it cannot cover the next round controls. */}
+      {replayOpen && <div className={styles.review}>
         <div className={styles.row}>{(["mine", "base", "full"] as const).map(key => <button key={key} type="button" className={styles.toggle}
           aria-pressed={key === replay} data-replay={key} onClick={() => setReplay(key)}>{t(`two.score.${key}`)}</button>)}</div>
-        <SolverCube setup={scramble} alg={alg} label={t(`two.score.${replay}`)} height={240} />
+        <SolverCube setup={setup} alg={alg} label={t(`two.score.${replay}`)} height={240} />
         {result && <details><summary>{t("two.main.solutions")} · {result.solutions.length}</summary>
-          <SolutionCards solutions={result.solutions} scramble={scramble} />
+          <SolutionCards solutions={result.solutions} scramble={setup} />
         </details>}
-      </div>
+      </div>}
     </details>
   </section>;
 }
@@ -95,9 +97,9 @@ export default function ScoredPractice({ options, settingsOpen, active: visible 
   const solver = useTwoSolver();
   const [mode, setMode] = useState<TrainingMode>("base");
   const [selectedMethod, setMethod] = useState<MethodId>(options.methods[0]);
-  const [selectedColor, setColor] = useState("D");
+  const [color, setColor] = useState("D");
+  const [freeView, setFreeView] = useState(false);
   const method = options.methods.includes(selectedMethod) ? selectedMethod : options.methods[0];
-  const color = options.colors.includes(selectedColor) ? selectedColor : options.colors[0];
   const [custom, setCustom] = useState("");
   const [round, setRound] = useState<Round | null>(null);
   const [record, setRecord] = useState<TrainingRecord | null>(null);
@@ -152,11 +154,13 @@ export default function ScoredPractice({ options, settingsOpen, active: visible 
         if (id !== sequence.current) return;
         const scramble = fixed ?? await solver.generate();
         if (!scramble || id !== sequence.current) return;
+        snapshot.setupRotation = practiceRotation(model, scramble, color);
+        const initial = initialState(model, scramble, snapshot.setupRotation);
         const result = await solver.solve(scramble, snapshot);
         if (!result || id !== sequence.current) return;
-        const refs = benchmarks(model, initialState(model, scramble), { method, color }, result);
+        const refs = benchmarks(model, initial, { method, color }, result);
         if (refs) {
-          setRound({ model, question: { mode, method, color, scramble, options: snapshot, benchmarks: refs }, result });
+          setRound({ model, initial, question: { mode, method, color, scramble, options: snapshot, benchmarks: refs }, result });
           restart(); return;
         }
         if (result.reason === "time") break;
@@ -188,9 +192,15 @@ export default function ScoredPractice({ options, settingsOpen, active: visible 
         <label>{t("two.main.method")} <select data-method="" value={method} disabled={solver.busy} onChange={event => setMethod(event.target.value as MethodId)}>
           {METHODS.filter(m => options.methods.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select></label>
-        <label>{t("two.main.color")} <select data-base-color="" value={color} disabled={solver.busy} onChange={event => setColor(event.target.value)}>
-          {COLORS.filter(c => options.colors.includes(c.id)).map(c => <option key={c.id} value={c.id}>{t(colorKeys[c.id as keyof typeof colorKeys])}</option>)}
-        </select></label>
+      </div>
+      <div className={styles.colorRow} role="group" aria-label={t("two.main.color")}>
+        <span>{t("two.main.color")}</span>
+        <div className={styles.colorChoices}>
+          {COLORS.map(c => <button type="button" key={c.id} data-base-color={c.id} className={styles.toggle}
+            aria-pressed={color === c.id} disabled={solver.busy} onClick={() => setColor(c.id)}>
+            <i style={{ backgroundColor: c.hex }} />{t(colorKeys[c.id as keyof typeof colorKeys])}
+          </button>)}
+        </div>
       </div>
       <div className={styles.row}>
         <input data-training-scramble="" value={custom} disabled={solver.busy} aria-label={t("two.main.scramble")} placeholder={t("two.score.custom")} autoCapitalize="off" spellCheck={false} onChange={event => setCustom(event.target.value)} />
@@ -199,9 +209,16 @@ export default function ScoredPractice({ options, settingsOpen, active: visible 
     </form>}
     {solver.busy && <div role="status" className={styles.row}>{t("two.main.preparingScramble")}<button type="button" className={ui.button} onClick={() => { sequence.current++; solver.cancel(); }}>{t("two.main.cancel")}</button></div>}
     {(problem || solver.error) && <p role="alert" className={ui.warning}>{problem ? t(`two.score.${problem}`) : solver.error}</p>}
-    {question && <div className={ui.practiceScramble} data-sticky-scramble=""><TargetLabel question={question} /><code>{question.scramble}</code></div>}
+    {question && <div className={ui.practiceScramble} data-sticky-scramble="">
+      <TargetLabel question={question} />
+      {question.options.setupRotation && <span className={styles.grip} data-setup-rotation={question.options.setupRotation}>
+        {t("two.score.afterScramble")} <b>{question.options.setupRotation}</b>
+      </span>}
+      <code>{question.scramble}</code>
+    </div>}
     {roundActive && <div className={styles.stage} key={reset}>
-      <TrainingCube stickers={round.model.stickers(round.model.applySequence(initialState(round.model, round.question.scramble), attempt.moves))}
+      <TrainingCube stickers={round.model.stickers(round.model.applySequence(round.initial, attempt.moves))}
+        free={freeView} setFree={setFreeView}
         onTurn={move => edit({ type: "append", moves: [move] })} />
       <div className={styles.entry}>
         {round.question.mode === "full" && <p className={styles.hint}>{t("two.score.boundaryHint")}</p>}
