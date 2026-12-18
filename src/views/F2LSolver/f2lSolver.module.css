@@ -107,9 +107,12 @@
 .choices span.nextPair { grid-area: 2 / 2; justify-self: end; color: var(--accent); }
 .choices span.nextPair code { font-size: 12px; }
 .dialog {
+  position: fixed;
+  inset: 0;
   width: min(760px, calc(100vw - 32px));
   max-width: 760px;
   max-height: min(88dvh, 900px);
+  margin: auto;
   padding: 0;
   overflow: hidden;
   border: 0;
