@@ -6,6 +6,10 @@ import { chromium } from 'playwright';
 const url = process.env.TWO_SOLVER_URL || 'http://127.0.0.1:3129/tools/solver/222/';
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await context.addInitScript(() => {
+  localStorage.setItem('cubing_pro_locale', 'zh-CN');
+  localStorage.setItem('cubing.pro.two-solver.settings.v1', JSON.stringify({ methods: ['CLL'], colors: ['D'], maxDepth: 5, moveSet: 'ruf' }));
+});
 const page = await context.newPage();
 const errors = [];
 const watchErrors = target => {
@@ -21,22 +25,39 @@ async function showScoredPractice(target, main) {
   const scored = main.locator('[data-practice-mode="scored"]');
   if (await scored.getAttribute('aria-pressed') !== 'true') await scored.click();
 }
-async function prepare(target, main) {
+async function prepare(main, color = 'D', scramble = 'U') {
   await main.locator('[data-method]').selectOption('CLL');
-  await main.locator('[data-base-color]').selectOption('D');
-  await main.locator('[data-training-scramble]').fill('U');
+  await main.locator(`[data-base-color="${color}"]`).click();
+  assert.equal(await main.locator('[data-base-color][aria-pressed="true"]').getAttribute('data-base-color'), color);
+  await main.locator('[data-training-scramble]').fill(scramble);
   await main.locator('[data-prepare]').click();
   await main.locator('[data-training-cube]').waitFor({ timeout: 90000 });
+}
+function view(main) {
+  return main.locator('[data-cube-view]').evaluate(cube => {
+    const { m11, m21, m22, m23 } = new DOMMatrixReadOnly(getComputedStyle(cube).transform);
+    return { side: m11, bottom: [m21, m22, m23] };
+  });
+}
+async function dragFace(dx, dy) {
+  await root.locator('[data-training-cube]').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const box = await root.locator('[data-face="F"]').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
 }
 try {
   await page.goto(url, { waitUntil: 'networkidle', timeout: 90000 });
   await page.waitForFunction(() => document.querySelector('main[data-settings-open]')?.innerText.length > 30);
   await showScoredPractice(page, root);
+  assert.equal(await root.locator('[data-base-color]').count(), 6, 'all colors are available even with yellow-only analysis settings');
   await root.locator('[data-training-scramble]').fill('U M');
   await root.locator('[data-prepare]').click();
   await root.getByRole('alert').waitFor();
   assert.equal(await root.locator('[data-training-cube]').count(), 0, 'unsupported custom scramble notation is rejected');
-  await prepare(page, root);
+  await prepare(root);
   assert.equal(await root.locator('[data-reveal-score]').count(), 0, 'references stay hidden until a score is submitted');
   assert.equal(await root.evaluate(element => element.scrollWidth > element.clientWidth), false, 'training stage fits a mobile viewport');
 
@@ -66,16 +87,34 @@ try {
   await root.locator('[data-undo]').click();
 
   const face = root.locator('[data-face="F"]');
-  const beforeDrag = await root.locator('[data-cube-view]').getAttribute('style');
-  const box = await face.boundingBox();
-  assert.ok(box);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 45, box.y + box.height / 2 + 14, { steps: 5 });
-  await page.mouse.up();
-  assert.equal(await root.locator('[data-moves]').getAttribute('data-moves'), '', 'dragging the camera does not turn a face');
-  assert.notEqual(await root.locator('[data-cube-view]').getAttribute('style'), beforeDrag, 'dragging rotates the 3D view');
-  await face.click({ force: true });
+  const scene = root.locator('[data-training-cube]');
+  const fixed = root.getByRole('button', { name: '固定底面' });
+  const free = root.getByRole('button', { name: '自由视角' });
+  const stickers = () => scene.locator('[data-color]').evaluateAll(nodes => nodes.map(el => el.dataset.color));
+  const original = await stickers();
+  const home = await view(root);
+  assert.equal(await fixed.getAttribute('aria-pressed'), 'true');
+  await dragFace(0, 55);
+  assert.deepEqual(await view(root), home, 'fixed mode ignores vertical drags');
+  await dragFace(45, 14);
+  const orbit = await view(root);
+  assert.notEqual(orbit.side, home.side);
+  assert.deepEqual(orbit.bottom, home.bottom, 'fixed mode keeps the bottom level');
+  await free.click();
+  await dragFace(0, 235);
+  const flipped = await view(root);
+  assert.ok(flipped.bottom[1] < -.95, 'free drag can flip the cube to show the bottom');
+  await scene.press('q');
+  assert.notDeepEqual(await view(root), flipped, 'keyboard roll');
+  await root.getByRole('button', { name: '顺时针旋转视角', exact: true }).click();
+  assert.ok(Math.abs((await view(root)).bottom[1] - flipped.bottom[1]) < .00001);
+  await fixed.click();
+  assert.deepEqual(await view(root), orbit, 'locking again restores the previous side');
+  await scene.press('Home');
+  assert.deepEqual(await view(root), home);
+  assert.deepEqual(await stickers(), original);
+  assert.equal(await root.locator('[data-moves]').getAttribute('data-moves'), '', 'camera controls and drags never count as moves');
+  await face.click();
   assert.equal(await root.locator('[data-moves]').getAttribute('data-moves'), 'F', 'clicking a face adds exactly one turn');
   await root.locator('[data-undo]').click();
 
@@ -99,6 +138,7 @@ try {
   await root.locator('[data-submit-score]').click();
   assert.equal(await root.locator('[data-score]').getAttribute('data-score'), '100');
   await root.locator('[data-reveal-score]').click();
+  await root.locator('[data-replay="full"]').waitFor();
   assert.equal(await root.locator('[data-comparison]').count(), 1);
   assert.equal(await root.locator('[data-replay]').count(), 3);
   await root.locator('[data-replay="full"]').click();
@@ -142,6 +182,43 @@ try {
   await root.locator('[data-score-history] > summary').click();
   await root.locator('[data-score-history] button').first().click();
   assert.equal(await root.locator('[data-score="DNF"]').count(), 1, 'saved DNF history opens after reload');
+
+  // Turn the layer opposite each target, leaving its CLL base intact. The
+  // training grip brings that color to D and is never charged to the player.
+  for (const [color, scramble] of Object.entries({ D: 'U', U: 'D', F: 'B', B: 'F', R: 'L', L: 'R' })) {
+    await root.locator('[data-new-score]').click();
+    await prepare(root, color, scramble);
+    assert.equal(await root.locator('[data-sticky-scramble] code').textContent(), scramble);
+    assert.equal(await root.locator('[data-setup-rotation]').count(), color === 'D' ? 0 : 1);
+    assert.equal(await scene.locator(`[data-face="D"] [data-color="${color}"]`).count(), 4);
+    await root.locator('[data-submit-score]').click();
+    assert.equal(await root.locator('[data-score]').getAttribute('data-score'), '100', `zero-step ${color} bottom`);
+  }
+  await root.locator('[data-repeat-score]').click();
+  await page.keyboard.press('x');
+  await page.keyboard.press('2');
+  await root.locator('[data-submit-score]').click();
+  assert.equal(await root.locator('[data-score]').getAttribute('data-score'), 'DNF', 'the chosen bottom must actually be on D');
+  await root.locator('[data-new-score]').click();
+  await root.locator('[data-training-mode="full"]').click();
+  await prepare(root, 'R', 'L');
+  await root.locator('[data-mark]').click();
+  await page.keyboard.press('Shift+u');
+  await root.locator('[data-submit-score]').click();
+  assert.notEqual(await root.locator('[data-score]').getAttribute('data-score'), 'DNF', 'full solve uses the red grip');
+  await page.reload({ waitUntil: 'networkidle' });
+  await showScoredPractice(page, root);
+  await root.locator('[data-score-history] > summary').click();
+  await root.locator('[data-score-history] button').first().click();
+  assert.equal(await root.locator('[data-setup-rotation]').getAttribute('data-setup-rotation'), 'z', 'history preserves the grip');
+  assert.equal(await root.locator('[data-sticky-scramble] code').textContent(), 'L');
+  const player = root.locator('[data-replay-panel] [data-solver-cube]');
+  assert.equal(await player.count(), 0, 'hidden replay cannot cover the next round controls');
+  await root.locator('[data-reference-play="full"]').click();
+  assert.equal(await player.getAttribute('data-setup'), 'L z', 'replay starts in the saved red grip');
+  await root.locator('[data-reveal-score]').click();
+  await player.waitFor({ state: 'detached' });
+  await root.locator('[data-new-score]').click();
   assert.deepEqual(errors, [], 'page has no runtime or console errors');
 
   // Use a real touch-enabled browser context to check that pointer-up and the
@@ -153,12 +230,25 @@ try {
   await touchPage.goto(url, { waitUntil: 'networkidle', timeout: 90000 });
   await touchPage.waitForFunction(() => document.querySelector('main[data-settings-open]')?.innerText.length > 30);
   await showScoredPractice(touchPage, touchRoot);
-  await prepare(touchPage, touchRoot);
+  await prepare(touchRoot, 'U', 'D');
+  await touchRoot.getByRole('button', { name: '自由视角' }).tap();
+  const touchScene = touchRoot.locator('[data-training-cube]');
+  await touchScene.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const box = await touchScene.boundingBox();
+  const cdp = await touchContext.newCDPSession(touchPage);
+  const point = dy => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 + dy });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0)] });
+  for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(23.5 * i)] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  assert.ok((await view(touchRoot)).bottom[1] < -.95, 'touch can flip the cube');
+  assert.equal(await touchRoot.locator('[data-moves]').getAttribute('data-moves'), '');
+  await touchRoot.getByRole('button', { name: '重置视角' }).tap();
   await touchRoot.locator('[data-face="F"]').tap();
   assert.equal(await touchRoot.locator('[data-moves]').getAttribute('data-moves'), 'F', 'a touch turn registers once');
   await touchContext.close();
   assert.deepEqual(errors, [], 'touch page has no runtime or console errors');
-  console.log('Scored practice browser checks passed: hidden references, paste validation, keyboard, camera, touch, reset, scoring, history and mobile layout.');
+  console.log('Scored practice browser checks passed: six bottoms, fixed/free cameras, touch, keyboard, scoring, replay, history and mobile layout.');
 } finally {
   await browser.close();
 }

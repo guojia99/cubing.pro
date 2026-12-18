@@ -1,7 +1,7 @@
 import { evaluateErgonomics } from "./ergonomics";
 import { cancelStages, compactNotation } from "./cancellation";
 import { type Library, matchingColor } from "./library";
-import { type CubeModel, type State, SOLVED, moveCount, parseMoves, token } from "./state";
+import { type CubeModel, type State, SOLVED, isSetupRotation, moveCount, parseMoves, token } from "./state";
 import { DEFAULT_FAMILY_DEPTHS, familyOf, METHODS, type SearchOptions, type SearchResult, type Solution } from "./types";
 import { rotationFreeTransition } from "./transition";
 
@@ -9,6 +9,7 @@ export const depthFor = (options: SearchOptions, method: SearchOptions["methods"
 
 const opposite: Record<string, string> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
 export function validateOptions(options: SearchOptions): void {
+  if (options.setupRotation !== undefined && !isSetupRotation(options.setupRotation)) throw new Error("Invalid setup rotation");
   if (!options.methods.length || options.methods.some(m => !METHODS.some(x => x.id === m))) throw new Error("请选择有效的方法");
   if (!options.colors.length || options.colors.some(c => !"URFDLB".includes(c) || c.length !== 1)) throw new Error("请选择有效底色");
   if (!Number.isInteger(options.maxDepth) || options.maxDepth < 0 || options.maxDepth > 6) throw new Error("做底深度须在 0–6 之间");
@@ -50,6 +51,7 @@ export async function search(model: CubeModel, library: Library, scramble: strin
   validateOptions(options);
   const input = parseMoves(scramble);
   if (!moveCount(input)) throw new Error("请输入至少一个层转动");
+  if (options.setupRotation) input.push(options.setupRotation);
   const initial = model.applySequence(SOLVED, input);
   const maxDepth = Math.max(...options.methods.map(m => depthFor(options, m)));
   const start = performance.now();

@@ -1,8 +1,7 @@
-import { useRef, useState, type CSSProperties } from "react";
-import { FiCrosshair, FiMove, FiRotateCcw, FiRotateCw } from "react-icons/fi";
+import { useState, type CSSProperties } from "react";
+import { FiMove } from "react-icons/fi";
 import { LuMoveHorizontal } from "react-icons/lu";
-import { useI18n } from "@/contexts/I18nProvider";
-import { translatePuzzleExtra } from "@/i18n/messages/puzzle-extra";
+import { CameraActions, CameraModes, useCubeCamera } from "@/components/puzzles/CubeCamera";
 import { CubeNet, color } from "./CubeNet";
 import { FACES, type Face, type TurnFrame } from "./engine/cube";
 import type { Copy } from "./messages";
@@ -18,7 +17,6 @@ const stickers = FACES.flatMap((face) => Array.from({ length: 9 }, (_, offset) =
   const x = offset % 3 - 1, y = Math.floor(offset / 3) - 1;
   return `${faces[face][0]} translate3d(${x * 100}%, ${y * 100}%, calc(1.5 * var(--tile)))`;
 }));
-const homeYaw = -34;
 
 type Motion = { frame: TurnFrame; direction: number; position: number };
 function Layers({ facelets, motion }: { facelets: string; motion?: Motion }) {
@@ -55,65 +53,13 @@ export function CubeViewer({ bottom, ...props }: Props & { bottom?: Face }) {
 function CubeDisplay({ facelets, copy, editing, motion, display, setDisplay }: Props & {
   display: Display; setDisplay: (display: Display) => void;
 }) {
-  const { locale } = useI18n();
-  const reset = translatePuzzleExtra(locale, "puzzleExtra.resetView");
   const { flat, free } = display;
   const showNet = flat && !editing;
-  const hint = free ? copy.drag : copy.dragHorizontal;
-  const [yaw, setYaw] = useState(homeYaw);
-  const [freeView, setFreeView] = useState<DOMMatrixReadOnly | null>(null);
-  // Yaw around the cube's own vertical axis, before applying the viewing tilt.
-  const fixedView = `rotateX(-28deg) rotateY(${yaw}deg)`;
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
-  function resetView() {
-    setYaw(homeYaw);
-    setFreeView(null);
-  }
-  function rotate(x: number, y: number, z: number) {
-    if (!free) {
-      if (y) setYaw((angle) => (angle + y) % 360);
-      return;
-    }
-    const angle = Math.hypot(x, y, z);
-    if (!angle) return;
-    // Apply each drag in screen coordinates so the cube follows the pointer
-    // even after a full flip. Construct matrices only on client interaction.
-    const delta = new DOMMatrix().rotateAxisAngle(x, y, z, angle);
-    setFreeView((previous) => delta.multiply(previous ?? new DOMMatrix(fixedView)));
-  }
+  const camera = useCubeCamera(free, (next) => setDisplay({ flat, free: next }));
   return <div className={styles.viewer}>
-    {showNet ? <CubeNet facelets={facelets} /> : <div className={styles.scene} role="group" tabIndex={0}
-      aria-label={`${copy.cube} · ${free ? copy.freeView : copy.fixedBottom} · ${hint}`} data-facelets={facelets}
-      style={{ touchAction: free ? "none" : "pan-y" }}
-      onKeyDown={(event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        if (!free && !["Home", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-        switch (event.key) {
-          case "Home": resetView(); break;
-          case "ArrowUp": rotate(15, 0, 0); break;
-          case "ArrowDown": rotate(-15, 0, 0); break;
-          case "ArrowLeft": rotate(0, -15, 0); break;
-          case "ArrowRight": rotate(0, 15, 0); break;
-          case "q": case "Q": rotate(0, 0, -15); break;
-          case "e": case "E": rotate(0, 0, 15); break;
-          default: return;
-        }
-        event.preventDefault();
-      }}
-      onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }}
-      onPointerMove={(event) => {
-        const current = drag.current;
-        if (current?.id !== event.pointerId) return;
-        rotate((current.y - event.clientY) * .65, (event.clientX - current.x) * .65, 0);
-        current.x = event.clientX;
-        current.y = event.clientY;
-      }}
-      onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) drag.current = null; }}>
-      <div className={styles.cube} data-cube-view="" style={{ transform: freeView?.toString() ?? fixedView }}>
+    {showNet ? <CubeNet facelets={facelets} /> : <div className={styles.scene} {...camera.scene}
+      aria-label={`${copy.cube} · ${camera.description}`} data-facelets={facelets}>
+      <div className={styles.cube} data-cube-view="" style={{ transform: camera.transform }}>
         <Layers facelets={facelets} motion={motion} />
       </div>
     </div>}
@@ -122,25 +68,11 @@ function CubeDisplay({ facelets, copy, editing, motion, display, setDisplay }: P
         {(["3D", "2D"] as const).map((mode) => <button type="button" key={mode} aria-pressed={showNet === (mode === "2D")}
           onClick={() => setDisplay({ flat: mode === "2D", free })}>{mode}</button>)}
       </div>}
-      {!showNet && <div className={styles.segment}>
-        <button type="button" aria-pressed={!free} onClick={() => {
-          setFreeView(null);
-          setDisplay({ flat, free: false });
-        }}>{copy.fixedBottom}</button>
-        <button type="button" aria-pressed={free} onClick={() => setDisplay({ flat, free: true })}>{copy.freeView}</button>
-      </div>}
+      {!showNet && <div className={styles.segment}><CameraModes camera={camera} /></div>}
     </div>
     {!showNet && <div className={styles.viewTools}>
-      <div className={styles.viewActions}>
-        {free && (["Q", "E"] as const).map((key) => {
-          const left = key === "Q";
-          const label = left ? copy.rollLeft : copy.rollRight;
-          return <button type="button" key={key} className={styles.icon} title={`${label} (${key})`} aria-label={label}
-            onClick={() => rotate(0, 0, left ? -15 : 15)}>{left ? <FiRotateCcw /> : <FiRotateCw />}</button>;
-        })}
-        <button type="button" className={styles.icon} title={reset} aria-label={reset} onClick={resetView}><FiCrosshair /></button>
-      </div>
-      <span>{free ? <FiMove /> : <LuMoveHorizontal />}{hint}</span>
+      <div className={styles.viewActions}><CameraActions camera={camera} className={styles.icon} /></div>
+      <span>{free ? <FiMove /> : <LuMoveHorizontal />}{camera.hint}</span>
     </div>}
   </div>;
 }

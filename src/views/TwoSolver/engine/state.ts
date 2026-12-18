@@ -7,6 +7,7 @@ export type State = Uint8Array;
 export const SOLVED = Uint8Array.from([0, 3, 6, 9, 12, 15, 18, 21]);
 export const FACE_NAMES = "URFDLB";
 export const isRotation = (move: string) => /^[xyz]/.test(move);
+export const isSetupRotation = (move: unknown) => typeof move === "string" && /^[xz](?:2|')?$/.test(move);
 export const moveCount = (tokens: readonly string[]) => tokens.filter(t => !isRotation(t)).length;
 export const token = (face: string, amount: number): string => {
   const n = ((amount % 4) + 4) % 4;

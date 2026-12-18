@@ -142,29 +142,55 @@ test("history reader keeps only current bounded records and rejects unsafe notat
   };
   const unsafe = { ...valid, id: "unsafe", moves: ["M"] };
   const old = { ...valid, id: "old", version: "old" };
-  assert.deepEqual(scoring.readRecords(JSON.stringify([valid, unsafe, old])), [valid]);
+  const white = { ...valid, id: "white", color: "U", options: { ...options, colors: ["U"], setupRotation: "x2" } };
+  const wrongGrip = { ...white, options: { ...white.options, setupRotation: "R" } };
+  assert.deepEqual(scoring.readRecords(JSON.stringify([valid, unsafe, old, white, wrongGrip])), [valid, white]);
   assert.deepEqual(scoring.readRecords(null), []);
   assert.equal(scoring.averageScore([valid, { ...valid, id: "dnf", score: { ...valid.score, failure: "base", value: null } }]), 90);
   assert.equal(scoring.averageScore([{ ...valid, score: { ...valid.score, value: null } }]), null);
 });
 
 
-test("solver-generated candidates produce usable stage references and zero-step base credit", async () => {
+test("practice grips account for custom rotations without changing the scramble or its move budget", () => {
+  for (const { tokens } of model.rotations) {
+    const scramble = [...tokens, "R", "R'"].join(" ");
+    for (const color of scoring.FACE_NAMES) {
+      const setup = scoring.practiceRotation(model, scramble, color);
+      assert.ok(setup === undefined || scoring.isSetupRotation(setup));
+      const initial = scoring.initialState(model, scramble, setup);
+      assert.deepEqual(model.stickers(initial).slice(4).map(row => row[0]), Array(4).fill(color));
+      assert.equal(model.key(initial), model.key(scoring.initialState(model, scramble)));
+    }
+  }
+  const max = "x U ".repeat(100).trim();
+  const grip = scoring.practiceRotation(model, max, "U");
+  assert.equal(grip, "x2");
+  assert.deepEqual(scoring.initialState(model, max, grip), model.apply(scoring.initialState(model, max), "x2"));
+  assert.throws(() => scoring.validateOptions({ ...options, setupRotation: "R" }));
+});
+
+test("CLL references, zero-step credit and full solves use the selected bottom in all six frames", async () => {
   const dataset = JSON.parse(readFileSync(path.resolve(__dirname, "../../../../public/two-solver/data/CLL.json"), "utf8")) as MethodData;
   const formula = dataset.records[0]?.algs[0];
   assert.ok(formula, "CLL dataset has a representative formula");
-  const scramble = scoring.invert(scoring.parseMoves(formula)).join(" ");
+  const inverse = scoring.invert(scoring.parseMoves(formula));
   const library = await scoring.buildLibrary(model, [{ ...dataset, records: [dataset.records[0]] }]);
-  const searchOptions: SearchOptions = { ...options, methods: ["CLL"], maxDepth: 0, maxSolutions: 50, timeLimitMs: 10000 };
-  const found = await scoring.search(model, library, scramble, searchOptions);
-  assert.ok(found.solutions.length > 0);
-  const refs = scoring.benchmarks(model, scoring.initialState(model, scramble), { method: "CLL", color: "D" }, found);
-  assert.ok(refs);
-  assert.equal(refs.base.count, 0, `Scramble should already satisfy the CLL base: ${scramble}`);
-  const row = challenge("base", scramble, refs);
-  assert.equal(scoring.scoreAttempt(model, row, scoring.emptyAttempt).value, 100);
-  const full = scoring.scoreAttempt(model, { ...row, mode: "full" }, { moves: scoring.parseMoves(refs.full.alg), boundary: 0 });
-  assert.equal(full.failure, null);
+  for (const color of scoring.FACE_NAMES) {
+    const setupRotation = scoring.practiceRotation(model, "", color);
+    const scramble = model.conjugate(inverse, setupRotation ? [setupRotation] : []).join(" ");
+    const searchOptions: SearchOptions = { ...options, methods: ["CLL"], colors: [color], setupRotation, maxDepth: 0, timeLimitMs: 10000 };
+    const found = await scoring.search(model, library, scramble, searchOptions);
+    const initial = scoring.initialState(model, scramble, setupRotation);
+    const refs = scoring.benchmarks(model, initial, { method: "CLL", color }, found);
+    assert.ok(refs, `Missing references for ${color} bottom`);
+    assert.equal(refs.base.count, 0);
+    const row: Challenge = { mode: "base", method: "CLL", color, scramble, options: searchOptions, benchmarks: refs };
+    assert.equal(scoring.scoreAttempt(model, row, scoring.emptyAttempt).value, 100);
+    assert.equal(scoring.scoreAttempt(model, row, { moves: ["x2"], boundary: null }).failure, "base");
+    const full = scoring.scoreAttempt(model, { ...row, mode: "full" }, { moves: scoring.parseMoves(refs.full.alg), boundary: 0 });
+    assert.equal(full.failure, null);
+    assert.equal(full.total, refs.full.count);
+  }
 });
 
 test("cancelled searches never become reference benchmarks; partial searches remain usable", () => {

@@ -26,6 +26,8 @@ export const COLORS = [
 export interface SearchOptions {
   methods: MethodId[]; colors: string[]; maxDepth: number; moveSet: "ruf" | "all";
   maxSolutions: number; timeLimitMs: number;
+  /** Single post-scramble regrip for practice, excluded from solution counts. */
+  setupRotation?: string;
   familyDepths?: FamilyDepths; maxOverlap?: number; forbidTransitionRotations?: boolean;
 }
 export interface Ergonomics {

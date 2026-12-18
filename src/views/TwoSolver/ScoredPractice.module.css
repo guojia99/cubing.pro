@@ -5,7 +5,12 @@
 .panel > :is(.row, .between, .metrics, .review, .references, .scoreDetails, .replayPanel, .setupRules) { width: 100%; }
 .row, .between, .target { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .target { display: inline-flex; color: var(--ink); font-weight: 600; font-size: 14px; }
-.target i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border-strong); }
+.target i, .colorChoices i { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border-strong); }
+.grip { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: 12px; color: var(--muted-ink); font-size: 13px; }
+.grip b { font: 600 15px ui-monospace, monospace; color: var(--accent); }
+.colorRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; min-width: 0; color: var(--muted-ink); }
+.colorChoices { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 100%; }
+.colorChoices button { display: flex; align-items: center; justify-content: center; gap: 6px; overflow-wrap: anywhere; }
 .between { justify-content: space-between; }
 .hint, .training summary { color: var(--muted-ink); font-size: 13px; line-height: 1.6; }
 .training summary { cursor: pointer; font-weight: 600; }
@@ -19,7 +24,13 @@
 .toggle[aria-pressed=true], .toggle:hover, .keys button:hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); border-color: var(--accent); }
 .stage { display: grid; grid-template-columns: minmax(270px, 4fr) minmax(360px, 5fr); gap: clamp(14px, 3vw, 48px); align-items: center; }
 .viewer { display: grid; justify-items: center; gap: 10px; text-align: center; min-width: 0; }
-.scene { --edge: clamp(118px, 14vw, 176px); display: grid; place-items: center; width: 100%; height: calc(var(--edge) * 1.94); perspective: 900px; touch-action: none; user-select: none; cursor: grab; }
+.viewer .row, .cameraTools, .cameraActions { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cameraModes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--subtle); }
+.cameraModes button { padding: 6px 10px; min-height: 34px; border-radius: 8px; color: var(--muted-ink); }
+.cameraModes button[aria-pressed=true] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px #0002; }
+.cameraActions button { display: grid; place-items: center; padding: 0; width: 38px; min-height: 38px; font-size: 16px; }
+.viewer :focus-visible, .colorChoices :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scene { --edge: clamp(118px, 14vw, 176px); display: grid; place-items: center; width: 100%; height: calc(var(--edge) * 1.94); perspective: 900px; user-select: none; cursor: grab; }
 .scene:active { cursor: grabbing; }
 .cube, .face { width: var(--edge); height: var(--edge); }
 .cube { position: relative; transform-style: preserve-3d; }
@@ -72,9 +83,12 @@
   .panel, .entry, .keyboard, .review { gap: 10px; }
   .setupTitle, .setupIntro { display: none; }
   .setupRules { margin-top: -2px; }
+  .colorChoices { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .colorChoices .toggle { padding: 6px 4px; }
   .stage { gap: 8px; align-items: start; }
   .viewer { gap: 4px; }
-  .scene { --edge: 88px; height: 108px; }
+  .cameraModes button { padding-inline: 7px; }
+  .scene { --edge: 88px; height: 158px; }
   .viewer > .hint { display: none; }
   .keys { gap: 4px; }
   .keys button { min-height: 38px; font-size: 16px !important; }
