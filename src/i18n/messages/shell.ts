@@ -53,6 +53,8 @@ const routeNames = {
   "admin-sports": ["体育赛事", "Sports competitions", "スポーツ大会", "體育賽事", "스포츠 대회", "Compétitions sportives", "Competiciones deportivas"],
   "admin-sports-events": ["体育项目", "Sports events", "スポーツ種目", "體育項目", "스포츠 종목", "Disciplines sportives", "Disciplinas deportivas"],
   "algs-list": ["公式列表", "Algorithms", "手順一覧", "公式列表", "해법 목록", "Algorithmes", "Algoritmos"],
+  "algs-custom": ["我的公式库","My formulas","マイ手順","我的公式庫","내 해법","Mes formules","Mis algoritmos"],
+  "algs-shared": ["公式社区","Community","コミュニティ","公式社群","커뮤니티","Communauté","Comunidad"],
   "algs-detail": ["公式详情", "Algorithm details", "手順詳細", "公式詳情", "해법 상세", "Détails des algorithmes", "Detalles de algoritmos"],
   "tool-bld-d": ["BLD 练习", "Blindfolded practice", "目隠し練習", "盲解練習", "블라인드 연습", "Entraînement à l’aveugle", "Práctica a ciegas"],
   "tool-bld-pingyin": ["BLD 拼音", "BLD pinyin", "目隠し用ピンイン", "盲解拼音", "블라인드 병음", "Pinyin pour la résolution à l’aveugle", "Pinyin para resolución a ciegas"],

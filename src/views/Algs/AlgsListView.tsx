@@ -30,6 +30,7 @@ import { LuSettings, LuShuffle } from "react-icons/lu";
 
 import { UserCloudKvPanel } from "@/components/UserData/UserCloudKvPanel";
 import { toaster } from "@/components/ui/toaster";
+import { LibraryNav } from "./library/LibraryNav";
 import { PageHeader } from "@/components/ui/page";
 import "./styles/algsUi.css";
 import { useAuth } from "@/contexts/AuthProvider";
@@ -459,6 +460,7 @@ export function AlgsListView() {
   return <ForumScope resumeReady={tab !== null}>
     <VStack className="algs-library" align="stretch" gap="6">
       <PageHeader title={t("algs.title")} />
+      <LibraryNav />
       {tab !== null && <Tabs.Root value={tab} onValueChange={({ value }) => setTab(value)} lazyMount>
         <Tabs.List>
           <Tabs.Trigger value="library">{t("shell.route.algs-list")}</Tabs.Trigger>
