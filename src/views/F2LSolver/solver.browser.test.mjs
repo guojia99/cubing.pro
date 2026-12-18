@@ -62,6 +62,14 @@ try {
   assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /F2L/);
   const bottomPicker = page.getByRole("group", { name: "底色", exact: true });
   const pick = (name) => bottomPicker.getByRole("button", { name, exact: true }).click();
+  const filters = page.getByRole("group", { name: "十字候选", exact: true });
+  const filterStage = (name) => filters.getByRole("button", { name, exact: true }).click();
+  const shortPair = filters.getByRole("checkbox", { name: "可接 3–4 步 F2L" });
+  const options = page.getByRole("region", { name: "十字候选" });
+  const cards = options.getByRole("button");
+  const activeCard = options.getByRole("button", { pressed: true });
+  const cardColors = async () => new Set(await cards.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()[0])));
+  const sample = "D2 F' R2 U' R U F L2 B D2 R2 B' U D2 L2 F2 U2 F2 L'";
   const preview = page.getByRole("group", { name: /3D 魔方/ }).first();
   const solve = page.getByRole("button", { name: "求解 F2L" });
   const random = page.getByRole("group", { name: "csTimer 随机打乱" });
@@ -101,7 +109,8 @@ try {
   await scrambleInput.fill(unsolved);
   assert.equal(await crossInput.inputValue(), "");
   assert.ok(await solve.isDisabled());
-  const categories = await page.getByRole("checkbox").all();
+  const categories = await page.getByRole("group", { name: "公式库" }).getByRole("checkbox").all();
+  assert.equal(categories.length, 6);
   for (const checkbox of categories) await checkbox.uncheck();
   const auto = await fillCross();
   assert.match(auto, /^[URFDLB][2']?( [URFDLB][2']?)*$/);
@@ -140,13 +149,72 @@ try {
   assert.equal(await crossInput.inputValue(), fixedCross, "selecting a bottom keeps manual moves");
   for (const name of ["白色 U", "红色 R", "绿色 F", "黄色 D", "橙色 L", "蓝色 B"]) {
     await pick(name);
-    for (const stage of ["Cross", "X-Cross", "XX-Cross"]) await generate(stage, name.at(-1));
+    for (const stage of ["Cross", "X-Cross", "XX-Cross", "XXX-Cross"]) await generate(stage, name.at(-1));
   }
-  await pick("自动");
+  await pick("黄色 D");
   await generate("Cross", "D");
   await generate("Cross", "D");
   assert.equal(await fillCross(), "", "a complete cross needs zero moves");
   assert.ok(await solve.isEnabled());
+
+  await pick("六色底");
+  await scrambleInput.fill(sample);
+  await fillCross();
+  assert.deepEqual(await cardColors(), new Set("URFDLB"));
+  await pick("双色底");
+  assert.equal(await cards.count(), 0, "changing the color range clears old candidates");
+  const firstColor = bottomPicker.getByRole("combobox", { name: "底色 1" });
+  const secondColor = bottomPicker.getByRole("combobox", { name: "底色 2" });
+  assert.deepEqual([await firstColor.inputValue(), await secondColor.inputValue()], ["D", "U"]);
+  assert.ok(await firstColor.locator('option[value="U"]').isDisabled());
+  assert.ok(await secondColor.locator('option[value="D"]').isDisabled());
+  await fillCross();
+  assert.deepEqual(await cardColors(), new Set("DU"));
+  const stages = ["Cross", "X-Cross", "XX-Cross", "XXX-Cross"];
+  assert.deepEqual(new Set((await cards.locator("b").allTextContents()).slice(0, 4)), new Set(stages));
+  assert.equal(await crossInput.inputValue(), await activeCard.locator("code").first().textContent());
+  const order = options.getByRole("combobox");
+  await order.selectOption("moves");
+  const lengths = await cards.evaluateAll((nodes) => nodes.map((node) => node.querySelector("code").textContent.split(" ").length));
+  assert.deepEqual(lengths, [...lengths].sort((a, b) => a - b));
+  await order.selectOption("grip");
+  const hands = (await cards.allTextContents()).map((text) => Number(text.match(/(\d+)\/100/)[1]));
+  assert.deepEqual(hands, [...hands].sort((a, b) => b - a));
+  await order.selectOption("recommended");
+  for (const [i, stage] of ["Cross", "XC", "XXC", "XXXC"].entries()) {
+    await filterStage(stage);
+    assert.deepEqual(new Set(await cards.locator("b").allTextContents()), new Set([stages[i]]));
+    assert.equal(await crossInput.inputValue(), await activeCard.locator("code").first().textContent());
+    assert.equal(await page.locator('[class*="stage"] span').textContent(), `${(await preview.getAttribute("data-facelets"))[31]} · ${stages[i]}`);
+  }
+  await filterStage("全部");
+  await shortPair.check();
+  assert.ok(await cards.evaluateAll((nodes) => nodes.every((node) => node.querySelectorAll("code").length === 2)));
+  const nextMoves = await cards.evaluateAll((nodes) => nodes.map((node) => node.querySelectorAll("code")[1].textContent.split(" ").length));
+  assert.deepEqual(new Set(nextMoves), new Set([3, 4]));
+  await crossInput.fill("R2");
+  await filterStage("XXC");
+  assert.equal(await crossInput.inputValue(), "R2", "filtering does not overwrite manual moves");
+  assert.equal(await activeCard.count(), 0);
+  await cards.first().click();
+  assert.equal(await crossInput.inputValue(), await activeCard.locator("code").first().textContent());
+  assert.equal(await scrambleInput.inputValue(), sample);
+  await shortPair.uncheck();
+  await filterStage("全部");
+  await firstColor.selectOption("R");
+  await secondColor.selectOption("F");
+  await fillCross();
+  assert.deepEqual(await cardColors(), new Set("RF"), "dual choices need not be opposite colors");
+  await pick("单色底");
+  await pick("黄色 D");
+  await scrambleInput.fill("R U' R'");
+  await filterStage("XC");
+  assert.equal(await fillCross(), "");
+  await page.getByText(/没有找到符合条件的候选/).waitFor();
+  await filterStage("XXXC");
+  assert.equal(await activeCard.locator("code").first().textContent(), "—", "restore zero-move cross after empty results");
+  assert.equal(await activeCard.locator("code").last().textContent(), "R U R'");
+  await filterStage("全部");
   assert.equal(dataResponses.length, 0, "random scrambles and automatic crosses do not load the formula catalogs");
   // Use a known D-only cross for deterministic camera and route assertions.
   const scramble = "R U' R' L' U L R' U R L U' L'";
@@ -218,7 +286,7 @@ try {
   await page.getByRole("button", { name: "3D", exact: true }).click();
   assert.equal(await free.getAttribute("aria-pressed"), "true", "view mode survives 2D and bottom changes");
   assert.deepEqual(await readView(preview), home, "a new bottom resets the camera");
-  await pick("自动");
+  await pick("六色底");
   await preview.press("e");
   assert.ok((await readView(preview)).m21 < -.2);
   await preview.press("Home");
@@ -367,7 +435,26 @@ try {
   await routes.first().waitFor();
   await generate("X-Cross", "D");
   assert.equal(await routes.count(), 0, "a new scramble clears stale routes");
-  await pick("自动");
+  await pick("双色底");
+  await scrambleInput.fill(sample);
+  await filterStage("XXXC");
+  await shortPair.check();
+  await fillCross();
+  for (const color of ["D", "U"]) {
+    const option = cards.filter({ hasText: new RegExp(`^${color}`) }).first();
+    await option.click();
+    assert.equal(await routes.count(), 0, "changing candidates discards the previous F2L search");
+    assert.equal(await crossInput.inputValue(), await option.locator("code").first().textContent());
+    assert.equal((await preview.getAttribute("data-facelets"))[31], color);
+    await solve.click();
+    await routes.first().waitFor();
+    assert.deepEqual(new Set(await routes.evaluateAll((items) => items.map((route) => route.dataset.direction[0]))), new Set([color]));
+    await firstRoute.getByRole("button", { name: "复制完整路线" }).click();
+    assert.ok((await page.evaluate(() => navigator.clipboard.readText())).startsWith(await crossInput.inputValue()));
+  }
+  await filterStage("全部");
+  await shortPair.uncheck();
+  await pick("六色底");
 
   // All six crosses are solved here. Restrict the worker before it divides
   // the route budget, and keep the original coordinates in the sticker editor.
@@ -410,7 +497,7 @@ try {
   assert.ok(await solveCross.isDisabled());
   assert.deepEqual(pageErrors, [], "no uncaught page errors");
   assert.deepEqual(consoleErrors.filter((text) => /hydration|uncaught|cannot read properties/i.test(text)), [], "no hydration or runtime console errors");
-  console.log("F2L solver browser checks passed: csTimer scrambles, automatic and manual crosses, full route copying, worker/catalogs, six bottoms, four fronts, fixed-bottom and free cameras, scoring, sources, replay, sticker editing, themes and responsive widths.");
+  console.log("F2L solver browser checks passed: csTimer scrambles, single/dual/six bottoms, Cross through XXXC, short insertions, manual edits, full route copying, worker/catalogs, four fronts, cameras, scoring, sources, replay, sticker editing, themes and responsive widths.");
 } finally {
   await context.close();
   await browser.close();

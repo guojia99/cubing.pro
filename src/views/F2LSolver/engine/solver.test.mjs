@@ -178,61 +178,112 @@ test("a regular csTimer 333 scramble, cross and F2L route execute in sequence", 
   const scramble = engine.generateF2LScramble({ solvedSlots: null }, cstimer.getScramble);
   assert.equal(scramble, reference);
   const start = engine.parseScramble(scramble);
-  const { algorithm, bottom } = engine.solveCross(start);
+  const [{ algorithm, bottom }] = engine.searchCrossCandidates(start, engine.FACES);
   assert.match(algorithm, /^[URFDLB][2']?( [URFDLB][2']?)*$/);
   const after = engine.parseScramble(algorithm, start.inputFacelets);
-  const result = engine.searchF2LSolutions(after, catalog.records, { ...settings, bottom, limit: 8 });
+  const result = engine.searchF2LSolutions(after, catalog.records, { ...settings, bottoms: [bottom], limit: 8 });
   assert.equal(result.initialDirections, 4);
   assert.ok(result.solutions.length);
   for (const route of result.solutions) verifyRoute(`${scramble} ${algorithm}`, route);
 });
 
-test("cross turns use the original grip for all 24 rotations and six bottoms", () => {
-  const start = "Rw F' L2 D B R U' M E2 S'";
+function verifyCross(pattern, cube, item) {
+  const { bottom, algorithm, next, slots } = item;
+  assert.match(algorithm, /^(?:[URFDLB][2']?(?: [URFDLB][2']?)*)?$/);
+  assert.equal(item.moves, algorithm ? algorithm.split(" ").length : 0);
+  assert.ok(item.gripScore >= 1 && item.gripScore <= 100);
+  const view = engine.bottomView(cube.inputFacelets, bottom);
+  const inspect = (state) => {
+    const result = inspectIndependent(apply(state, view.rotation), { bottom, front: view.facelets[22] });
+    assert.ok(result.cross);
+    return result.slots.map((i) => ["FR", "FL", "BL", "BR"][i]);
+  };
+  const after = apply(pattern, algorithm);
+  assert.deepEqual(inspect(after), slots);
+  if (next) {
+    assert.match(next.algorithm, /^[URFDLB][2']?( [URFDLB][2']?){2,3}$/);
+    assert.equal(next.moves, next.algorithm.split(" ").length);
+    assert.ok(!slots.includes(next.slot));
+    assert.deepEqual(inspect(apply(after, next.algorithm)).sort(), [...slots, next.slot].sort());
+  }
+}
+
+test("crosses and short insertions replay in the original grip for 24 rotations and six bottoms", () => {
   let reference;
   for (const rotation of viewRotations.values()) {
-    const scramble = `${start} ${rotation}`.trim();
+    const scramble = `Rw F' L2 D B R U' M E2 S' ${rotation}`.trim();
     const cube = engine.parseScramble(scramble);
-    const lengths = engine.FACES.map((bottom) => {
-      const solution = engine.solveCross(cube, bottom);
-      assert.equal(solution.bottom, bottom);
-      const { algorithm } = solution;
-      assert.match(algorithm, /^[URFDLB][2']?( [URFDLB][2']?){0,7}$/);
-      const view = engine.bottomView(cube.inputFacelets, bottom);
-      const pattern = apply(solved, `${scramble} ${algorithm} ${view.rotation}`.trim());
-      assert.ok(inspectIndependent(pattern, { bottom, front: view.facelets[22] }).cross);
-      return algorithm.split(" ").length;
-    });
+    const pattern = apply(solved, scramble);
+    const candidates = engine.searchCrossCandidates(cube, engine.FACES);
+    for (const item of candidates) verifyCross(pattern, cube, item);
+    const lengths = engine.FACES.map((bottom) => candidates.find((item) => item.bottom === bottom).moves);
+    assert.ok(lengths.every((n) => n > 0 && n <= 8));
     reference ??= lengths;
     assert.deepEqual(lengths, reference, "regrips do not change the shortest lengths");
-    const best = engine.solveCross(cube);
-    assert.equal(best.algorithm.split(" ").length, Math.min(...lengths));
-    assert.deepEqual(best, engine.solveCross(cube, best.bottom));
+    assert.equal(candidates[0].moves, Math.min(...lengths));
+  }
+});
+
+test("single and dual bottom choices retain distinct short continuations and all extended cross stages", () => {
+  const scramble = "D2 F' R2 U' R U F L2 B D2 R2 B' U D2 L2 F2 U2 F2 L'";
+  const cube = engine.parseScramble(scramble);
+  const candidates = engine.searchCrossCandidates(cube, ["D", "U"]);
+  assert.deepEqual(new Set(candidates.map((item) => item.bottom)), new Set(["D", "U"]));
+  assert.deepEqual(new Set(candidates.map((item) => item.slots.length)), new Set([0, 1, 2, 3]));
+  assert.deepEqual(new Set(candidates.flatMap((item) => item.next ? [item.next.moves] : [])), new Set([3, 4]));
+  const seen = new Set();
+  const pattern = apply(solved, scramble);
+  for (const item of candidates) {
+    verifyCross(pattern, cube, item);
+    const state = apply(pattern, item.algorithm).patternData;
+    const key = [item.bottom];
+    for (const [kind, ids] of [["CORNERS", [4, 5, 6, 7]], ["EDGES", [8, 9, 10, 11]]]) {
+      const { pieces, orientation } = state[kind];
+      for (const id of ids) {
+        const index = pieces.indexOf(kind === "CORNERS" && item.bottom === "U" ? id - 4 : id);
+        key.push(index, orientation[index]);
+      }
+    }
+    assert.ok(!seen.has(key.join()), "same remaining pairs should appear only once");
+    seen.add(key.join());
+  }
+  const single = engine.searchCrossCandidates(engine.parseFaceletInput(cube.inputFacelets), ["U"]);
+  assert.deepEqual(single, candidates.filter((item) => item.bottom === "U"));
+  for (const pairs of [1, 2, 3]) {
+    const item = candidates.find((candidate) => candidate.slots.length === pairs);
+    const result = search(`${scramble} ${item.algorithm}`, { bottoms: [item.bottom], limit: 4 });
+    assert.ok(result.solutions.length);
+    assert.ok(result.solutions.every((route) => route.bottom === item.bottom && route.initialSolvedSlots === pairs));
   }
 });
 
 test("cross counts half turns as one move and leaves completed crosses and pairs intact", () => {
-  for (const scramble of examples) {
+  for (const [count, scramble] of [...examples, ""].entries()) {
     const cube = engine.parseScramble(scramble);
-    assert.deepEqual(engine.solveCross(cube), { bottom: "D", algorithm: "" });
-    assert.deepEqual(engine.solveCross(cube, "D"), { bottom: "D", algorithm: "" });
+    const candidates = engine.searchCrossCandidates(cube, ["D"]);
+    assert.equal(candidates[0].algorithm, "");
+    assert.equal(candidates[0].slots.length, count);
+    for (const item of candidates) {
+      assert.ok(candidates[0].slots.every((slot) => item.slots.includes(slot)));
+      verifyCross(apply(solved, scramble), cube, item);
+    }
   }
   // Each side half turn puts one more D edge in the U layer. Each needs
   // its own side turn to leave that layer again.
   for (const [i, scramble] of ["R2", "R2 F2", "R2 F2 B2", "R2 F2 B2 L2"].entries()) {
-    const { algorithm } = engine.solveCross(engine.parseScramble(scramble), "D");
-    assert.equal(algorithm.split(" ").length, i + 1);
+    const [best] = engine.searchCrossCandidates(engine.parseScramble(scramble), ["D"]);
+    assert.equal(best.moves, i + 1);
   }
 });
 
-test("csTimer scrambles cover every bottom and every single and double slot combination", (t) => {
+test("csTimer scrambles cover every bottom and slot combination through XXX-Cross", (t) => {
   cstimer.setSeed("f2l-random-states");
   // Exercise all choices without replacement, including diagonal XX-Crosses.
   const draws = [];
   t.mock.method(Math, "random", () => draws.shift());
   for (const bottom of engine.FACES) {
     const [direction, rotation] = [...viewRotations].find(([key]) => key.startsWith(bottom));
-    const combinations = [new Set(), new Set(), new Set()];
+    const combinations = Array.from({ length: 4 }, () => new Set());
     function check(...choices) {
       draws.push(...choices.map((index, i) => (index + 0.5) / (4 - i)));
       const solvedSlots = choices.length;
@@ -247,9 +298,12 @@ test("csTimer scrambles cover every bottom and every single and double slot comb
     check();
     for (let i = 0; i < 4; i++) {
       check(i);
-      for (let j = i; j < 3; j++) check(i, j);
+      for (let j = i; j < 3; j++) {
+        check(i, j);
+        for (let k = j; k < 2; k++) check(i, j, k);
+      }
     }
-    assert.deepEqual(combinations.map((slots) => slots.size), [1, 4, 6], bottom);
+    assert.deepEqual(combinations.map((slots) => slots.size), [1, 4, 6, 4], bottom);
   }
 });
 
@@ -259,7 +313,7 @@ test("automatic Cross uses the native csTimer F2L generator and supports verifie
   cstimer.setSeed("f2l-test-13");
   const scramble = engine.generateF2LScramble({ solvedSlots: 0 }, cstimer.getScramble);
   assert.equal(scramble, reference);
-  assert.ok(search(scramble, { bottom: "D", limit: 8 }).solutions.length);
+  assert.ok(search(scramble, { bottoms: ["D"], limit: 8 }).solutions.length);
 });
 
 test("resample extra pairs, missing crosses, rotations and repeated states with bounded retries", () => {
@@ -300,6 +354,9 @@ test("all six bottom colors, rotated starts and sticker input", () => {
 test("a chosen bottom searches only its four fronts, even with multiple completed crosses", () => {
   const scramble = "R U R' U' R U R' U' R U R' U' x y";
   assert.equal(search(scramble).initialDirections, 24);
+  const dual = search(scramble, { bottoms: ["D", "F"] });
+  assert.equal(dual.initialDirections, 8);
+  assert.deepEqual(new Set(dual.solutions.map((item) => item.bottom)), new Set(["D", "F"]));
   const input = engine.parseScramble(scramble).inputFacelets;
   assert.equal(engine.bottomView(input).facelets, input);
   for (const bottom of engine.FACES) {
@@ -307,14 +364,14 @@ test("a chosen bottom searches only its four fronts, even with multiple complete
     assert.equal(facelets[31], bottom);
     assert.equal(engine.applyAlgorithmToFacelets(input, rotation), facelets);
     assert.equal(engine.bottomView(facelets, bottom).rotation, "");
-    const result = search(scramble, { bottom, limit: 4 });
+    const result = search(scramble, { bottoms: [bottom], limit: 4 });
     assert.equal(result.initialDirections, 4);
     assert.deepEqual(new Set(result.solutions.map((item) => item.bottom)), new Set([bottom]));
     assert.equal(new Set(result.solutions.map((item) => item.front)).size, 4);
     for (const solution of result.solutions) assert.equal(solution.stages[0][31], bottom);
   }
-  assert.equal(search(examples[0], { bottom: "U" }).initialDirections, 0);
-  assert.equal(search("", { bottom: "U" }).alreadySolvedDirections, 4);
+  assert.equal(search(examples[0], { bottoms: ["U"] }).initialDirections, 0);
+  assert.equal(search("", { bottoms: ["U"] }).alreadySolvedDirections, 4);
 });
 
 test("each method works alone, including pseudo pairs and EO-only ZBLS", () => {

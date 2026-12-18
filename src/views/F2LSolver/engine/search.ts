@@ -1,12 +1,12 @@
 import type { CategoryId, FormulaRecord } from "./catalog";
-import { matches, metrics, prepareIndexes, score, simplify, SLOTS } from "./candidates";
+import { matches, metrics, prepareIndexes, score, simplify, SLOTS, SLOT_NAMES } from "./candidates";
 import {
   analyzeAlgorithm, applyAlgorithmToFacelets, applyTransform, compactRotations, FACES,
   inspectBottomStage, orientStateToBottom, stateFromCurrentView, stateKey,
   type CubeCheck, type CubieState, type Face, type ParsedMove,
 } from "./cube";
 
-export type SearchSettings = { bottom?: Face; categories: CategoryId[]; limit: number; timeoutMs: number };
+export type SearchSettings = { bottoms?: Face[]; categories: CategoryId[]; limit: number; timeoutMs: number };
 export type SearchStep = ReturnType<typeof metrics> & {
   record: FormulaRecord;
   slots: string[];
@@ -31,7 +31,6 @@ type Node = {
   moves: number; tokens: ParsedMove[]; cost: number;
 };
 type Direction = { bottom: Face; front: Face; rotation: string; state: CubieState; solved: number[] };
-const SLOT_NAMES = ["FR", "FL", "BL", "BR"];
 const BEAM_WIDTH = 24;
 const EXTRACTIONS = ["R U R'", "L' U' L", "L U L'", "R' U' R"].map(analyzeAlgorithm);
 
@@ -145,7 +144,7 @@ export function searchF2LSolutions(
 ): SearchResult {
   const directions: Direction[] = [];
   let alreadySolvedDirections = 0;
-  for (const bottom of settings.bottom ? [settings.bottom] : FACES) {
+  for (const bottom of settings.bottoms ?? FACES) {
     const stage = inspectBottomStage(initial.state, bottom);
     if (!stage.crossSolved) continue;
     for (const view of orientStateToBottom(initial.state, bottom)) {

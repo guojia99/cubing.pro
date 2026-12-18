@@ -6,6 +6,7 @@ import {
 } from "./cube";
 
 export const SLOTS = bottomPieces("D").slots;
+export const SLOT_NAMES = ["FR", "FL", "BL", "BR"];
 const AUFS = ["", "U", "U2", "U'"].map(analyzeAlgorithm);
 const GRIPS = ["", "y", "y2", "y'"];
 const ROTATION = /^[xyz]$/;

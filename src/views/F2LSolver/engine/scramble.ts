@@ -1,6 +1,6 @@
 import { bottomPieces, inspectBottomStage, parseScramble, type Face } from "./cube";
 
-export type ScrambleSettings = { bottom?: Face; solvedSlots: 0 | 1 | 2 | null; previousFacelets?: string };
+export type ScrambleSettings = { bottom?: Face; solvedSlots: 0 | 1 | 2 | 3 | null; previousFacelets?: string };
 
 function customMask(bottom: Face, count: number) {
   const { cross, slots } = bottomPieces(bottom);

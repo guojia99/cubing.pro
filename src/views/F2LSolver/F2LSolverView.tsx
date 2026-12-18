@@ -3,19 +3,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FiCheck, FiEdit3, FiGrid, FiPlus, FiRotateCcw, FiSearch, FiShuffle, FiX } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
-import { translatePuzzleExtra } from "@/i18n/messages/puzzle-extra";
 import { CATEGORY_IDS, CATEGORY_NAMES, type CategoryId } from "./engine/catalog";
 import { bottomView, FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FACELETS, type Face } from "./engine/cube";
 import type { Reply, WorkerRequest } from "./solver.worker";
 import { getF2LCopy } from "./messages";
 import { CubeNet, color } from "./CubeNet";
+import { BottomPicker, CrossFilters, CrossList, matchingCrosses, STAGES, type CrossFilter } from "./CrossOptions";
+import type { CrossCandidate } from "./engine/cross";
 import { CubeViewer } from "./CubeViewer";
 import { SolverResults } from "./SolverResults";
 import styles from "./f2lSolver.module.css";
 
-const STAGES = [["Cross", 0], ["X-Cross", 1], ["XX-Cross", 2]] as const;
 const SCRAMBLES = [["3×3", null], ...STAGES] as const;
-const COLOR_NAMES = { U: "white", R: "red", F: "green", D: "yellow", L: "orange", B: "blue" } as const;
 type Mode = "scramble" | "facelets";
 type Entry = { value: string; cross?: string; autoBottom?: Face };
 
@@ -26,7 +25,9 @@ export default function F2LSolverView() {
   const [entries, setEntries] = useState<Record<Mode, Entry>>({ scramble: { value: "" }, facelets: { value: SOLVED_FACELETS } });
   const importedFacelets = useRef("");
   const [paint, setPaint] = useState<Face>("U");
-  const [bottom, setBottom] = useState<Face>();
+  const [bottoms, setBottoms] = useState<Face[]>([...FACES]);
+  const [filter, setFilter] = useState<CrossFilter>({ pairs: null, short: false, order: "recommended" });
+  const [candidates, setCandidates] = useState<CrossCandidate[] | null>(null);
   const [categories, setCategories] = useState<CategoryId[]>([...CATEGORY_IDS]);
   const [limit, setLimit] = useState(20);
   const [timeoutMs, setTimeoutMs] = useState(8000);
@@ -42,25 +43,43 @@ export default function F2LSolverView() {
   const cube = useMemo(() => "error" in start || !cross.trim() ? start : parseScramble(cross, start.inputFacelets), [start, cross]);
   const ready = !!value.trim() && !("error" in start);
   const input = "error" in start ? (editing ? value : "") : "error" in cube ? start.inputFacelets : cube.inputFacelets;
-  const previewBottom = bottom ?? autoBottom;
-  const preview = bottomView(input, previewBottom).facelets;
-  const bases = "error" in cube || !ready ? [] : (bottom ? [bottom] : FACES).flatMap((face) => {
+  const targets = autoBottom ? [autoBottom] : bottoms;
+  const bases = "error" in cube || !ready ? [] : targets.flatMap((face) => {
     const stage = inspectBottomStage(cube.state, face);
     const count = stage.solvedSlots.length;
-    return stage.crossSolved ? [{ face, label: STAGES[count]?.[0] ?? (count === 3 ? copy.lastSlot : copy.solved) }] : [];
+    return stage.crossSolved ? [{ face, label: STAGES[count]?.[0] ?? copy.solved }] : [];
   });
+  const previewBottom = targets.length === 1 ? targets[0] : bases.length === 1 ? bases[0].face : undefined;
+  const preview = bottomView(input, previewBottom).facelets;
   const missingCross = ready && !("error" in cube) && !bases.length;
 
   function updateInput(entry: Entry) {
     setReply(null);
     setEntries((current) => ({ ...current, [mode]: entry }));
   }
-  function changeBottom(face?: Face) {
-    if (bottom === face) return;
-    setBottom(face);
+  function changePosition(value: string) {
+    setCandidates(null);
+    updateInput({ value });
+  }
+  function chooseCross(item?: CrossCandidate) {
+    updateInput({ value, cross: item?.algorithm, autoBottom: item?.bottom });
+  }
+  function changeFilter(next: CrossFilter) {
+    setFilter(next);
+    // Preserve manual edits, including deliberately clearing the input. When
+    // the previous filter found nothing, automatically select the first match.
+    if (!candidates || (!autoBottom && entries[mode].cross !== undefined)) return;
+    const matches = matchingCrosses(candidates, next);
+    if (matches.some((item) => item.bottom === autoBottom && item.algorithm === cross)) return;
+    chooseCross(matches[0]);
+  }
+  function changeBottom(next: Face[]) {
+    if (bottoms.join("") === next.join("")) return;
+    setBottoms(next);
+    setCandidates(null);
     setReply(null);
     // Keep player-entered moves. A generated solution belongs to its own bottom.
-    const keep = (entry: Entry) => entry.autoBottom && face && entry.autoBottom !== face ? { value: entry.value } : entry;
+    const keep = (entry: Entry) => entry.autoBottom && !next.includes(entry.autoBottom) ? { value: entry.value } : entry;
     setEntries({ scramble: keep(entries.scramble), facelets: keep(entries.facelets) });
   }
   function cancel() {
@@ -80,9 +99,12 @@ export default function F2LSolverView() {
       const instance = worker.current ??= new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
       instance.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (worker.current !== instance) return;
-        if (data.type === "scrambled") updateInput({ value: data.scramble });
-        else if (data.type === "cross") updateInput({ value, cross: data.algorithm, autoBottom: data.bottom });
-        else setReply(data);
+        if (data.type === "scrambled") changePosition(data.scramble);
+        else if (data.type === "cross") {
+          setCandidates(data.candidates);
+          const [first] = matchingCrosses(data.candidates, filter);
+          if (first || autoBottom) chooseCross(first);
+        } else setReply(data);
         if (data.type !== "search-progress" && data.type !== "catalog-progress") setPending(null);
       };
       instance.onerror = () => {
@@ -100,16 +122,17 @@ export default function F2LSolverView() {
       setEntries({ ...entries, facelets: { value: cube.inputFacelets } });
     }
     setReply(null);
+    setCandidates(null);
     setMode(next);
   }
   function paintSticker(index: number) {
     const current = value.length === 54 ? value : SOLVED_FACELETS;
-    updateInput({ value: current.slice(0, index) + paint + current.slice(index + 1) });
+    changePosition(current.slice(0, index) + paint + current.slice(index + 1));
   }
   const problem = reply?.type === "error" ? copy[reply.stage]
     : "error" in start ? (editing ? copy.invalidCube : copy.invalidAlg)
     : "error" in cube ? copy.invalidCross
-    : missingCross ? (bottom ? copy.missingBottomCross : copy.crossNeeded)
+    : missingCross ? (bottoms.length < 6 ? copy.missingBottomCross : copy.crossNeeded)
     : !categories.length ? copy.noCategory : null;
 
   return <div className={styles.page}>
@@ -122,29 +145,20 @@ export default function F2LSolverView() {
             <button type="button" aria-pressed={editing} onClick={() => changeMode("facelets")}><FiGrid />{copy.facelets}</button>
           </div>
           <button type="button" className={styles.icon} title={copy.reset} aria-label={copy.reset}
-            onClick={() => updateInput({ value: editing ? SOLVED_FACELETS : "" })}><FiRotateCcw /></button>
+            onClick={() => changePosition(editing ? SOLVED_FACELETS : "")}><FiRotateCcw /></button>
         </div>
         <textarea value={value} rows={editing ? 2 : 3} maxLength={2000} spellCheck={false} autoCapitalize="off"
           aria-label={editing ? `${copy.facelets} ${FACES.join("")}` : copy.scramble} placeholder={editing ? FACES.join("") : copy.scrambleHint}
-          onChange={({ target }) => updateInput({ value: editing ? target.value.toUpperCase().replace(/\s/g, "") : target.value })} />
-        <fieldset className={styles.bottom}>
-          <legend>{translatePuzzleExtra(locale, "puzzleExtra.bottom")}</legend>
-          <div>
-            {[undefined, ...FACES].map((face) => {
-              const label = translatePuzzleExtra(locale, face ? `puzzleExtra.${COLOR_NAMES[face]}` : "puzzleExtra.auto");
-              return <button type="button" key={face ?? "auto"} title={label} aria-label={face ? `${label} ${face}` : label}
-                aria-pressed={bottom === face} onClick={() => changeBottom(face)}>
-                {face ? <><i style={{ backgroundColor: color(face) }} />{face}</> : label}</button>;
-            })}
-          </div>
-        </fieldset>
+          onChange={({ target }) => changePosition(editing ? target.value.toUpperCase().replace(/\s/g, "") : target.value)} />
+        <BottomPicker copy={copy} bottoms={bottoms} onChange={changeBottom} />
         {editing ? <div className={styles.palette} aria-label={copy.colors}>
           {FACES.map((face) => <button key={face} type="button" aria-pressed={face === paint} aria-label={face} title={face}
             style={{ backgroundColor: color(face) }} onClick={() => setPaint(face)}>{face === paint ? <FiCheck /> : face}</button>)}
         </div> : <div className={styles.random} role="group" aria-label={copy.random}>
           <span><FiShuffle />{copy.random}</span>
           <div>{SCRAMBLES.map(([name, solvedSlots]) => <button key={name} type="button" onClick={() => run({
-            mode: "random", bottom, solvedSlots, previousFacelets: "error" in start ? undefined : start.facelets,
+            mode: "random", bottom: bottoms[Math.floor(Math.random() * bottoms.length)], solvedSlots,
+            previousFacelets: "error" in start ? undefined : start.facelets,
           })}>{name}</button>)}</div>
         </div>}
         {editing && <CubeNet facelets={value} onPaint={paintSticker} />}
@@ -152,7 +166,7 @@ export default function F2LSolverView() {
           <div className={styles.row}>
             <label htmlFor="f2l-cross">{copy.cross}</label>
             {autoBottom && <span role="status"><i style={{ backgroundColor: color(autoBottom) }} />{autoBottom} · {cross ? cross.split(" ").length : 0} {copy.moves}</span>}
-            <button type="button" disabled={!ready} onClick={() => ready && run({ mode: "cross", cube: start, bottom })}>
+            <button type="button" disabled={!ready} onClick={() => ready && run({ mode: "cross", cube: start, bottoms })}>
               <FiPlus />{copy.solveCross}
             </button>
           </div>
@@ -168,15 +182,16 @@ export default function F2LSolverView() {
           {bases.map(({ face, label }) => <span key={face}><i style={{ backgroundColor: color(face) }} />{face} · {label}</span>)}
         </div>
       </div>
-      <div className={styles.settings} onChange={() => setReply(null)}>
-        <fieldset className={styles.categories}>
+      <div className={styles.settings}>
+        <CrossFilters copy={copy} filter={filter} onChange={changeFilter} />
+        <fieldset className={styles.categories} onChange={() => setReply(null)}>
           <legend>{copy.categories}</legend>
           {CATEGORY_IDS.map((id) => <label key={id}>
             <input type="checkbox" checked={categories.includes(id)} onChange={({ target }) => setCategories(target.checked
               ? [...categories, id] : categories.filter((category) => category !== id))} />{CATEGORY_NAMES[id]}
           </label>)}
         </fieldset>
-        <div className={styles.controls}>
+        <div className={styles.controls} onChange={() => setReply(null)}>
           <label>{copy.limit}<select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
             {[8, 20, 40, 80].map((n) => <option key={n}>{n}</option>)}
           </select></label>
@@ -186,10 +201,14 @@ export default function F2LSolverView() {
         </div>
       </div>
     </fieldset>
+    {candidates && <fieldset disabled={busy}>
+      <CrossList copy={copy} candidates={matchingCrosses(candidates, filter)} selected={autoBottom} algorithm={cross} onChoose={chooseCross}
+        order={filter.order} onOrder={(order) => setFilter({ ...filter, order })} />
+    </fieldset>}
     <div className={styles.actions}>
       {busy ? <button type="button" onClick={cancel}><FiX />{pending === "random" ? copy.cancelScramble : copy.cancel}</button>
         : <button type="button" className={styles.primary} disabled={!bases.length || !categories.length}
-          onClick={() => !("error" in cube) && run({ mode: "solve", cube, bottom, categories, limit, timeoutMs })}>
+          onClick={() => !("error" in cube) && run({ mode: "solve", cube, bottoms: targets, categories, limit, timeoutMs })}>
           <FiSearch />{copy.solve}
         </button>}
       {busy && <span role="status">{pending === "random" ? copy.generating : pending === "cross" ? copy.solvingCross : reply?.type === "search-progress"
