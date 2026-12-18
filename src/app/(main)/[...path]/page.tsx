@@ -64,7 +64,7 @@ import { WcaPlayerView } from "@/views/Wca/WcaPlayerView";
 export const dynamic = "force-static";
 
 /** `build:static` 前由 scripts/prepare-static-export.mjs 改为 false */
-export const dynamicParams = false;
+export const dynamicParams = true;
 
 export async function generateStaticParams() {
   return getAllCatchAllStaticParams();
