@@ -12,6 +12,8 @@ const messages = {
   single: ["单色底", "Single", "単色", "單色底", "단색", "Une couleur", "Un color"],
   dual: ["双色底", "Dual", "2 色", "雙色底", "두 색", "Deux couleurs", "Dos colores"],
   neutral: ["六色底", "All six", "6 色", "六色底", "여섯 색", "Six couleurs", "Seis colores"],
+  settings: ["求解设置", "Solver settings", "設定", "求解設定", "풀이 설정", "Paramètres", "Configuración"],
+  close: ["完成", "Done", "完了", "完成", "완료", "Terminé", "Listo"],
   candidates: ["十字候选", "Cross options", "クロス候補", "十字候選", "크로스 후보", "Croix possibles", "Cruces posibles"],
   recommended: ["推荐", "Recommended", "おすすめ", "推薦", "추천", "Recommandé", "Recomendado"],
   anyStage: ["全部", "All", "すべて", "全部", "전체", "Toutes", "Todas"],

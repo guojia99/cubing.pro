@@ -44,14 +44,12 @@ export type CrossFilter = { pairs: number | null; short: boolean; order: "recomm
 export function matchingCrosses(candidates: CrossCandidate[], { pairs, short, order }: CrossFilter) {
   const matches = candidates.filter((item) => (pairs === null || item.slots.length === pairs) && (!short || item.next));
   if (order === "grip") return matches.sort((a, b) => b.gripScore - a.gripScore || a.moves - b.moves);
-  // The engine already ranks by move count. Feature one of each stage by default
-  // so that long extended crosses are visible even in a six-color search.
-  if (order === "moves" || pairs !== null) return matches;
-  const featured = new Map<number, CrossCandidate>();
-  for (const item of matches) {
-    if (!featured.has(item.slots.length)) featured.set(item.slots.length, item);
-  }
-  return [...new Set([...featured.values(), ...matches])];
+  if (order === "moves") return matches.sort((a, b) => a.moves - b.moves || b.gripScore - a.gripScore);
+  // Recommend the shortest practical plan: cross first, then its separate
+  // same-grip F2L continuation. Extended crosses stay available by stage.
+  return matches.sort((a, b) =>
+    a.moves + (a.next?.moves ?? 4) - b.moves - (b.next?.moves ?? 4) ||
+    a.moves - b.moves || b.slots.length - a.slots.length || b.gripScore - a.gripScore);
 }
 
 type FilterProps = { copy: Copy; filter: CrossFilter; onChange: (value: CrossFilter) => void };

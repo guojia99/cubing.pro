@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FiCheck, FiEdit3, FiGrid, FiPlus, FiRotateCcw, FiSearch, FiShuffle, FiX } from "react-icons/fi";
+import { FiCheck, FiEdit3, FiGrid, FiPlus, FiRotateCcw, FiSearch, FiSettings, FiShuffle, FiX } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import { CATEGORY_IDS, CATEGORY_NAMES, type CategoryId } from "./engine/catalog";
 import { bottomView, FACES, inspectBottomStage, parseFaceletInput, parseScramble, SOLVED_FACELETS, type Face } from "./engine/cube";
@@ -28,6 +28,8 @@ export default function F2LSolverView() {
   const [bottoms, setBottoms] = useState<Face[]>([...FACES]);
   const [filter, setFilter] = useState<CrossFilter>({ pairs: null, short: false, order: "recommended" });
   const [candidates, setCandidates] = useState<CrossCandidate[] | null>(null);
+  const [dialog, setDialog] = useState<"settings" | "candidates" | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [categories, setCategories] = useState<CategoryId[]>([...CATEGORY_IDS]);
   const [limit, setLimit] = useState(20);
   const [timeoutMs, setTimeoutMs] = useState(8000);
@@ -36,6 +38,12 @@ export default function F2LSolverView() {
   const busy = pending !== null;
   const worker = useRef<Worker | null>(null);
   useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(() => {
+    const element = dialogRef.current;
+    if (!element) return;
+    if (dialog && !element.open) element.showModal();
+    else if (!dialog && element.open) element.close();
+  }, [dialog]);
 
   const editing = mode === "facelets";
   const { value, cross = "", autoBottom } = entries[mode];
@@ -144,13 +152,13 @@ export default function F2LSolverView() {
             <button type="button" aria-pressed={!editing} onClick={() => changeMode("scramble")}><FiEdit3 />{copy.scramble}</button>
             <button type="button" aria-pressed={editing} onClick={() => changeMode("facelets")}><FiGrid />{copy.facelets}</button>
           </div>
+          <button type="button" className={styles.settingsButton} aria-label={copy.settings} onClick={() => setDialog("settings")}><FiSettings /><span>{copy.settings}</span></button>
           <button type="button" className={styles.icon} title={copy.reset} aria-label={copy.reset}
             onClick={() => changePosition(editing ? SOLVED_FACELETS : "")}><FiRotateCcw /></button>
         </div>
         <textarea value={value} rows={editing ? 2 : 3} maxLength={2000} spellCheck={false} autoCapitalize="off"
           aria-label={editing ? `${copy.facelets} ${FACES.join("")}` : copy.scramble} placeholder={editing ? FACES.join("") : copy.scrambleHint}
           onChange={({ target }) => changePosition(editing ? target.value.toUpperCase().replace(/\s/g, "") : target.value)} />
-        <BottomPicker copy={copy} bottoms={bottoms} onChange={changeBottom} />
         {editing ? <div className={styles.palette} aria-label={copy.colors}>
           {FACES.map((face) => <button key={face} type="button" aria-pressed={face === paint} aria-label={face} title={face}
             style={{ backgroundColor: color(face) }} onClick={() => setPaint(face)}>{face === paint ? <FiCheck /> : face}</button>)}
@@ -166,6 +174,9 @@ export default function F2LSolverView() {
           <div className={styles.row}>
             <label htmlFor="f2l-cross">{copy.cross}</label>
             {autoBottom && <span role="status"><i style={{ backgroundColor: color(autoBottom) }} />{autoBottom} · {cross ? cross.split(" ").length : 0} {copy.moves}</span>}
+            {candidates && <button type="button" disabled={busy} onClick={() => setDialog("candidates")}>
+              {copy.candidates} · {candidates.length}
+            </button>}
             <button type="button" disabled={!ready} onClick={() => ready && run({ mode: "cross", cube: start, bottoms })}>
               <FiPlus />{copy.solveCross}
             </button>
@@ -182,29 +193,40 @@ export default function F2LSolverView() {
           {bases.map(({ face, label }) => <span key={face}><i style={{ backgroundColor: color(face) }} />{face} · {label}</span>)}
         </div>
       </div>
-      <div className={styles.settings}>
-        <CrossFilters copy={copy} filter={filter} onChange={changeFilter} />
-        <fieldset className={styles.categories} onChange={() => setReply(null)}>
-          <legend>{copy.categories}</legend>
-          {CATEGORY_IDS.map((id) => <label key={id}>
-            <input type="checkbox" checked={categories.includes(id)} onChange={({ target }) => setCategories(target.checked
-              ? [...categories, id] : categories.filter((category) => category !== id))} />{CATEGORY_NAMES[id]}
-          </label>)}
-        </fieldset>
-        <div className={styles.controls} onChange={() => setReply(null)}>
-          <label>{copy.limit}<select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
-            {[8, 20, 40, 80].map((n) => <option key={n}>{n}</option>)}
-          </select></label>
-          <label>{copy.timeout}<select value={timeoutMs} onChange={(event) => setTimeoutMs(Number(event.target.value))}>
-            {[2, 8, 15, 30].map((s) => <option value={s * 1000} key={s}>{s} {copy.seconds}</option>)}
-          </select></label>
-        </div>
-      </div>
     </fieldset>
-    {candidates && <fieldset disabled={busy}>
-      <CrossList copy={copy} candidates={matchingCrosses(candidates, filter)} selected={autoBottom} algorithm={cross} onChoose={chooseCross}
-        order={filter.order} onOrder={(order) => setFilter({ ...filter, order })} />
-    </fieldset>}
+    <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="f2l-dialog-title"
+      onCancel={() => setDialog(null)} onClose={() => setDialog(null)}
+      onClick={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
+      <div className={styles.dialogPanel}>
+        <header className={styles.dialogHeader}>
+          <h2 id="f2l-dialog-title">{dialog === "settings" ? copy.settings : copy.candidates}</h2>
+          <button type="button" onClick={() => setDialog(null)}><FiX />{copy.close}</button>
+        </header>
+        {dialog === "settings" ? <div className={styles.dialogBody}>
+          <BottomPicker copy={copy} bottoms={bottoms} onChange={changeBottom} />
+          <fieldset className={styles.categories} onChange={() => setReply(null)}>
+            <legend>{copy.categories}</legend>
+            {CATEGORY_IDS.map((id) => <label key={id}>
+              <input type="checkbox" checked={categories.includes(id)} onChange={({ target }) => setCategories(target.checked
+                ? [...categories, id] : categories.filter((category) => category !== id))} />{CATEGORY_NAMES[id]}
+            </label>)}
+          </fieldset>
+          <div className={styles.controls} onChange={() => setReply(null)}>
+            <label>{copy.limit}<select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
+              {[8, 20, 40, 80].map((n) => <option key={n}>{n}</option>)}
+            </select></label>
+            <label>{copy.timeout}<select value={timeoutMs} onChange={(event) => setTimeoutMs(Number(event.target.value))}>
+              {[2, 8, 15, 30].map((s) => <option value={s * 1000} key={s}>{s} {copy.seconds}</option>)}
+            </select></label>
+          </div>
+        </div> : candidates && <div className={styles.dialogBody}>
+          <CrossFilters copy={copy} filter={filter} onChange={changeFilter} />
+          <CrossList copy={copy} candidates={matchingCrosses(candidates, filter)} selected={autoBottom} algorithm={cross}
+            onChoose={(candidate) => { chooseCross(candidate); setDialog(null); }}
+            order={filter.order} onOrder={(order) => setFilter({ ...filter, order })} />
+        </div>}
+      </div>
+    </dialog>
     <div className={styles.actions}>
       {busy ? <button type="button" onClick={cancel}><FiX />{pending === "random" ? copy.cancelScramble : copy.cancel}</button>
         : <button type="button" className={styles.primary} disabled={!bases.length || !categories.length}
