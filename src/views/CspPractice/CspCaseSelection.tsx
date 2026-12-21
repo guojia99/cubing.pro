@@ -2,7 +2,7 @@
 
 import { Badge, Box, Button, Card, Checkbox, CloseButton, Dialog, Flex, HStack, IconButton, Input, Portal, SegmentGroup, SimpleGrid, Spinner, Text, VStack } from "@chakra-ui/react";
 import Link from "next/link";
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useCallback, useState } from "react";
 import { LuArrowRight, LuPencil, LuStar } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import { cspFormulaLink, type CspPracticeItem, type CspSettings } from "./practice";
@@ -157,6 +157,8 @@ export default function CspCaseSelection({
   const { selectedIds, mode, parity, caseNameStyle, customNames, layerFilters, search } = settings;
   const inDialog = presentation === "dialog";
   const [formulaPreview, setFormulaPreview] = useState<{ items: CspPracticeItem[]; title: string } | null>(null);
+  // Keep the memoized cards out of live timer preference updates, e.g. dragging the size slider.
+  const viewFormula = useCallback((items: CspPracticeItem[], title: string) => setFormulaPreview({ items, title }), []);
 
   return (
     <>
@@ -294,7 +296,7 @@ export default function CspCaseSelection({
                     rating={rating(item)}
                     checked={selectedIds.has(item.id)}
                     onToggle={updateSelection}
-                    onViewFormula={(previewItems, title) => setFormulaPreview({ items: previewItems, title })}
+                    onViewFormula={viewFormula}
                   />
                 )) : filteredShapeGroups.map((group) => (
                   <CaseCard
@@ -306,7 +308,7 @@ export default function CspCaseSelection({
                     checked={groupSelection(group, selectedIds).checked}
                     group={group}
                     onToggle={updateSelection}
-                    onViewFormula={(previewItems, title) => setFormulaPreview({ items: previewItems, title })}
+                    onViewFormula={viewFormula}
                   />
                 ))}
               </SimpleGrid>

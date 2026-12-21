@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { LuCalculator, LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
@@ -22,6 +22,8 @@ import { CSP_SCOPE, type CspPracticeItem, type CspSettings, type PracticeQuestio
 import ScrambleText from "./ScrambleText";
 import "@/views/Algs/components/formulaPracticeModal.css";
 import "./cspTrainer.css";
+
+const solvedPreview = playCspMoves("");
 
 const dialogTitles = {
   history: "algs.practice.history",
@@ -91,9 +93,11 @@ export default function CspTrainer({
     scramble: question.scramble, algs: questionAlgs,
   } : dialog === "previousScramble" && last ? { ...last, formulaName: name(last) } : null;
   const currentParity = scrambleState ? cspParity(scrambleState) : null;
-  const scrambleSvg = useMemo(() => scrambleState && settings.showScramblePreview
-    ? renderSq1Svg(scrambleState, DEFAULT_SQ1_COLORS, undefined, false)
-    : "", [scrambleState, settings.showScramblePreview]);
+  const previewState = !question && dialog === "options" ? solvedPreview : scrambleState;
+  const scrambleSvg = useMemo(() => previewState && settings.showScramblePreview
+    ? renderSq1Svg(previewState, DEFAULT_SQ1_COLORS, undefined, false)
+    : "", [previewState, settings.showScramblePreview]);
+  const preview = scrambleSvg && <span className="csp-timer-scramble" aria-hidden="true" dangerouslySetInnerHTML={{ __html: scrambleSvg }} />;
   const configure = useCallback(() => timer.configure({
     cube: CSP_SCOPE[0], classId: CSP_SCOPE[1], mode: "sequential", inspection, holdMs,
     trimRatio: 0, remindProficiency: true, algs: items,
@@ -143,7 +147,8 @@ export default function CspTrainer({
     return () => window.removeEventListener("keydown", draw);
   }, [canDraw, dialog, locked, question, newScramble]);
 
-  const stage = <div className={`csp-trainer ${fullscreen ? "csp-full" : ""} ${active ? "fp-active" : ""}`}>
+  const stage = <div className={`csp-trainer ${fullscreen ? "csp-full" : ""} ${active ? "fp-active" : ""}`}
+    style={{ "--preview-scale": preview ? settings.scramblePreviewScale / 100 : 0 } as CSSProperties}>
     <Flex justify="space-between" align="center" gap="1" className="csp-tools" inert={active}>
       <HStack gap="1" minW="0">
         <Button size="sm" variant="ghost" minW="0" flexShrink={1} disabled={locked} onClick={() => setDialog("history")}
@@ -190,8 +195,8 @@ export default function CspTrainer({
     </div>
     {question ? <PracticeTimerPanel timer={timer} state={state} controls={controls} buttonRef={buttonRef}
       open={!dialog} previousTime={last?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined}
-      overlay={(scrambleSvg || (settings.showParity && currentParity)) ? <div className="csp-timer-overlay">
-        {scrambleSvg && <span className="csp-timer-scramble" aria-hidden="true" dangerouslySetInnerHTML={{ __html: scrambleSvg }} />}
+      overlay={(preview || (settings.showParity && currentParity)) ? <div className="csp-timer-overlay">
+        {preview}
         {settings.showParity && currentParity && <span aria-label={`${t("csp.practice.parity")}: ${t(currentParity === "Odd" ? "csp.practice.odd" : "csp.practice.even")}`}>
           {t(currentParity === "Odd" ? "csp.practice.odd" : "csp.practice.even")}
         </span>}
@@ -283,7 +288,7 @@ export default function CspTrainer({
             <Dialog.Body px={dialog === "proficiency" || dialog === "trace" ? { base: "3", sm: "6" } : dialog === "cases" ? "0" : undefined}
               py={dialog === "cases" ? "0" : dialog === "trace" ? "2" : undefined} minH={dialog === "cases" ? "0" : undefined}
               flex={dialog === "cases" ? "1" : undefined} overflowY={dialog === "cases" ? "auto" : undefined}>
-              {dialog === "options" && <CspOptions settings={settings} items={items} onChange={onSettingsChange} />}
+              {dialog === "options" && <CspOptions settings={settings} items={items} preview={preview} onChange={onSettingsChange} />}
               {dialog === "cases" && caseSelection}
               {dialog === "proficiency" && <CspProficiencyStats items={items} selectedItems={selectedItems} levels={levels}
                 rate={rate} displayCaseName={displayCaseName} />}

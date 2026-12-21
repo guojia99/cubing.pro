@@ -46,6 +46,8 @@ const messages = {
   "csp.practice.currentScramble": ["本题打乱", "Current scramble", "今回のスクランブル", "本題打亂", "현재 스크램블", "Mélange actuel", "Mezcla actual"],
   "csp.practice.previousScramble": ["上题打乱", "Previous scramble", "前回のスクランブル", "上題打亂", "이전 스크램블", "Mélange précédent", "Mezcla anterior"],
   "csp.practice.showScramblePreview": ["显示打乱图", "Show scramble image", "スクランブル画像を表示", "顯示打亂圖", "스크램블 그림 표시", "Afficher le schéma du mélange", "Mostrar imagen de la mezcla"],
+  "csp.practice.scramblePreviewScale": ["打乱图大小", "Scramble image size", "スクランブル画像のサイズ", "打亂圖大小", "스크램블 그림 크기", "Taille du schéma", "Tamaño de la imagen"],
+  "csp.practice.resetScramblePreviewScale": ["恢复默认大小", "Reset image size", "画像を標準サイズに戻す", "還原預設大小", "기본 크기로 재설정", "Rétablir la taille par défaut", "Restablecer el tamaño predeterminado"],
   "csp.practice.showParity": ["显示当前奇偶", "Show current parity", "現在のパリティを表示", "顯示目前奇偶", "현재 패리티 표시", "Afficher la parité actuelle", "Mostrar paridad actual"],
   "csp.practice.chooseCases": ["选择要练习的 case", "Choose cases to practice", "練習するケースを選択", "揀選要練習嘅 case", "연습할 케이스 선택", "Choisissez les cas à pratiquer", "Elige los casos que quieres practicar"],
   "csp.practice.openSelection": ["选题设置", "Case selection", "ケース選択", "揀題設定", "케이스 선택", "Choix des cas", "Selección de casos"],

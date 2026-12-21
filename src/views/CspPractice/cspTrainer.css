@@ -36,14 +36,26 @@
 .csp-idle span { font-size: .78em; }
 .csp-idle:disabled { color: var(--muted-foreground); }
 .csp-trainer :is(.csp-idle:enabled, .fp-timer[aria-disabled=false], .fp-proficiency button), .csp-dialog .fp-proficiency button { cursor: pointer; }
-.csp-trainer .fp-clock { flex: 0 0 190px; padding-top: 0; --hint-space: 42px; --preview-width: 42px; }
+.csp-trainer .fp-clock {
+  flex: 0 0 190px;
+  padding-top: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  --hint-space: 42px;
+  --preview-base: 42px;
+  --preview-width: calc(var(--preview-base) * var(--preview-scale));
+  --preview-inset: calc(max(36px, var(--preview-width)) + 16px);
+}
+/* Share one grid cell so a tall image can grow the clock without covering the input switch. */
+.csp-trainer .fp-clock > :is(.fp-timer, .fp-manual, .fp-clock-overlay) { grid-area: 1 / 1; }
 .csp-trainer .fp-timer { --hint-space: inherit; }
-/* Keep the digits and form clear of the preview without shrinking the touch target. */
-.csp-trainer .fp-clock:has(.fp-clock-overlay) .fp-timer { padding-inline: var(--preview-width); }
-.csp-trainer .fp-clock:has(.fp-clock-overlay) .fp-manual { padding-inline: calc(var(--preview-width) + 16px); }
-.csp-trainer .fp-clock-overlay { position: absolute; z-index: 2; right: 8px; bottom: calc(var(--hint-space) + 3px); }
+.csp-trainer .fp-clock-overlay { place-self: end; z-index: 2; margin: 42px 8px calc(var(--hint-space) + 3px) 0; }
+/* Center the digits/form until the available width falls below 180px, then use the left gutter. */
+.csp-trainer .fp-clock:has(.fp-clock-overlay) :is(.fp-timer, .fp-manual) {
+  padding-inline: clamp(0px, 100% - var(--preview-inset) - 180px, var(--preview-inset)) var(--preview-inset);
+}
 .csp-timer-overlay { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted-foreground); font-size: 12px; line-height: 1.15; }
-.csp-timer-scramble { display: block; width: var(--preview-width); aspect-ratio: 1 / 2; }
+.csp-timer-scramble { display: block; width: var(--preview-width, 100%); aspect-ratio: 1 / 2; }
 .csp-timer-scramble svg { display: block; width: 100%; height: 100%; }
 .csp-trainer .fp-clock-holding { --time-color: #d97706; }
 .csp-trainer .fp-clock-armed { --time-color: #159656; }
@@ -55,7 +67,15 @@
 .csp-trainer .fp-manual .fp-meta { font-size: 12px; }
 .csp-trainer .fp-manual input { background: var(--muted); color: var(--foreground); font-size: 36px; padding-block: 2px; }
 .csp-trainer .fp-manual input::placeholder { color: var(--muted-foreground); }
-.csp-trainer .fp-manual .fp-primary { color: var(--accent-foreground); }
+.csp-trainer .fp-manual .fp-primary {
+  color: var(--accent-foreground);
+  max-width: 100%;
+  min-height: 40px;
+  height: auto;
+  padding-block: 6px;
+  white-space: normal;
+  text-wrap: balance;
+}
 .csp-trainer .fp-manual [aria-invalid=true] + .fp-meta { color: #dc5345; }
 .csp-results { margin-top: 8px; border-top: 1px solid var(--border-default); padding-top: 12px; display: flex; justify-content: space-around; gap: 8px 20px; flex-wrap: wrap; }
 .csp-results strong, .csp-record strong { color: var(--foreground); }
@@ -87,7 +107,7 @@
 .csp-full { min-height: 100%; padding: max(10px, env(safe-area-inset-top)) max(12px, 3vw) max(18px, env(safe-area-inset-bottom)); }
 .csp-full .csp-setup { font-size: clamp(16px, 2.1vw, 36px); }
 .csp-full .fp-clock, .csp-full .csp-idle { flex: 1 0 200px; }
-.csp-full .fp-clock { --hint-space: clamp(46px, 8dvh, 96px); --preview-width: clamp(42px, 8dvh, 90px); }
+.csp-full .fp-clock { --hint-space: clamp(46px, 8dvh, 96px); --preview-base: clamp(42px, min(8dvh, 11vw), 90px); }
 .csp-full .fp-instructions { font-size: clamp(14px, 2.2cqh, 20px); }
 .csp-full .fp-manual { gap: 14px; }
 .csp-full .fp-manual input { font-size: clamp(34px, 6vw, 68px); }
@@ -105,17 +125,22 @@
   .csp-stat-row button svg { inset-inline-end: 0; }
   .csp-actions .chakra-button { padding-inline: 8px; gap: 4px; }
   .csp-actions .chakra-button svg { width: 15px; }
-  .csp-trainer .fp-clock { --hint-space: 48px; --preview-width: 34px; }
+  .csp-trainer .fp-clock { --hint-space: 52px; --preview-base: 34px; }
   .csp-trainer .fp-instructions { padding-inline: 4px; font-size: 12px; }
   .csp-trainer .fp-clock .fp-input-switch { top: -4px; width: 36px; height: 36px; padding-inline: 0; }
   .csp-trainer .fp-clock .fp-input-switch span { display: none; }
   .csp-record time { width: 100%; padding-inline-start: 18px; }
 }
+@media (max-width: 549px) {
+  /* Use the full row under the preview for longer translated hints. */
+  .csp-trainer .fp-instructions { position: absolute; grid-row: auto; inset-inline: 0; bottom: 0; min-height: var(--hint-space); }
+}
 @media (max-height: 510px) and (min-width: 550px) {
   .csp-full { gap: 4px; padding-block: 6px; }
   .csp-full .csp-setup { padding-block: 6px; font-size: 15px; }
   .csp-full .fp-clock:has(.fp-timer) { flex-basis: 136px; }
-  .csp-full .fp-clock { --hint-space: 34px; --preview-width: 24px; }
+  .csp-full .fp-clock { --hint-space: 34px; --preview-base: 24px; }
+  .csp-full .fp-clock-overlay { margin-bottom: 4px; }
   .csp-full .csp-results { margin-top: 2px; padding-top: 4px; }
 }
 @media (max-width: 380px) {
