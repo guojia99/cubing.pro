@@ -2,6 +2,7 @@
 
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { CloseButton, Dialog, Portal } from "@chakra-ui/react";
+import Link from "next/link";
 import { useI18n } from "@/contexts/I18nProvider";
 import { SUPPORTED_LOCALES, type Locale } from "@/i18n";
 import type { twoSolverMainZhCN } from "@/i18n/messages/two-solver-main";
@@ -636,6 +637,7 @@ export default function TwoSolverView() {
         }} onClick={() => changeTab(mode)} className={tab === mode ? styles.activeTab : ""}>{mode === "analysis" ? t("two.main.analysis") : t("two.main.practice")}</button>)}
       </div>
       <div className={styles.toolbarActions}>
+        {!timer.isTiming && <Link className={styles.textButton} href="/tools/one-look/222">{t("shell.route.tool-two-one-look")}</Link>}
         {tab === "practice" && <button type="button" className={styles.textButton} disabled={timer.isTiming} onClick={() => setDisplay(value => ({ ...value, fullscreen: !value.fullscreen }))}>{practiceFullscreen ? t("two.main.exitFocus") : t("two.main.enterFocus")}</button>}
         <button ref={configButton} type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "analysis"} onClick={() => openSettings()}>{tab === "practice" ? t("two.main.solutionSettings") : t("two.main.analysisSettings")}</button>
         {timed && <><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "practice"} onClick={() => openSettings("practice")}>{t("two.main.practiceSettings")}</button><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "timer"} onClick={() => openSettings("timer")}>{t("two.main.timingSettings")}</button></>}

@@ -1,0 +1,109 @@
+import { useState } from "react";
+import { FiArrowRight, FiCheck, FiRotateCcw } from "react-icons/fi";
+import { useI18n } from "@/contexts/I18nProvider";
+import { moveCount, type CubeModel } from "../TwoSolver/engine/state";
+import CubeNet, { palette } from "./CubeNet";
+import { address, place, question, verdict, type Example, type Picks, type Settings } from "./training";
+import styles from "./TwoOneLook.module.css";
+
+export function Steps({ moves, step, change }: { moves: string[]; step: number; change: (step: number) => void }) {
+  const { t } = useI18n();
+  return <div className={styles.steps} role="group" aria-label={t("look.replay")}>
+    {[t("look.startStep"), ...moves].map((move, i) =>
+      <button key={i} type="button" aria-pressed={i === step} onClick={() => change(i)}>{move}</button>)}
+  </div>;
+}
+
+export function Method({ example }: { example: Example }) {
+  const { t, tf } = useI18n();
+  return <span className={styles.method} title={t(`two.main.methodDescription.${example.method}`)}>
+    <i style={{ backgroundColor: palette[example.color] }} />
+    {tf("two.detail.bottomColor", { color: t(`two.main.color.${example.color as "U" | "R" | "F" | "D" | "L" | "B"}`) })}
+    <strong>{example.method}</strong>
+  </span>;
+}
+
+type Props = { model: CubeModel; example: Example; settings: Settings; onNext: () => void };
+
+export default function Practice({ model, example, settings, onNext }: Props) {
+  const { t, tf } = useI18n();
+  const [round] = useState(() => question(model, example, settings));
+  const { base, mode, targets, frames } = round;
+  const [picks, setPicks] = useState<Picks>(() => targets.map(() => null));
+  const [active, setActive] = useState(0);
+  const [step, setStep] = useState<number | null>(null);
+  const results = step === null ? null : verdict(round, picks);
+  const start = targets.map(target => target.path[0]);
+  const actual = targets.map(target => target.path.at(-1)!);
+
+  function choose(cell: number) {
+    const next = place(picks, active, cell);
+    setPicks(next);
+    const empty = next.indexOf(null);
+    if (empty >= 0) setActive(empty);
+  }
+  function clear() {
+    setPicks(targets.map(() => null));
+    setActive(0);
+    setStep(null);
+  }
+  return <section className={styles.panel} data-round={round.method}>
+    <div className={styles.problem}>
+      <div className={styles.scramble}>
+        <span>{t("two.main.scramble")}</span> <code>{round.scramble}</code>
+        {round.grip && <><span>{t("two.score.afterScramble")}</span> <code>{round.grip}</code></>}
+      </div>
+      <div className={styles.base}>
+        <span>{t("two.detail.stage.base")} · {tf("two.main.steps", { count: moveCount(base) })}</span>
+        <code data-base="">{base.join(" ")}</code>
+        <Method example={round} />
+      </div>
+    </div>
+    <div className={styles.diagrams}>
+      <div>
+        <h2>{t("look.start")}</h2>
+        <CubeNet stickers={model.stickers(frames[0])} marks={start} mode={mode} label={t("look.start")} />
+      </div>
+      <div>
+        {step === null ? <>
+          <h2>{t("look.predict")}</h2>
+          <CubeNet marks={picks} mode={mode} onPlace={choose} label={t("look.predict")} />
+        </> : <>
+          <h2>{t("look.replay")} · {step} / {base.length}</h2>
+          <CubeNet stickers={model.stickers(frames[step])} marks={targets.map(target => target.path[step])} mode={mode} label={t("look.replay")} />
+        </>}
+      </div>
+    </div>
+    {results && step !== null ? <div className={styles.answers}>
+      <Steps moves={base} step={step} change={setStep} />
+      <div role="status" className={styles.feedback}>
+        <strong>{t("look.correct")} {results.filter(result => result === "correct").length} / {targets.length}</strong>
+        {results.map((result, index) => <div key={index} data-result={result}>
+          <b className={styles.number}>{index + 1}</b>
+          <span>{t(`look.${result}`)}</span>
+          <code>{address(picks[index]!, mode)}</code>
+          <FiArrowRight aria-label={t("look.actual")} /> <code>{address(actual[index], mode)}</code>
+        </div>)}
+      </div>
+      <p className={styles.hint}>{t("two.score.referenceTitle")} · {round.method} <code>{round.finish}</code></p>
+    </div> : <div className={styles.answers}>
+      <p className={styles.hint}>{t(mode === "position" ? "look.positionHint" : "look.stickerHint")}</p>
+      <div className={styles.targets} role="group" aria-label={t("look.count")}>
+        {targets.map(({ color }, i) => <button type="button" key={i} aria-pressed={i === active} data-target={i + 1} onClick={() => setActive(i)}>
+          <b className={styles.number}>{i + 1}</b>
+          {mode !== "position" && <i style={{ backgroundColor: palette[color] }} />}
+          <code>{address(start[i], mode)}</code> <FiArrowRight /> <code>{picks[i] === null ? "?" : address(picks[i], mode)}</code>
+        </button>)}
+      </div>
+    </div>}
+    <div className={styles.actions}>
+      <button type="button" className={styles.btn} onClick={clear} disabled={!picks.some(pick => pick !== null)}>
+        <FiRotateCcw />{t(results ? "two.main.repeat" : "two.score.reset")}
+      </button>
+      {!results && <button type="button" className={styles.primary} data-check="" disabled={picks.includes(null)} onClick={() => setStep(base.length)}>
+        <FiCheck />{t("look.check")}
+      </button>}
+      <button type="button" data-next="" className={results ? styles.primary : styles.btn} onClick={onNext}>{t("two.score.new")}<FiArrowRight /></button>
+    </div>
+  </section>;
+}

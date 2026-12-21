@@ -18,6 +18,7 @@ export const pluralMessages = {
   "two.main.recordDetails": ["seconds", ["Raw time {time} · Inspection {seconds} second · Inspection penalty {penalty}", "Raw time {time} · Inspection {seconds} seconds · Inspection penalty {penalty}"], ["Temps brut {time} · Inspection {seconds} seconde · Pénalité d'inspection {penalty}", "Temps brut {time} · Inspection {seconds} secondes · Pénalité d'inspection {penalty}"], ["Tiempo bruto {time} · Inspección {seconds} segundo · Penalización de inspección {penalty}", "Tiempo bruto {time} · Inspección {seconds} segundos · Penalización de inspección {penalty}"]],
   "two.main.filterCount": ["count", ["{count} filter", "{count} filters"], ["{count} filtre", "{count} filtres"], ["Filtro {count}", "Filtros {count}"]],
   "two.main.selected": ["count", ["{count} selected", "{count} selected"], ["{count} sélectionné", "{count} sélectionnés"], ["{count} seleccionado", "{count} seleccionados"]],
+  "look.results": ["count", ["{count} pattern", "{count} patterns"], ["{count} cas", "{count} cas"], ["{count} caso", "{count} casos"]],
   "two.main.steps": ["count", ["{count} move", "{count} moves"], ["{count} mouvement", "{count} mouvements"], ["Movimiento {count}", "Movimientos {count}"]],
   "two.main.actions": ["count", ["{count} move", "{count} moves"], ["{count} mouvement", "{count} mouvements"], ["Movimiento {count}", "Movimientos {count}"]],
   "two.main.seconds": ["count", ["{count} second", "{count} seconds"], ["{count} seconde", "{count} secondes"], ["{count} segundo", "{count} segundos"]],
