@@ -56,6 +56,19 @@ try {
   };
   const setup = page.locator(".csp-setup code");
   const results = page.locator(".csp-results");
+  const previous = results.getByRole("button", { name: "上题打乱", exact: true });
+  const inspectScramble = async (label, expected) => {
+    await button(label).click();
+    await dialog.getByText(label, { exact: true }).waitFor();
+    assert.equal(await dialog.locator("code").textContent(), expected);
+    await dialog.locator('.puzzle-diagram[data-state-source="scramble"] svg').waitFor();
+    const answer = (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
+    assert.ok(answer);
+    await dialog.locator('[data-part="close-trigger"]').click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.locator(".fp-timer:focus").waitFor();
+    return answer;
+  };
   const time = page.locator("#fp-manual-time");
   await page.goto(url);
   await page.getByText("已选 0/2 个 case").waitFor();
@@ -100,11 +113,8 @@ try {
   assert.equal(await page.locator(".fp-timer-running").count(), 0, "touching the preview must not start the timer");
   const scramble = await setup.textContent();
   assert.equal(await page.locator(".csp-setup").textContent(), scramble);
-  await button("查看打乱").click();
-  const alignedAnswer = (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
-  assert.ok(alignedAnswer);
-  await dialog.locator('[data-part="close-trigger"]').click();
-  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await button("上题打乱").count(), 0);
+  const alignedAnswer = await inspectScramble("本题打乱", scramble);
   await button("奇偶推导").click();
   const trace = dialog.locator(".csp-trace");
   const steps = trace.locator(".csp-trace-steps li");
@@ -138,8 +148,15 @@ try {
   await page.keyboard.press("Space");
   await history(1).waitFor();
   await ready.waitFor();
-  assert.notEqual(await setup.textContent(), scramble);
+  const nextScramble = await setup.textContent();
+  assert.notEqual(nextScramble, scramble);
   await results.getByText("Barrel / Barrel (Even)").waitFor();
+  await previous.waitFor();
+  assert.equal(await inspectScramble("上题打乱", scramble), alignedAnswer);
+  await inspectScramble("本题打乱", nextScramble);
+  assert.equal(await setup.textContent(), nextScramble);
+  await history(1).waitFor();
+  console.log("PASS previous and current scramble inspection preserves the saved answer, next question, history and timer focus");
   await button("熟练").click();
   await page.locator(".fp-timer:focus").waitFor();
   await stats.click();
@@ -153,6 +170,8 @@ try {
   await page.locator(".fp-timer:focus").waitFor();
   await page.keyboard.press("Space");
   await page.locator(".fp-timer-running").waitFor();
+  assert.equal(await previous.count(), 0);
+  assert.equal(await button("本题打乱").count(), 0);
   await page.keyboard.press("Escape");
   await ready.waitFor();
   await history(1).click();
@@ -200,6 +219,17 @@ try {
   await button("手动输入成绩").click();
   await clearsPreview(time);
   await clearsPreview(page.locator("#fp-input-hint"));
+  await time.fill("1234");
+  await previous.tap();
+  const savedScramble = dialog.locator("code");
+  assert.equal(await savedScramble.textContent(), scramble);
+  const codeBox = await savedScramble.boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  assert.ok(codeBox.y + codeBox.height <= dialogBox.y + dialogBox.height,
+    "the scramble should be visible without scrolling on a small screen");
+  await dialog.locator('[data-part="close-trigger"]').tap();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await time.inputValue(), "1234");
   await page.setViewportSize({ width: 1280, height: 900 });
   for (let n = 2; n <= 13; n++) {
     await time.fill("1234");
@@ -250,7 +280,7 @@ try {
   await results.getByText("木桶 / 木桶 (偶)").waitFor();
   await button("新打乱").click();
   await ready.waitFor();
-  await button("查看打乱").click();
+  await button("本题打乱").click();
   await dialog.getByText("木桶 / 木桶 (偶)").waitFor();
   await dialog.getByRole("button").click();
   await history(12).click();
@@ -409,9 +439,9 @@ try {
   await replayPage.locator(".fp-timer-running").waitFor();
   await replayPage.keyboard.press("Space");
   await replayHistory(1).waitFor();
-  const repeat = replayPage.locator(".csp-results").getByRole("button", { name: "重做本题", exact: true });
+  const repeat = replayPage.locator(".csp-results").getByRole("button", { name: "重做上题", exact: true });
   await repeat.waitFor();
-  assert.equal(await replayPage.locator(".csp-actions").getByRole("button", { name: "重做本题", exact: true }).count(), 0);
+  assert.equal(await replayPage.locator(".csp-actions").getByRole("button", { name: "重做上题", exact: true }).count(), 0);
   await repeat.click();
   await replayPage.locator('.fp-timer-ready[aria-disabled="false"]').waitFor();
   await replayPage.locator(".fp-timer:focus").waitFor();

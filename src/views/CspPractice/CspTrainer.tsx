@@ -27,7 +27,8 @@ const dialogTitles = {
   history: "algs.practice.history",
   proficiency: "csp.practice.proficiencyStats",
   options: "algs.practice.timerOptions",
-  inspect: "csp.practice.inspectTitle",
+  currentScramble: "csp.practice.currentScramble",
+  previousScramble: "csp.practice.previousScramble",
   trace: "csp.trace.title",
   cases: "csp.practice.chooseCases",
 } as const;
@@ -84,6 +85,11 @@ export default function CspTrainer({
   const questionAlgs = useMemo(() => question && scrambleState
     ? question.item.alg.algs.map(alg => alignCspAlgorithm(scrambleState, alg)).filter((alg): alg is string => !!alg)
     : [], [question, scrambleState]);
+  const inspected = dialog === "currentScramble" && question ? {
+    formulaName: displayCaseName(question.item.shapeName, question.item.variant),
+    setName: question.item.setName, groupName: question.item.groupName,
+    scramble: question.scramble, algs: questionAlgs,
+  } : dialog === "previousScramble" && last ? { ...last, formulaName: name(last) } : null;
   const currentParity = scrambleState ? cspParity(scrambleState) : null;
   const scrambleSvg = useMemo(() => scrambleState && settings.showScramblePreview
     ? renderSq1Svg(scrambleState, DEFAULT_SQ1_COLORS, undefined, false)
@@ -206,8 +212,8 @@ export default function CspTrainer({
           loading={status === "new"} disabled={locked || loading || !canDraw}>
           <LuShuffle />{t("csp.practice.newScramble")}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setDialog("inspect")} disabled={locked || !question}>
-          <LuEye />{t("csp.practice.inspect")}
+        <Button size="sm" variant="outline" onClick={() => setDialog("currentScramble")} disabled={locked || !question}>
+          <LuEye />{t(dialogTitles.currentScramble)}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setDialog("trace")} disabled={locked || !scrambleState}>
           <LuCalculator />{t("csp.trace.title")}
@@ -223,9 +229,15 @@ export default function CspTrainer({
           rate(last.formulaKey, level);
           requestAnimationFrame(() => buttonRef.current?.focus({ preventScroll: true }));
         }} />
-        {lastItem &&
-          <Button size="xs" variant="outline" aria-label={t("csp.practice.repeatCase")} title={t("csp.practice.repeatCase")}
-            disabled={locked || (!!state.lastRecord && state.lastRecord.id !== last.id)} onClick={() => repeat(last, lastItem)}><LuRefreshCw />{t("csp.practice.repeatCase")}</Button>}
+        <HStack gap="2" justify="center" flexWrap="wrap">
+          <Button size="xs" variant="outline" onClick={() => setDialog("previousScramble")} disabled={locked || !last.scramble.trim()}>
+            <LuEye />{t(dialogTitles.previousScramble)}
+          </Button>
+          {lastItem && <Button size="xs" variant="outline" disabled={locked || (!!state.lastRecord && state.lastRecord.id !== last.id)}
+            onClick={() => repeat(last, lastItem)}>
+            <LuRefreshCw />{t("csp.practice.repeatCase")}
+          </Button>}
+        </HStack>
       </Flex>
       {records.length > 1 && <Flex gap="3" align="center" justify="center" flexWrap="wrap">
         <HStack gap="3" color="fg.muted" fontSize="sm">
@@ -281,12 +293,14 @@ export default function CspTrainer({
                 <ScrambleText scramble={question.scramble} />
                 <CspTracePanel state={scrambleState} />
               </VStack>}
-              {dialog === "inspect" && question && <VStack gap="3" fontSize="sm">
-                <Text fontWeight="semibold">{displayCaseName(question.item.shapeName, question.item.variant)}</Text>
-                <AlgsCubeDiagram cube="sq1" classId="CSP" setName={question.item.setName} groupName={question.item.groupName}
-                  scramble={question.scramble} stateSource="scramble" hideSetupDetails maxWidth={280} maxHeight={280} />
-                <ScrambleText scramble={question.scramble} />
-                {questionAlgs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
+              {inspected && <VStack gap="3" fontSize="sm">
+                <Text fontWeight="semibold" textAlign="center">{inspected.formulaName}</Text>
+                <Flex w="full" justify="center" bg="bg.subtle" borderRadius="md" p="2">
+                  <ScrambleText scramble={inspected.scramble} />
+                </Flex>
+                <AlgsCubeDiagram cube="sq1" classId="CSP" setName={inspected.setName} groupName={inspected.groupName}
+                  scramble={inspected.scramble} stateSource="scramble" hideSetupDetails maxWidth={280} maxHeight={280} />
+                {inspected.algs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
                   {t("algs.practice.answer")} · {alg}
                 </Text>)}
               </VStack>}
