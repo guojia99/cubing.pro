@@ -1,16 +1,18 @@
 "use client";
 
 import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import type { FormulaPracticeRecord } from "@/services/cubing-pro/algs/formulaPracticeHistory";
+import { alignCspAlgorithm, cspParity, playCspMoves } from "@/services/cubing-pro/algs/csp";
 import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { formatPracticeTime, type PracticeTimer, type PreparedQuestion } from "@/views/Algs/components/formulaPracticeTimer";
 import PracticeProficiency from "@/views/Algs/components/PracticeProficiency";
 import PracticeTimerPanel from "@/views/Algs/components/PracticeTimerPanel";
+import { DEFAULT_SQ1_COLORS, renderSq1ScrambleSvg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
 import { usePracticeFullscreen } from "@/views/Algs/components/usePracticeFullscreen";
 import CspHistory, { Averages, useCspRecords } from "./CspHistory";
 import CspOptions from "./CspOptions";
@@ -76,6 +78,14 @@ export default function CspTrainer({
     if (dialog === "cases" && !showCaseSelectionButton) setDialog(null);
   }, [dialog, showCaseSelectionButton]);
   const { inspection, holdMs } = settings;
+  const scrambleState = useMemo(() => question ? playCspMoves(question.scramble) : null, [question]);
+  const questionAlgs = useMemo(() => question && scrambleState
+    ? question.item.alg.algs.map(alg => alignCspAlgorithm(scrambleState, alg)).filter((alg): alg is string => !!alg)
+    : [], [question, scrambleState]);
+  const currentParity = scrambleState ? cspParity(scrambleState) : null;
+  const scrambleSvg = useMemo(() => question && settings.showScramblePreview
+    ? renderSq1ScrambleSvg(question.scramble, DEFAULT_SQ1_COLORS, { compactFaces: true }, false)
+    : "", [question, settings.showScramblePreview]);
   const configure = useCallback(() => timer.configure({
     cube: CSP_SCOPE[0], classId: CSP_SCOPE[1], mode: "sequential", inspection, holdMs,
     trimRatio: 0, remindProficiency: true, algs: items,
@@ -87,11 +97,11 @@ export default function CspTrainer({
 
   // The worker, rather than the formula library's slot order, draws each case.
   // Bind its stable ID and exact scramble before arming, including during inspection.
-  const prepared: PreparedQuestion | null = question && {
-    scramble: question.scramble, algs: question.item.alg.algs,
+  const prepared: PreparedQuestion | null = question && scrambleState && {
+    scramble: question.scramble, algs: questionAlgs,
     source: { algIdx: question.item.algIdx, key: question.item.id },
   };
-  const canTime = !!question && !dialog && !generating && !!state.sessionId && state.phase !== "error"
+  const canTime = !!question && !!prepared && !dialog && !generating && !!state.sessionId && state.phase !== "error"
     && state.snapshot?.holdMs === holdMs && state.snapshot.inspection === inspection
     && (question.replayOf
       ? !state.lastRecord || question.replayOf === state.lastRecord.id
@@ -171,7 +181,13 @@ export default function CspTrainer({
       </Text>}
     </div>
     {question ? <PracticeTimerPanel timer={timer} state={state} controls={controls} buttonRef={buttonRef}
-      open={!dialog} previousTime={last?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined} /> :
+      open={!dialog} previousTime={last?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined}
+      overlay={(scrambleSvg || (settings.showParity && currentParity)) ? <div className="csp-timer-overlay">
+        {scrambleSvg && <span className="csp-timer-scramble" aria-hidden="true" dangerouslySetInnerHTML={{ __html: scrambleSvg }} />}
+        {settings.showParity && currentParity && <span aria-label={`${t("csp.practice.parity")}: ${t(currentParity === "Odd" ? "csp.practice.odd" : "csp.practice.even")}`}>
+          {t(currentParity === "Odd" ? "csp.practice.odd" : "csp.practice.even")}
+        </span>}
+      </div> : undefined} /> :
       <button type="button" className="csp-idle" aria-label={t("algs.formulaPractice.timerZone")} disabled={!canDraw || locked} onClick={newScramble}>
         00<span>.00</span>
       </button>}
@@ -257,7 +273,7 @@ export default function CspTrainer({
                 <AlgsCubeDiagram cube="sq1" classId="CSP" setName={question.item.setName} groupName={question.item.groupName}
                   scramble={question.scramble} stateSource="scramble" hideSetupDetails maxWidth={280} maxHeight={280} />
                 <ScrambleText scramble={question.scramble} />
-                {question.item.alg.algs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
+                {questionAlgs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
                   {t("algs.practice.answer")} · {alg}
                 </Text>)}
               </VStack>}

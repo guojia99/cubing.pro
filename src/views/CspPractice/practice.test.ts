@@ -34,6 +34,8 @@ test("CSP restores pre-timer preferences and keeps filtered-out but valid select
   assert.deepEqual(parseSettings(JSON.stringify(legacy), items), {
     ...DEFAULT_SETTINGS, ...legacy, selectedIds: new Set(items.map(item => item.id)),
   });
+  assert.equal(parseSettings(JSON.stringify({ version: 1, mode: "slices", parity: "all", selectedIds: [] }), items).showScramblePreview, true);
+  assert.equal(parseSettings(JSON.stringify({ version: 1, mode: "slices", parity: "all", selectedIds: [] }), items).showParity, true);
   assert.deepEqual(parseSettings('{"inspection":"true","holdMs":123,"selectedIds":false}', items), DEFAULT_SETTINGS);
 });
 
@@ -99,10 +101,10 @@ test("CSP cloud settings only contain selection, layer names and timer preferenc
   const cloud = cloudSettings(local);
   assert.deepEqual(cloud, {
     version: 1, mode: "slices", parity: "all", caseNameStyle: "custom", customNames: { Barrel: "木桶" },
-    selectedIds: [items[0].id], layerFilters: ["Barrel"], holdMs: 550, inspection: true,
+    selectedIds: [items[0].id], layerFilters: ["Barrel"], holdMs: 550, inspection: true, showScramblePreview: true, showParity: true,
   });
   assert.deepEqual(parseSettings(JSON.stringify({ ...cloud, search: "private", history: local.history }), items, DEFAULT_SETTINGS), {
-    ...DEFAULT_SETTINGS, selectedIds: local.selectedIds, holdMs: 550, inspection: true, caseNameStyle: "custom", customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"],
+    ...DEFAULT_SETTINGS, selectedIds: local.selectedIds, holdMs: 550, inspection: true, showScramblePreview: true, showParity: true, caseNameStyle: "custom", customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"],
   });
 });
 

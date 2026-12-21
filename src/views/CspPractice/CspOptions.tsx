@@ -22,6 +22,18 @@ export default function CspOptions({ settings, items, onChange }: {
     return () => { open.current = false; };
   }, []);
   return <VStack align="stretch" gap="4" fontSize="sm">
+    <Checkbox.Root colorPalette="brand" checked={settings.showScramblePreview}
+      onCheckedChange={({ checked }) => onChange({ ...settings, showScramblePreview: checked === true })}>
+      <Checkbox.HiddenInput />
+      <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+      <Checkbox.Label>{t("csp.practice.showScramblePreview")}</Checkbox.Label>
+    </Checkbox.Root>
+    <Checkbox.Root colorPalette="brand" checked={settings.showParity}
+      onCheckedChange={({ checked }) => onChange({ ...settings, showParity: checked === true })}>
+      <Checkbox.HiddenInput />
+      <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+      <Checkbox.Label>{t("csp.practice.showParity")}</Checkbox.Label>
+    </Checkbox.Root>
     <Checkbox.Root colorPalette="brand" checked={settings.inspection}
       onCheckedChange={({ checked }) => onChange({ ...settings, inspection: checked === true })}>
       <Checkbox.HiddenInput />

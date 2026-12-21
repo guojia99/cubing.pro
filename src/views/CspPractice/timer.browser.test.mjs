@@ -3,11 +3,11 @@ import { chromium } from "playwright";
 
 const url = `${process.env.ALGS_TEST_URL ?? "http://127.0.0.1:3000"}/tools/csp-practice/`;
 const groups = [
-  [2, "Odd", "/(3,3)/(3,0)"],
-  [5, "Even", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)"],
-].map(([count, parity, reference]) => ({
+  [2, "Odd", "/(3,3)/(3,0)", "-3,0 / -3,-3 /"],
+  [5, "Even", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)", "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
+].map(([count, parity, reference, algorithm]) => ({
   groupId: `g${count}`, name: `${count} Slices`,
-  algs: [{ caseId: parity, name: `Barrel / Barrel (${parity})`, algs: [`answer ${parity}`], scrambles: [reference] }],
+  algs: [{ caseId: parity, name: `Barrel / Barrel (${parity})`, algs: [algorithm], scrambles: [reference] }],
 }));
 const catalog = { name: "CSP", sets: [{ name: "Cubeshape Parity", groups }] };
 const browser = await chromium.launch();
@@ -19,7 +19,7 @@ let reads = 0;
 let backup;
 let delayRead;
 try {
-  const page = await browser.newPage({ locale: "zh-CN", hasTouch: true });
+  const page = await browser.newPage({ locale: "zh-CN", hasTouch: true, viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", async route => {
@@ -73,6 +73,30 @@ try {
   await button("全屏").click();
   await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
   await ready.waitFor();
+  const overlay = page.locator(".fp-clock-overlay");
+  await overlay.locator(".csp-timer-scramble svg").waitFor();
+  await overlay.getByText("偶", { exact: true }).waitFor();
+  assert.equal(await overlay.evaluate(el => getComputedStyle(el).pointerEvents), "auto");
+  await button("计时器选项").click();
+  const showScramble = dialog.getByRole("checkbox", { name: "显示打乱图", exact: true });
+  const showParity = dialog.getByRole("checkbox", { name: "显示当前奇偶", exact: true });
+  assert.equal(await showScramble.isChecked(), true);
+  assert.equal(await showParity.isChecked(), true);
+  const showScrambleLabel = dialog.getByText("显示打乱图", { exact: true });
+  const showParityLabel = dialog.getByText("显示当前奇偶", { exact: true });
+  await showScrambleLabel.click();
+  await overlay.locator(".csp-timer-scramble svg").waitFor({ state: "detached" });
+  await showParityLabel.click();
+  await overlay.waitFor({ state: "detached" });
+  await showScrambleLabel.click();
+  await showParityLabel.click();
+  await close();
+  await overlay.locator(".csp-timer-scramble svg").waitFor();
+  const overlayBox = await overlay.boundingBox();
+  assert.ok(overlayBox);
+  await page.touchscreen.tap(overlayBox.x + overlayBox.width / 2, overlayBox.y + overlayBox.height / 2);
+  await ready.waitFor();
+  assert.equal(await page.locator(".fp-timer-running").count(), 0, "touching the preview must not start the timer");
   const scramble = await setup.textContent();
   assert.equal(await page.locator(".csp-setup").textContent(), scramble);
   await page.keyboard.press("Space");
@@ -100,13 +124,29 @@ try {
   await history(1).click();
   await dialog.locator("summary").click();
   assert.equal(await dialog.locator("code").textContent(), scramble);
-  await dialog.getByText("answer Even").waitFor();
+  const historyLines = (await dialog.locator("details").innerText()).split("\n").map(line => line.trim());
+  const answerLabelIndex = historyLines.findIndex(line => line.startsWith("参考答案"));
+  assert.notEqual(answerLabelIndex, -1, "the saved attempt should retain its aligned reference answer");
+  const savedAnswer = historyLines.slice(answerLabelIndex + 1).find(Boolean);
+  assert.ok(savedAnswer);
+  assert.notEqual(savedAnswer, "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /", "history should keep the scramble-aligned grip, not the catalog source text");
   assert.equal(await dialog.getByRole("button", { name: "熟练", exact: true }).getAttribute("aria-pressed"), "true");
   await close();
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
   await ready.waitFor();
   assert.equal(await page.locator(".csp-setup").textContent(), await setup.textContent());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("全屏").click();
+  await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  const mobileOverlay = page.locator(".fp-clock-overlay");
+  const mobileBox = await mobileOverlay.boundingBox();
+  assert.ok(mobileBox && mobileBox.x >= 0 && mobileBox.y >= 0
+    && mobileBox.x + mobileBox.width <= 390 && mobileBox.y + mobileBox.height <= 844,
+    "the lower-right timer overlay stays within a narrow fullscreen viewport");
+  await button("退出全屏").click();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  await page.setViewportSize({ width: 1280, height: 900 });
   console.log("PASS fullscreen solve, automatic draw, rating focus, cancellation, nested history and exact case details");
 
   await button("手动输入成绩").click();
@@ -119,7 +159,8 @@ try {
     const { y, height } = await results.getByText(label, { exact: true }).first().boundingBox();
     return y + height / 2;
   }));
-  assert.ok(Math.max(...resultCenters) - Math.min(...resultCenters) <= 1, "Result labels and times should be vertically centered");
+  assert.ok(Math.abs(resultCenters[0] - resultCenters[1]) <= 1 && Math.abs(resultCenters[2] - resultCenters[3]) <= 1,
+    "each wrapped result label stays vertically centered with its value on narrow layouts");
   await stats.click();
   await dialog.getByText("已标记 1/2").waitFor();
   await ratingRow("熟练").getByRole("button").click();
@@ -169,6 +210,11 @@ try {
   await button("木桶").click();
   await page.getByRole("searchbox").fill("barrel");
   await button("计时器选项").click();
+  await dialog.getByText("显示打乱图", { exact: true }).click();
+  await dialog.getByText("显示当前奇偶", { exact: true }).click();
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示打乱图" }).isChecked(), false);
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示当前奇偶" }).isChecked(), false);
+  assert.equal(await page.locator(".fp-clock-overlay").count(), 0);
   await button("上传").waitFor();
   assert.deepEqual(writes, []);
   const upload = page.waitForResponse(res => res.url().endsWith("/user/kv/") && res.request().method() === "POST");
@@ -180,12 +226,16 @@ try {
   assert.deepEqual(JSON.parse(value), {
     version: 1, mode: "shapes", parity: "Even", selectedIds: ["g5:Even"], caseNameStyle: "custom",
     customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"], holdMs: 0, inspection: false,
+    showScramblePreview: false, showParity: false,
   });
   assert.equal(reads, 1);
   backup = cloud;
   await button("下载").click();
-  await dialog.locator('input[type="checkbox"]:checked').waitFor({ state: "attached" });
+  await page.waitForFunction(() => document.querySelector(".csp-dialog select")?.value === "300");
+  assert.equal(await dialog.locator('input[type="checkbox"]:checked').count(), 3);
   assert.equal(await dialog.getByRole("combobox").inputValue(), "300");
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示打乱图" }).isChecked(), true);
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示当前奇偶" }).isChecked(), true);
   await close();
   assert.equal(await page.getByRole("searchbox").inputValue(), "barrel");
   assert.equal(await button("桶").getAttribute("aria-pressed"), "false");
@@ -255,7 +305,7 @@ try {
   await results.getByText("油桶 / 油桶 (奇)").waitFor();
   await button("计时器选项").click();
   assert.equal(await dialog.getByRole("combobox").inputValue(), "0");
-  assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
+  assert.equal(await dialog.getByRole("checkbox", { name: "启用 15 秒观察倒计时" }).isChecked(), false);
   await dialog.locator('[data-part="close-trigger"]').click();
   backup = { ...cloud, customNames: { Barrel: false } };
   const malformed = page.waitForResponse(isConfig);

@@ -9,6 +9,7 @@ import { getFormulaProficiency, setFormulaProficiency, type ProficiencyLevel } f
 import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
+import { cspParity, playCspMoves } from "@/services/cubing-pro/algs/csp";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
 import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
@@ -35,14 +36,16 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
   for (const set of data.sets ?? []) {
     for (const group of set.groups ?? []) {
       for (const item of group.algs ?? []) {
-        const parity = item.name.match(PARITY_SUFFIX)?.[1].toLowerCase();
+        const catalogParity = item.name.match(PARITY_SUFFIX)?.[1].toLowerCase();
         const shapeName = item.name.replace(PARITY_SUFFIX, "").trim();
         const reference = item.scrambles?.find((scramble) => typeof scramble === "string" && scramble.trim());
         if (!reference) continue;
+        const state = playCspMoves(reference);
+        const measuredParity = state ? cspParity(state) : null;
         items.push({
           id: `${group.groupId ?? group.name}:${item.caseId ?? item.name}`,
           shapeName,
-          variant: parity === "odd" ? "Odd" : parity === "even" ? "Even" : "",
+          variant: measuredParity ?? (catalogParity === "odd" ? "Odd" : catalogParity === "even" ? "Even" : ""),
           groupName: group.name,
           setName: set.name,
           alg: item,

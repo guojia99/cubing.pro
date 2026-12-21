@@ -44,6 +44,8 @@ export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> &
   parity: "all" | "Odd" | "Even";
   caseNameStyle: "original" | "translated" | "custom";
   customNames: CspCustomNames;
+  showScramblePreview: boolean;
+  showParity: boolean;
   layerFilters: string[];
   search: string;
   selectedIds: Set<string>;
@@ -51,13 +53,13 @@ export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> &
 
 export const DEFAULT_SETTINGS: CspSettings = {
   mode: "slices", parity: "all", caseNameStyle: "original", customNames: {}, layerFilters: [], search: "", selectedIds: new Set(),
-  holdMs: 0, inspection: false,
+  holdMs: 0, inspection: false, showScramblePreview: true, showParity: true,
 };
 
 // Explicit allowlist: even the free-text search stays on this device. Never use
 // the algorithm library backup here: that format includes solves and ratings.
-export function cloudSettings({ mode, parity, caseNameStyle, customNames, layerFilters, selectedIds, holdMs, inspection }: CspSettings) {
-  return { version: 1, mode, parity, caseNameStyle, customNames, layerFilters, selectedIds: [...selectedIds], holdMs, inspection };
+export function cloudSettings({ mode, parity, caseNameStyle, customNames, layerFilters, selectedIds, holdMs, inspection, showScramblePreview, showParity }: CspSettings) {
+  return { version: 1, mode, parity, caseNameStyle, customNames, layerFilters, selectedIds: [...selectedIds], holdMs, inspection, showScramblePreview, showParity };
 }
 
 /** Compare the last successful transfer for this account, so an unchanged backup
@@ -139,6 +141,8 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     || (data.parity !== "all" && data.parity !== "Odd" && data.parity !== "Even")
     || (data.caseNameStyle !== "translated" && data.caseNameStyle !== "original" && data.caseNameStyle !== "custom")
     || (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550) || typeof data.inspection !== "boolean"
+    || (data.showScramblePreview !== undefined && typeof data.showScramblePreview !== "boolean")
+    || (data.showParity !== undefined && typeof data.showParity !== "boolean")
   ))) throw new ClientMessageError("shared.error.backupFormat");
   const ids = new Set(Array.isArray(data.selectedIds) ? data.selectedIds : []);
   const layers = catalogLayers(items);
@@ -152,6 +156,8 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     selectedIds: new Set(items.map(item => item.id).filter(id => ids.has(id))),
     holdMs: data.holdMs === 300 || data.holdMs === 550 ? data.holdMs : 0,
     inspection: data.inspection === true,
+    showScramblePreview: data.showScramblePreview !== false,
+    showParity: data.showParity !== false,
   };
 }
 

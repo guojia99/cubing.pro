@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@chakra-ui/react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { LuCheck, LuKeyboard, LuTimer } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
@@ -20,6 +20,7 @@ interface Props {
   buttonRef: RefObject<HTMLButtonElement | null>;
   controls: RefObject<{ canTime: boolean; question: PreparedQuestion | null }>;
   previousTime?: number;
+  overlay?: ReactNode;
 }
 
 // Only the digits render on animation frames. History and diagrams stay static.
@@ -72,7 +73,7 @@ function ManualEntry({ timer, controls, state }: Pick<Props, "timer" | "controls
   </form>;
 }
 
-export default function PracticeTimerPanel({ timer, state, open, controls, buttonRef, previousTime }: Props) {
+export default function PracticeTimerPanel({ timer, state, open, controls, buttonRef, previousTime, overlay }: Props) {
   const { t } = useI18n();
   const [manual, setManual] = useState(false);
   const { phase, snapshot, inspectionEnd } = state;
@@ -178,5 +179,6 @@ export default function PracticeTimerPanel({ timer, state, open, controls, butto
           <span className="fp-key-hint">{instructions}</span><span className="fp-touch-hint">{touchHint}</span>
         </span>
       </button>}
+    {overlay && <div className="fp-clock-overlay" onPointerDown={event => event.preventDefault()}>{overlay}</div>}
   </div>;
 }

@@ -23,6 +23,8 @@ const messages = {
   "csp.practice.newScramble": ["新打乱", "New scramble", "新しいスクランブル", "新打亂", "새 스크램블", "Nouveau mélange", "Nueva mezcla"],
   "csp.practice.repeatCase": ["重做本题", "Repeat case", "同じケース", "重做本題", "같은 케이스", "Répéter le cas", "Repetir caso"],
   "csp.practice.inspect": ["查看打乱", "Inspect", "スクランブルを見る", "查看打亂", "스크램블 보기", "Inspecter", "Inspeccionar"],
+  "csp.practice.showScramblePreview": ["显示打乱图", "Show scramble image", "スクランブル画像を表示", "顯示打亂圖", "스크램블 그림 표시", "Afficher le schéma du mélange", "Mostrar imagen de la mezcla"],
+  "csp.practice.showParity": ["显示当前奇偶", "Show current parity", "現在のパリティを表示", "顯示目前奇偶", "현재 패리티 표시", "Afficher la parité actuelle", "Mostrar paridad actual"],
   "csp.practice.inspectTitle": ["打乱图示", "Scramble inspection", "スクランブルの確認", "打亂圖示", "스크램블 확인", "Inspection du mélange", "Vista de la mezcla"],
   "csp.practice.chooseCases": ["选择要练习的 case", "Choose cases to practice", "練習するケースを選択", "揀選要練習嘅 case", "연습할 케이스 선택", "Choisissez les cas à pratiquer", "Elige los casos que quieres practicar"],
   "csp.practice.openSelection": ["选题设置", "Case selection", "ケース選択", "揀題設定", "케이스 선택", "Choix des cas", "Selección de casos"],
