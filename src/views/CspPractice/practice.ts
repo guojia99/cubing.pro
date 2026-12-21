@@ -39,11 +39,15 @@ export function cspFormulaLink(item: CspPracticeItem, formulaIndex?: number): st
   return `/algs/sq1/CSP/?${params.toString()}`;
 }
 export type ScrambleStatus = "idle" | "new" | "error";
+export const SCRAMBLE_PREVIEW_SCALE = { min: 50, max: 200, step: 10 } as const;
 export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & {
   mode: "slices" | "shapes";
   parity: "all" | "Odd" | "Even";
   caseNameStyle: "original" | "translated" | "custom";
   customNames: CspCustomNames;
+  showScramblePreview: boolean;
+  scramblePreviewScale: number;
+  showParity: boolean;
   layerFilters: string[];
   search: string;
   selectedIds: Set<string>;
@@ -51,13 +55,18 @@ export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> &
 
 export const DEFAULT_SETTINGS: CspSettings = {
   mode: "slices", parity: "all", caseNameStyle: "original", customNames: {}, layerFilters: [], search: "", selectedIds: new Set(),
-  holdMs: 0, inspection: false,
+  holdMs: 0, inspection: false, showScramblePreview: true, scramblePreviewScale: 100, showParity: true,
 };
 
 // Explicit allowlist: even the free-text search stays on this device. Never use
 // the algorithm library backup here: that format includes solves and ratings.
-export function cloudSettings({ mode, parity, caseNameStyle, customNames, layerFilters, selectedIds, holdMs, inspection }: CspSettings) {
-  return { version: 1, mode, parity, caseNameStyle, customNames, layerFilters, selectedIds: [...selectedIds], holdMs, inspection };
+export function cloudSettings({
+  mode, parity, caseNameStyle, customNames, layerFilters, selectedIds, holdMs, inspection, showScramblePreview, scramblePreviewScale, showParity,
+}: CspSettings) {
+  return {
+    version: 1, mode, parity, caseNameStyle, customNames, layerFilters, selectedIds: [...selectedIds],
+    holdMs, inspection, showScramblePreview, scramblePreviewScale, showParity,
+  };
 }
 
 /** Compare the last successful transfer for this account, so an unchanged backup
@@ -132,6 +141,9 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
   } catch {
     throw new ClientMessageError("shared.error.backupFormat");
   }
+  const scale = data?.scramblePreviewScale;
+  const { min, max, step } = SCRAMBLE_PREVIEW_SCALE;
+  const validScale = typeof scale === "number" && scale >= min && scale <= max && (scale - min) % step === 0;
   if (!data || typeof data !== "object" || Array.isArray(data) || (local && (
     data.version !== 1 || !Array.isArray(data.selectedIds) || data.selectedIds.some(id => typeof id !== "string")
     || (data.layerFilters !== undefined && (!Array.isArray(data.layerFilters) || data.layerFilters.some(id => typeof id !== "string")))
@@ -139,6 +151,9 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     || (data.parity !== "all" && data.parity !== "Odd" && data.parity !== "Even")
     || (data.caseNameStyle !== "translated" && data.caseNameStyle !== "original" && data.caseNameStyle !== "custom")
     || (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550) || typeof data.inspection !== "boolean"
+    || (data.showScramblePreview !== undefined && typeof data.showScramblePreview !== "boolean")
+    || (scale !== undefined && !validScale)
+    || (data.showParity !== undefined && typeof data.showParity !== "boolean")
   ))) throw new ClientMessageError("shared.error.backupFormat");
   const ids = new Set(Array.isArray(data.selectedIds) ? data.selectedIds : []);
   const layers = catalogLayers(items);
@@ -152,6 +167,9 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     selectedIds: new Set(items.map(item => item.id).filter(id => ids.has(id))),
     holdMs: data.holdMs === 300 || data.holdMs === 550 ? data.holdMs : 0,
     inspection: data.inspection === true,
+    showScramblePreview: data.showScramblePreview !== false,
+    scramblePreviewScale: validScale ? scale : DEFAULT_SETTINGS.scramblePreviewScale,
+    showParity: data.showParity !== false,
   };
 }
 

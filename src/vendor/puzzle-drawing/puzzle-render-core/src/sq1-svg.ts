@@ -17,6 +17,8 @@ export interface Sq1RenderOptions extends MaskRenderOptions {
   compactFaces?: boolean;
   /** Put the top and bottom layers left-to-right instead of top-to-bottom. */
   sideBySide?: boolean;
+  /** Draw a counting line and mark its starting seam (0–11 in each face's slot array). */
+  countingStarts?: { top: number; bottom: number };
 }
 
 export const SQ1_FACE_KEYS = ['L', 'B', 'R', 'F', 'U', 'D'] as const;
@@ -50,7 +52,7 @@ function getPieceColors(piece: number, scheme: string[]): string[] {
   const up = piece <= 7;
   const top = up ? scheme[4] : scheme[5]; // U or D
   if (isCornerPiece(piece)) {
-    let p = up ? piece : 15 - piece;
+    const p = up ? piece : 15 - piece;
     let a = scheme[(Math.floor(p / 2) + 3) % 4];
     let b = scheme[Math.floor(p / 2)];
     if (!up) { const tmp = a; a = b; b = tmp; }
@@ -102,7 +104,7 @@ function pieceStickerSid(piece: number, polyIdx: number): string {
 /** Walk the 12-slot face array, drawing each piece + advancing rotation by piece span. */
 function drawFace(
   parts: string[], face: number[], cx: number, cy: number,
-  startAngle: number, scheme: string[], opts?: Sq1RenderOptions,
+  startAngle: number, scheme: string[], opts?: Sq1RenderOptions, countingStart?: number,
 ): void {
   let angle = startAngle;
   let ch = 0;
@@ -131,6 +133,14 @@ function drawFace(
     }
     angle += 30 * (corner ? 2 : 1);
     ch++;
+  }
+  if (countingStart !== undefined) {
+    const radius = RADIUS * MULTIPLIER + 3;
+    parts.push(
+      `<g transform="translate(${cx},${cy}) rotate(${startAngle + countingStart * 30})">`,
+      `<path d="M${-radius} 0 H${radius}" stroke="#ed2646" stroke-width="2.5" />`,
+      `<circle cx="${radius}" r="5.5" stroke="white" stroke-width="1.8" fill="#e2113b" /></g>`,
+    );
   }
 }
 
@@ -188,9 +198,9 @@ export function renderSq1Svg(
   }
 
   // Top face — initial rotation 90+15° puts piece 0 at the bottom-left going CW.
-  drawFace(parts, pieces.slice(0, 12), sideBySide ? H / 4 + faceInset : W / 2, sideBySide ? W / 2 : H / 4 + faceInset, 90 + 15, scheme, opts);
+  drawFace(parts, pieces.slice(0, 12), sideBySide ? H / 4 + faceInset : W / 2, sideBySide ? W / 2 : H / 4 + faceInset, 90 + 15, scheme, opts, opts?.countingStarts?.top);
   // Bottom face — mirrored angle.
-  drawFace(parts, pieces.slice(12, 24), sideBySide ? 3 * H / 4 - faceInset : W / 2, sideBySide ? W / 2 : 3 * H / 4 - faceInset, -(90 + 15), scheme, opts);
+  drawFace(parts, pieces.slice(12, 24), sideBySide ? 3 * H / 4 - faceInset : W / 2, sideBySide ? W / 2 : 3 * H / 4 - faceInset, -(90 + 15), scheme, opts, opts?.countingStarts?.bottom);
 
   const viewBox = sideBySide
     ? `${faceInset} 0 ${H - 2 * faceInset} ${W}`

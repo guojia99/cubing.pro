@@ -2,8 +2,9 @@
 
 import { Box, Button, Flex, HStack, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
-import { LuChevronLeft, LuChevronRight, LuTrash2 } from "react-icons/lu";
+import { LuCalculator, LuChevronLeft, LuChevronRight, LuTrash2 } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
+import { playCspMoves } from "@/services/cubing-pro/algs/csp";
 import {
   clearFormulaPracticeHistory, deleteFormulaPracticeRecord, getFormulaPracticeHistoryPage,
   practiceShortAverage, type FormulaPracticeRecord, type HistoryPageResult,
@@ -11,6 +12,7 @@ import {
 import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import PracticeProficiency from "@/views/Algs/components/PracticeProficiency";
 import { formatPracticeTime } from "@/views/Algs/components/formulaPracticeTimer";
+import CspTracePanel from "./CspTracePanel";
 import { CSP_SCOPE } from "./practice";
 import ScrambleText from "./ScrambleText";
 
@@ -42,6 +44,19 @@ export function Averages({ records }: { records: FormulaPracticeRecord[] }) {
       return <span key={n}>{t(`algs.practice.ao${n}`)} <strong>{average === null ? "—" : formatPracticeTime(average)}</strong></span>;
     })}
   </HStack>;
+}
+
+function RecordTrace({ scramble }: { scramble: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const state = scramble.trim() && playCspMoves(scramble);
+  if (!state) return null;
+  return <>
+    <Button size="xs" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <LuCalculator />{t("csp.trace.title")}
+    </Button>
+    {open && <CspTracePanel state={state} />}
+  </>;
 }
 
 export default function CspHistory({ history, name, levels, rate, onRemove }: {
@@ -104,6 +119,7 @@ export default function CspHistory({ history, name, levels, rate, onRemove }: {
                 <Text fontSize="xs" color="fg.muted">{t("algs.practice.answer")}</Text>
                 {record.algs.map((alg, index) => <Text key={index} fontFamily="mono" textAlign="center">{alg}</Text>)}
               </>}
+              <RecordTrace scramble={record.scramble} />
             </VStack>
           </details>
           <Flex justify="space-between" align="center" gap="1" wrap="wrap" mt="1">

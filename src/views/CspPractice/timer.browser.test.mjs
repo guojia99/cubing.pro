@@ -3,11 +3,11 @@ import { chromium } from "playwright";
 
 const url = `${process.env.ALGS_TEST_URL ?? "http://127.0.0.1:3000"}/tools/csp-practice/`;
 const groups = [
-  [2, "Odd", "/(3,3)/(3,0)"],
-  [5, "Even", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)"],
-].map(([count, parity, reference]) => ({
+  [2, "Odd", "/(3,3)/(3,0)", "-3,0 / -3,-3 /"],
+  [5, "Even", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)", "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
+].map(([count, parity, reference, algorithm]) => ({
   groupId: `g${count}`, name: `${count} Slices`,
-  algs: [{ caseId: parity, name: `Barrel / Barrel (${parity})`, algs: [`answer ${parity}`], scrambles: [reference] }],
+  algs: [{ caseId: parity, name: `Barrel / Barrel (${parity})`, algs: [algorithm], scrambles: [reference] }],
 }));
 const catalog = { name: "CSP", sets: [{ name: "Cubeshape Parity", groups }] };
 const browser = await chromium.launch();
@@ -19,7 +19,7 @@ let reads = 0;
 let backup;
 let delayRead;
 try {
-  const page = await browser.newPage({ locale: "zh-CN", hasTouch: true });
+  const page = await browser.newPage({ locale: "zh-CN", hasTouch: true, viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", async route => {
@@ -56,9 +56,44 @@ try {
   };
   const setup = page.locator(".csp-setup code");
   const results = page.locator(".csp-results");
+  const previous = results.getByRole("button", { name: "上题打乱", exact: true });
+  const previousAnswer = dialog.getByRole("group", { name: "参考答案" }).locator("code");
+  const answerSize = () => previousAnswer.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const inspectScramble = async (label, expected) => {
+    await button(label).click();
+    await dialog.getByText(label, { exact: true }).waitFor();
+    assert.equal(await dialog.locator("code").first().textContent(), expected);
+    await dialog.locator('.puzzle-diagram[data-state-source="scramble"] svg').waitFor();
+    const answer = label === "上题打乱" ? await previousAnswer.textContent()
+      : (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
+    if (label === "上题打乱") assert.ok(await answerSize() >= 20);
+    assert.ok(answer);
+    await dialog.locator('[data-part="close-trigger"]').click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.locator(".fp-timer:focus").waitFor();
+    return answer;
+  };
   const time = page.locator("#fp-manual-time");
+  const scale = dialog.getByRole("slider", { name: "打乱图大小", exact: true });
+  const overlay = page.locator(".fp-clock-overlay");
+  const preview = overlay.locator(".csp-timer-scramble svg");
+  const checkPreviewLayout = async () => {
+    const [image, clock, toggle, digits, hint, actions] = await Promise.all([
+      overlay.boundingBox(), page.locator(".fp-clock").boundingBox(),
+      page.locator(".fp-input-switch").boundingBox(), page.locator(".fp-digits").boundingBox(),
+      page.locator(".fp-instructions").boundingBox(), page.locator(".csp-actions").boundingBox(),
+    ]);
+    assert.ok(image && clock && toggle && digits && hint && actions);
+    assert.ok(image.x >= digits.x + digits.width && image.y >= toggle.y + toggle.height,
+      "the preview must clear both the digits and the input switch");
+    assert.ok(image.x + image.width <= clock.x + clock.width && image.y + image.height <= clock.y + clock.height,
+      "the preview must stay inside the timer");
+    assert.ok(hint.y + hint.height <= actions.y && (hint.x + hint.width <= image.x || image.y + image.height <= hint.y),
+      "timer instructions must not overlap the preview or the action buttons");
+  };
   await page.goto(url);
   await page.getByText("已选 0/2 个 case").waitFor();
+  assert.ok(await button("奇偶推导").isDisabled());
   await stats.click();
   await dialog.getByText("已标记 0/2").waitFor();
   assert.ok(await button("当前练习").isDisabled());
@@ -66,6 +101,8 @@ try {
   await close();
   await button("计时器选项").click();
   await dialog.getByText("登录后可同步练习配置到云端").waitFor();
+  assert.equal(await scale.inputValue(), "100");
+  await dialog.locator(".csp-timer-scramble svg").waitFor();
   assert.equal(await button("上传").count(), 0);
   await close();
   await choose("偶数");
@@ -73,15 +110,95 @@ try {
   await button("全屏").click();
   await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
   await ready.waitFor();
+  await preview.waitFor();
+  await overlay.getByText("偶", { exact: true }).waitFor();
+  assert.equal(await overlay.evaluate(el => getComputedStyle(el).pointerEvents), "auto");
   const scramble = await setup.textContent();
+  const originalWidth = (await preview.boundingBox()).width;
+  await button("计时器选项").click();
+  const showScramble = dialog.getByRole("checkbox", { name: "显示打乱图", exact: true });
+  const showParity = dialog.getByRole("checkbox", { name: "显示当前奇偶", exact: true });
+  assert.equal(await showScramble.isChecked(), true);
+  assert.equal(await showParity.isChecked(), true);
+  const sample = dialog.locator(".csp-timer-scramble svg");
+  const sampleWidth = (await sample.boundingBox()).width;
+  assert.equal(await sample.innerHTML(), await preview.innerHTML());
+  await scale.press("Home");
+  assert.equal(await scale.inputValue(), "50");
+  assert.equal((await preview.boundingBox()).width, originalWidth / 2);
+  await button("恢复默认大小").click();
+  assert.equal(await scale.inputValue(), "100");
+  assert.equal((await preview.boundingBox()).width, originalWidth);
+  await scale.press("End");
+  assert.equal(await scale.getAttribute("aria-valuetext"), "200%");
+  assert.equal((await preview.boundingBox()).width, originalWidth * 2);
+  assert.equal((await sample.boundingBox()).width, sampleWidth * 2);
+  const showScrambleLabel = dialog.getByText("显示打乱图", { exact: true });
+  const showParityLabel = dialog.getByText("显示当前奇偶", { exact: true });
+  await showScrambleLabel.click();
+  await preview.waitFor({ state: "detached" });
+  assert.equal(await scale.count(), 0);
+  assert.equal(await sample.count(), 0);
+  assert.ok(await page.locator(".fp-timer").evaluate(el => parseFloat(getComputedStyle(el).paddingRight)) < originalWidth,
+    "parity alone does not reserve space for a magnified preview");
+  await showParityLabel.click();
+  await overlay.waitFor({ state: "detached" });
+  await showScrambleLabel.click();
+  assert.equal(await scale.inputValue(), "200");
+  await showParityLabel.click();
+  await dialog.locator('[data-part="close-trigger"]').click();
+  await dialog.waitFor({ state: "hidden" });
+  await checkPreviewLayout();
+  const overlayBox = await overlay.boundingBox();
+  assert.ok(overlayBox);
+  await page.touchscreen.tap(overlayBox.x + overlayBox.width / 2, overlayBox.y + overlayBox.height / 2);
+  await ready.waitFor();
+  assert.equal(await page.locator(".fp-timer-running").count(), 0, "touching the preview must not start the timer");
   assert.equal(await page.locator(".csp-setup").textContent(), scramble);
+  assert.equal(await button("上题打乱").count(), 0);
+  const alignedAnswer = await inspectScramble("本题打乱", scramble);
+  await button("奇偶推导").click();
+  const trace = dialog.locator(".csp-trace");
+  const steps = trace.locator(".csp-trace-steps li");
+  const answer = trace.locator(".csp-trace-total > strong");
+  const traceDiagram = trace.locator(".csp-trace-intro svg");
+  await answer.waitFor();
+  assert.equal(await dialog.locator("code").textContent(), scramble);
+  assert.equal(await steps.count(), 6);
+  assert.equal(await steps.locator("svg circle").count(), 12);
+  assert.equal(await steps.locator("[data-inferred]").count(), 4);
+  assert.match(await answer.textContent(), /\(偶\)$/);
+  const top = trace.getByRole("combobox", { name: "顶层起点" });
+  const bottom = trace.getByRole("combobox", { name: "底层起点" });
+  assert.equal(await top.inputValue(), "0");
+  const initialDiagram = await traceDiagram.innerHTML();
+  const initialSteps = await steps.allTextContents();
+  // A Barrel always has a half-turn seam. Moving the counting line changes
+  // the order of the selected stickers, but cannot change the practice answer.
+  await bottom.selectOption("6");
+  await top.selectOption("6");
+  assert.notEqual(await traceDiagram.innerHTML(), initialDiagram);
+  assert.notDeepEqual(await steps.allTextContents(), initialSteps);
+  assert.match(await answer.textContent(), /\(偶\)$/);
+  await trace.locator("summary").click();
+  await trace.getByText(/^起点偏移 =/).waitFor();
+  await close();
+  await page.locator(".fp-timer:focus").waitFor();
   await page.keyboard.press("Space");
   await page.locator(".fp-timer-running").waitFor();
+  assert.equal(await button("奇偶推导").count(), 0);
   await page.keyboard.press("Space");
   await history(1).waitFor();
   await ready.waitFor();
-  assert.notEqual(await setup.textContent(), scramble);
+  const nextScramble = await setup.textContent();
+  assert.notEqual(nextScramble, scramble);
   await results.getByText("Barrel / Barrel (Even)").waitFor();
+  await previous.waitFor();
+  assert.equal(await inspectScramble("上题打乱", scramble), alignedAnswer);
+  await inspectScramble("本题打乱", nextScramble);
+  assert.equal(await setup.textContent(), nextScramble);
+  await history(1).waitFor();
+  console.log("PASS previous and current scramble inspection preserves the saved answer, next question, history and timer focus");
   await button("熟练").click();
   await page.locator(".fp-timer:focus").waitFor();
   await stats.click();
@@ -95,21 +212,80 @@ try {
   await page.locator(".fp-timer:focus").waitFor();
   await page.keyboard.press("Space");
   await page.locator(".fp-timer-running").waitFor();
+  assert.equal(await previous.count(), 0);
+  assert.equal(await button("本题打乱").count(), 0);
   await page.keyboard.press("Escape");
   await ready.waitFor();
   await history(1).click();
   await dialog.locator("summary").click();
   assert.equal(await dialog.locator("code").textContent(), scramble);
-  await dialog.getByText("answer Even").waitFor();
+  // A random scramble may already have the catalog's grip. Compare to the
+  // actual answer displayed before the solve instead of assuming it changed.
+  await dialog.getByText(alignedAnswer, { exact: true }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "熟练", exact: true }).getAttribute("aria-pressed"), "true");
+  const recordTrace = dialog.getByRole("button", { name: "奇偶推导", exact: true });
+  await recordTrace.click();
+  assert.equal(await traceDiagram.innerHTML(), initialDiagram, "history traces the saved scramble, not the next question");
+  assert.deepEqual(await steps.allTextContents(), initialSteps);
+  await recordTrace.click();
+  await trace.waitFor({ state: "hidden" });
   await close();
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
   await ready.waitFor();
+  await checkPreviewLayout();
   assert.equal(await page.locator(".csp-setup").textContent(), await setup.textContent());
+  await page.setViewportSize({ width: 660, height: 360 });
+  await button("全屏").click();
+  await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await checkPreviewLayout();
+  await button("退出全屏").click();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("全屏").click();
+  await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await checkPreviewLayout();
+  const mobileBox = await overlay.boundingBox();
+  assert.ok(mobileBox && mobileBox.x >= 0 && mobileBox.y >= 0
+    && mobileBox.x + mobileBox.width <= 390 && mobileBox.y + mobileBox.height <= 844,
+    "the lower-right timer overlay stays within a narrow fullscreen viewport");
+  await button("奇偶推导").tap();
+  await answer.scrollIntoViewIfNeeded();
+  assert.ok(await trace.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await answer.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await close();
+  console.log("PASS interactive six-group parity trace, correction, focus, saved scramble and narrow display");
+  await button("退出全屏").click();
+  await page.waitForFunction(() => !document.fullscreenElement);
   console.log("PASS fullscreen solve, automatic draw, rating focus, cancellation, nested history and exact case details");
 
+  await page.setViewportSize({ width: 320, height: 650 });
+  const clearsPreview = async locator => {
+    const [box, preview] = await Promise.all([locator.boundingBox(), overlay.boundingBox()]);
+    assert.ok(box && preview && box.x + box.width <= preview.x, `${locator} must not overlap the preview`);
+  };
+  await checkPreviewLayout();
   await button("手动输入成绩").click();
+  await clearsPreview(time);
+  await clearsPreview(page.locator("#fp-input-hint"));
+  await time.fill("1234");
+  await clearsPreview(page.locator(".fp-manual button"));
+  console.log("PASS live preview scaling, reset, visibility toggles and maximum size on desktop, landscape, phone and manual entry");
+  await previous.tap();
+  const savedScramble = dialog.locator("code").first();
+  assert.equal(await savedScramble.textContent(), scramble);
+  assert.equal(await previousAnswer.textContent(), alignedAnswer);
+  assert.ok(await answerSize() >= 18);
+  assert.ok(await previousAnswer.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= el.parentElement.clientWidth),
+    "the larger reference formula must wrap within the narrow dialog");
+  const codeBox = await savedScramble.boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  assert.ok(codeBox.y + codeBox.height <= dialogBox.y + dialogBox.height,
+    "the scramble should be visible without scrolling on a small screen");
+  await dialog.locator('[data-part="close-trigger"]').tap();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await time.inputValue(), "1234");
+  await page.setViewportSize({ width: 1280, height: 900 });
   for (let n = 2; n <= 13; n++) {
     await time.fill("1234");
     await time.press("Enter");
@@ -159,7 +335,7 @@ try {
   await results.getByText("木桶 / 木桶 (偶)").waitFor();
   await button("新打乱").click();
   await ready.waitFor();
-  await button("查看打乱").click();
+  await button("本题打乱").click();
   await dialog.getByText("木桶 / 木桶 (偶)").waitFor();
   await dialog.getByRole("button").click();
   await history(12).click();
@@ -169,6 +345,12 @@ try {
   await button("木桶").click();
   await page.getByRole("searchbox").fill("barrel");
   await button("计时器选项").click();
+  assert.equal(await scale.inputValue(), "200", "local size survives a reload");
+  await dialog.getByText("显示打乱图", { exact: true }).click();
+  await dialog.getByText("显示当前奇偶", { exact: true }).click();
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示打乱图" }).isChecked(), false);
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示当前奇偶" }).isChecked(), false);
+  assert.equal(await page.locator(".fp-clock-overlay").count(), 0);
   await button("上传").waitFor();
   assert.deepEqual(writes, []);
   const upload = page.waitForResponse(res => res.url().endsWith("/user/kv/") && res.request().method() === "POST");
@@ -180,12 +362,17 @@ try {
   assert.deepEqual(JSON.parse(value), {
     version: 1, mode: "shapes", parity: "Even", selectedIds: ["g5:Even"], caseNameStyle: "custom",
     customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"], holdMs: 0, inspection: false,
+    showScramblePreview: false, scramblePreviewScale: 200, showParity: false,
   });
   assert.equal(reads, 1);
   backup = cloud;
   await button("下载").click();
-  await dialog.locator('input[type="checkbox"]:checked').waitFor({ state: "attached" });
+  await page.waitForFunction(() => document.querySelector(".csp-dialog select")?.value === "300");
+  assert.equal(await dialog.locator('input[type="checkbox"]:checked').count(), 3);
   assert.equal(await dialog.getByRole("combobox").inputValue(), "300");
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示打乱图" }).isChecked(), true);
+  assert.equal(await dialog.getByRole("checkbox", { name: "显示当前奇偶" }).isChecked(), true);
+  assert.equal(await scale.inputValue(), "100", "older backups use the original size");
   await close();
   assert.equal(await page.getByRole("searchbox").inputValue(), "barrel");
   assert.equal(await button("桶").getAttribute("aria-pressed"), "false");
@@ -194,7 +381,7 @@ try {
   assert.equal(reads, 2);
   await choose("自定义");
   await results.getByText("木桶 / 木桶 (偶)").waitFor();
-  backup = { ...cloud, caseNameStyle: "custom", customNames: { Barrel: "油桶" }, layerFilters: ["Barrel"] };
+  backup = { ...cloud, caseNameStyle: "custom", customNames: { Barrel: "油桶" }, layerFilters: ["Barrel"], scramblePreviewScale: 140 };
   await page.reload();
   await results.getByText("油桶 / 油桶 (偶)").waitFor();
   assert.equal(await button("油桶").getAttribute("aria-pressed"), "true");
@@ -231,6 +418,7 @@ try {
   await close();
   await history(0).waitFor();
   await button("计时器选项").click();
+  assert.equal(await scale.inputValue(), "140", "a newer cloud backup restores its size");
   await dialog.getByText("启用 15 秒观察倒计时").click();
   await dialog.getByRole("combobox").selectOption("0");
   await close();
@@ -255,7 +443,7 @@ try {
   await results.getByText("油桶 / 油桶 (奇)").waitFor();
   await button("计时器选项").click();
   assert.equal(await dialog.getByRole("combobox").inputValue(), "0");
-  assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
+  assert.equal(await dialog.getByRole("checkbox", { name: "启用 15 秒观察倒计时" }).isChecked(), false);
   await dialog.locator('[data-part="close-trigger"]').click();
   backup = { ...cloud, customNames: { Barrel: false } };
   const malformed = page.waitForResponse(isConfig);
@@ -309,9 +497,9 @@ try {
   await replayPage.locator(".fp-timer-running").waitFor();
   await replayPage.keyboard.press("Space");
   await replayHistory(1).waitFor();
-  const repeat = replayPage.locator(".csp-results").getByRole("button", { name: "重做本题", exact: true });
+  const repeat = replayPage.locator(".csp-results").getByRole("button", { name: "重做上题", exact: true });
   await repeat.waitFor();
-  assert.equal(await replayPage.locator(".csp-actions").getByRole("button", { name: "重做本题", exact: true }).count(), 0);
+  assert.equal(await replayPage.locator(".csp-actions").getByRole("button", { name: "重做上题", exact: true }).count(), 0);
   await repeat.click();
   await replayPage.locator('.fp-timer-ready[aria-disabled="false"]').waitFor();
   await replayPage.locator(".fp-timer:focus").waitFor();

@@ -1,0 +1,897 @@
+{
+  "Left 4-2 / Paired Edges (Odd)": {
+    "bits": "001110",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/(2,0)/(0,2)"
+  },
+  "Left 4-2 / Paired Edges (Even)": {
+    "bits": "000101",
+    "total": 0,
+    "setup": "/(-3,-3)/(0,1)/(-2,2)/(2,4)"
+  },
+  "Right 4-2 / Paired Edges (Odd)": {
+    "bits": "000001",
+    "total": 1,
+    "setup": "/(-3,-3)/(0,-1)/(2,-2)/(-2,4)"
+  },
+  "Right 4-2 / Paired Edges (Even)": {
+    "bits": "100001",
+    "total": 0,
+    "setup": "/(-3,-3)/(2,1)/(-2,0)/(0,-6)"
+  },
+  "4-1-1 / Paired Edges (Odd)": {
+    "bits": "011110",
+    "total": 0,
+    "setup": "/(3,0)/(1,-4)/(4,0)/(0,2)"
+  },
+  "4-1-1 / Paired Edges (Even)": {
+    "bits": "011001",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(0,-4)/(-2,-2)"
+  },
+  "6 / Paired Edges (Odd)": {
+    "bits": "000001",
+    "total": 1,
+    "setup": "/(-3,-3)/(2,1)/(0,-4)/(-2,0)"
+  },
+  "6 / Paired Edges (Even)": {
+    "bits": "001010",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(4,0)/(0,2)"
+  },
+  "Left 5-1 / Paired Edges (Even)": {
+    "bits": "001111",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,-2)"
+  },
+  "Right 5-1 / Paired Edges (Odd)": {
+    "bits": "001011",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(-3,-2)"
+  },
+  "4-1-1 / Perpendicular Edges (Odd)": {
+    "bits": "110000",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(0,2)/(-3,-2)"
+  },
+  "4-1-1 / Perpendicular Edges (Even)": {
+    "bits": "111000",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(-5,0)"
+  },
+  "Left 5-1 / Perpendicular Edges (Odd)": {
+    "bits": "010001",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(4,0)/(0,4)"
+  },
+  "Right 5-1 / Perpendicular Edges (Odd)": {
+    "bits": "110001",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-4)/"
+  },
+  "3-3 / Perpendicular Edges (Odd)": {
+    "bits": "011001",
+    "total": 1,
+    "setup": "/(3,0)/(1,-4)/(0,2)/(0,-2)"
+  },
+  "3-3 / Perpendicular Edges (Even)": {
+    "bits": "111001",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(0,-2)/(2,0)"
+  },
+  "3-1-2 / Perpendicular Edges (Odd)": {
+    "bits": "010110",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(-4,0)"
+  },
+  "3-2-1 / Perpendicular Edges (Odd)": {
+    "bits": "111000",
+    "total": 1,
+    "setup": "/(-3,0)/(0,-1)/(2,0)/(1,4)"
+  },
+  "Scallop / Barrel (Even)": {
+    "bits": "001110",
+    "total": 1,
+    "setup": "/(3,3)/(1,0)/(-4,0)/"
+  },
+  "Right Pawn / Left Fist (Odd)": {
+    "bits": "011111",
+    "total": 1,
+    "setup": "/(3,0)/(1,0)/(0,-1)/"
+  },
+  "Left Pawn / Right Fist (Odd)": {
+    "bits": "010000",
+    "total": 1,
+    "setup": "(1,-1)/(0,-3)/(-1,0)/(1,0)/"
+  },
+  "Shield / Muffin (Odd)": {
+    "bits": "111011",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(0,3)/(0,-6)"
+  },
+  "Scallop / Scallop (Even)": {
+    "bits": "101110",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)"
+  },
+  "Shield / Shield (Even)": {
+    "bits": "000010",
+    "total": 1,
+    "setup": "/(3,3)/(1,0)/(4,-2)/(-4,2)"
+  },
+  "Left 4-2 / Parallel Edges (Odd)": {
+    "bits": "010100",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(-3,-2)/(4,0)"
+  },
+  "Right 4-2 / Parallel Edges (Even)": {
+    "bits": "111000",
+    "total": 1,
+    "setup": "/(0,-3)/(-2,-1)/(3,2)/(-4,0)"
+  },
+  "Left Pawn / Right Pawn (Odd)": {
+    "bits": "010010",
+    "total": 0,
+    "setup": "/(-3,0)/(4,-1)/(2,-2)/(-2,2)"
+  },
+  "3-2-1 / Parallel Edges (Even)": {
+    "bits": "011110",
+    "total": 0,
+    "setup": "(-3, -1) / (3, 3) / (-5, -3) / (-3, 3) / (6, -3) / (-3, -5) / (-4, 6) / (0, -3) / (0, -2) / (4, 0) / (-2, -3) / (6, 5) /"
+  },
+  "2-2-2 / Paired Edges (Odd)": {
+    "bits": "101001",
+    "total": 1,
+    "setup": "/(-3,-3)/(0,1)/(0,-2)/(2,0)"
+  },
+  "2-2-2 / Paired Edges (Even)": {
+    "bits": "000101",
+    "total": 0,
+    "setup": "/(-3,-3)/(0,-1)/(2,0)/(0,2)"
+  },
+  "8 / Star (Odd)": {
+    "bits": "001001",
+    "total": 0,
+    "setup": "/(-3,-3)/(2,1)/(-2,-4)/"
+  },
+  "8 / Star (Even)": {
+    "bits": "101001",
+    "total": 1,
+    "setup": "/(-3,-3)/(2,1)/(-2,-4)/(0,-2)"
+  },
+  "6-2 / Star (Odd)": {
+    "bits": "111001",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,-4)/"
+  },
+  "6-2 / Star (Even)": {
+    "bits": "011001",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,-4)/(0,-2)"
+  },
+  "4-4 / Star (Odd)": {
+    "bits": "000110",
+    "total": 0,
+    "setup": "/(-3,-3)/(0,-1)/(2,2)/"
+  },
+  "4-4 / Star (Even)": {
+    "bits": "001110",
+    "total": 1,
+    "setup": "/(-3,-3)/(0,-1)/(2,2)/(0,-2)"
+  },
+  "3-3 / Paired Edges (Odd)": {
+    "bits": "000100",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,0)/(0,-2)/(1,-4)"
+  },
+  "3-3 / Paired Edges (Even)": {
+    "bits": "101000",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,0)/(0,2)/(1,0)"
+  },
+  "3-1-2 / Paired Edges (Odd)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(-3,2)/(0,5)/(0,2)"
+  },
+  "3-1-2 / Paired Edges (Even)": {
+    "bits": "000010",
+    "total": 1,
+    "setup": "/(0,-3)/(0,-1)/(0,2)/(-2,0)/(3,-2)"
+  },
+  "3-2-1 / Paired Edges (Odd)": {
+    "bits": "010100",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(-5,0)/(-3,0)"
+  },
+  "3-2-1 / Paired Edges (Even)": {
+    "bits": "010110",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(2,0)/(0,-2)"
+  },
+  "Scallop / Shield (Odd)": {
+    "bits": "101110",
+    "total": 0,
+    "setup": "/(-3,-3)/(2,1)/(-2,0)/(0,2)/(-4,4)"
+  },
+  "Scallop / Shield (Even)": {
+    "bits": "000010",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/(2,0)/(0,-2)/(-2,0)"
+  },
+  "Scallop / Left Fist (Odd)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,-3)/(-2,3)/(2,2)"
+  },
+  "Scallop / Left Fist (Even)": {
+    "bits": "001011",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(-2,3)/(0,-3)/(4,0)"
+  },
+  "Scallop / Right Fist (Odd)": {
+    "bits": "001111",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(-3,2)/(-2,-2)"
+  },
+  "Scallop / Right Fist (Even)": {
+    "bits": "000100",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(3,0)/(-4,0)"
+  },
+  "Shield / Left Fist (Odd)": {
+    "bits": "101111",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,0)/(0,-1)/(2,-3)"
+  },
+  "Shield / Left Fist (Even)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "/(3,0)/(1,-4)/(-2,0)/(2,1)/(2,-3)"
+  },
+  "Shield / Right Fist (Odd)": {
+    "bits": "000111",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,0)/(-2,-1)/(2,-3)"
+  },
+  "Shield / Right Fist (Even)": {
+    "bits": "001100",
+    "total": 0,
+    "setup": "/(3,0)/(1,-4)/(-2,0)/(0,1)/(2,-3)"
+  },
+  "Left Fist / Right Fist (Even)": {
+    "bits": "011101",
+    "total": 0,
+    "setup": "/(-3,0)/(4,-1)/(2,-2)/(-2,2)/(2,4)"
+  },
+  "Left 4-2 / Perpendicular Edges (Odd)": {
+    "bits": "101100",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(3,-2)/(0,-2)"
+  },
+  "Left 4-2 / Perpendicular Edges (Even)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,0)/(-2,0)"
+  },
+  "Right 4-2 / Perpendicular Edges (Odd)": {
+    "bits": "000100",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(3,0)/(2,-2)"
+  },
+  "Right 4-2 / Perpendicular Edges (Even)": {
+    "bits": "101000",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,2)/"
+  },
+  "6 / Perpendicular Edges (Odd)": {
+    "bits": "101100",
+    "total": 1,
+    "setup": "/(0,-3)/(-2,-1)/(3,-2)/(2,3)/(-2,4)"
+  },
+  "6 / Perpendicular Edges (Even)": {
+    "bits": "100100",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,-2)/"
+  },
+  "Scallop / Right Pawn (Odd)": {
+    "bits": "101011",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(1,2)/(0,-4)"
+  },
+  "Scallop / Right Pawn (Even)": {
+    "bits": "000111",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(-2,3)/(-2,-3)/(4,0)"
+  },
+  "Scallop / Left Pawn (Odd)": {
+    "bits": "001000",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(3,2)/(-4,0)"
+  },
+  "Scallop / Left Pawn (Even)": {
+    "bits": "101000",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(-3,2)/(-2,-1)/(0,4)"
+  },
+  "Scallop / Muffin (Odd)": {
+    "bits": "110100",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(0,2)/(-2,0)"
+  },
+  "Scallop / Muffin (Even)": {
+    "bits": "111001",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(-2,3)/(-2,0)/(2,-1)"
+  },
+  "Left Pawn / Shield (Even)": {
+    "bits": "100011",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(-1,0)/(-2,4)"
+  },
+  "Right Pawn / Shield (Even)": {
+    "bits": "100111",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,0)/(-4,0)"
+  },
+  "Right Pawn / Right Fist (Odd)": {
+    "bits": "111110",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,0)/(0,-2)/(2,-2)"
+  },
+  "Right Pawn / Right Fist (Even)": {
+    "bits": "010010",
+    "total": 0,
+    "setup": "/(3,0)/(1,-4)/(-2,0)/(2,0)/(2,-2)"
+  },
+  "Left Pawn / Left Fist (Odd)": {
+    "bits": "011110",
+    "total": 0,
+    "setup": "/(-3,0)/(4,-1)/(2,0)/(0,-2)/(-2,2)"
+  },
+  "Left Pawn / Left Fist (Even)": {
+    "bits": "110001",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,0)/(2,0)/(-2,2)"
+  },
+  "Shield / Kite (Odd)": {
+    "bits": "110101",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(0,1)/(-2,0)/(0,2)/(-4,0)"
+  },
+  "Shield / Kite (Even)": {
+    "bits": "111110",
+    "total": 1,
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)"
+  },
+  "Shield / Barrel (Odd)": {
+    "bits": "001101",
+    "total": 1,
+    "setup": "/(-3,-3)/(2,1)/(2,0)/(0,-2)/(2,-2)"
+  },
+  "Shield / Barrel (Even)": {
+    "bits": "000110",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(-2,0)/(0,2)/(2,2)"
+  },
+  "Left 5-1 / Perpendicular Edges (Even)": {
+    "bits": "101000",
+    "total": 0,
+    "setup": "(3, 3) / (0, 6) / (-3, 3) / (-3, -5) / (5, 0) / (5, -4) / (-2, 4) / (2, -2) / (6, -4) / (-2, -2) / (6, 5) / (-3, 6) /"
+  },
+  "Right 5-1 / Perpendicular Edges (Even)": {
+    "bits": "010001",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(-2,-4)/(-6,0)"
+  },
+  "3-1-2 / Perpendicular Edges (Even)": {
+    "bits": "111001",
+    "total": 0,
+    "setup": "/(-3,0)/(0,-1)/(2,0)/(0,4)/(2,-2)"
+  },
+  "3-2-1 / Perpendicular Edges (Even)": {
+    "bits": "111100",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(0,1)/(-2,0)/(0,-4)/(1,0)"
+  },
+  "Scallop / Barrel (Odd)": {
+    "bits": "101101",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(-2,0)/(4,0)/(-4,-2)"
+  },
+  "Right Pawn / Left Fist (Even)": {
+    "bits": "111010",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(4,0)/(-4,0)/(2,2)"
+  },
+  "Left Pawn / Right Fist (Even)": {
+    "bits": "111001",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(-4,0)/(0,4)/(-2,-2)"
+  },
+  "Scallop / Kite (Even)": {
+    "bits": "010001",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(-2,2)/(-2,0)"
+  },
+  "4-1-1 / Parallel Edges (Odd)": {
+    "bits": "011110",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(0,4)/(3,-2)/(3,0)"
+  },
+  "4-1-1 / Parallel Edges (Even)": {
+    "bits": "011010",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-4)/(-3,2)/(1,0)"
+  },
+  "Right Pawn / Muffin (Odd)": {
+    "bits": "011011",
+    "total": 0,
+    "setup": "/(3,3)/(-1,0)/(2,-2)/(-2,-1)/(2,-1)"
+  },
+  "Right Pawn / Muffin (Even)": {
+    "bits": "010011",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/(-2,0)/(0,1)/(2,-1)"
+  },
+  "Left Pawn / Muffin (Odd)": {
+    "bits": "010101",
+    "total": 1,
+    "setup": "/(-3,-3)/(0,1)/(-2,2)/(1,2)/(-2,0)"
+  },
+  "Left Pawn / Muffin (Even)": {
+    "bits": "010010",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,0)/(-1,0)/(-2,0)"
+  },
+  "Right Pawn / Kite (Odd)": {
+    "bits": "011000",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(1,2)/(-4,0)"
+  },
+  "Right Pawn / Kite (Even)": {
+    "bits": "010000",
+    "total": 1,
+    "setup": "/(3,0)/(1,0)/(-2,0)/(0,-1)/(2,0)"
+  },
+  "Left Pawn / Kite (Odd)": {
+    "bits": "011011",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,0)/(-2,-1)/(4,0)"
+  },
+  "Left Pawn / Kite (Even)": {
+    "bits": "011111",
+    "total": 1,
+    "setup": "/(-3,0)/(0,-1)/(2,0)/(1,0)/(-2,0)"
+  },
+  "Right Pawn / Barrel (Odd)": {
+    "bits": "100011",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(-2,3)/(-2,1)/(2,2)"
+  },
+  "Left Pawn / Barrel (Odd)": {
+    "bits": "100000",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(-1,2)/(-2,-2)"
+  },
+  "Left 4-2 / Parallel Edges (Even)": {
+    "bits": "010011",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(0,4)/"
+  },
+  "Right 4-2 / Parallel Edges (Odd)": {
+    "bits": "110000",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(0,-4)/"
+  },
+  "6 / Parallel Edges (Odd)": {
+    "bits": "010100",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(0,4)/"
+  },
+  "6 / Parallel Edges (Even)": {
+    "bits": "110111",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(0,-4)/(4,0)"
+  },
+  "Left 5-1 / Parallel Edges (Odd)": {
+    "bits": "110000",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-4)/(-3,0)/"
+  },
+  "Left 5-1 / Parallel Edges (Even)": {
+    "bits": "110010",
+    "total": 1,
+    "setup": "/(-3,-3)/(0,1)/(-2,2)/(1,-4)/(4,0)"
+  },
+  "Right 5-1 / Parallel Edges (Odd)": {
+    "bits": "110110",
+    "total": 0,
+    "setup": "/(-3,-3)/(0,-1)/(2,-2)/(-1,4)/(2,0)"
+  },
+  "Right 5-1 / Parallel Edges (Even)": {
+    "bits": "110111",
+    "total": 1,
+    "setup": "/(0,-3)/(-2,-1)/(0,4)/(3,0)/(-6,0)"
+  },
+  "3-3 / Parallel Edges (Even)": {
+    "bits": "111100",
+    "total": 0,
+    "setup": "(3, 3) / (0, 6) / (-3, 3) / (-3, -5) / (5, 0) / (-1, -2) / (-4, 2) / (0, -1) /"
+  },
+  "3-1-2 / Parallel Edges (Odd)": {
+    "bits": "110111",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(3,1)/(-1,0)/(0,-2)/(-3,0)"
+  },
+  "3-1-2 / Parallel Edges (Even)": {
+    "bits": "110101",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,0)/(-1,4)/(-6,0)"
+  },
+  "3-2-1 / Parallel Edges (Odd)": {
+    "bits": "001011",
+    "total": 1,
+    "setup": "/(0,-3)/(-3,-1)/(1,0)/(0,2)/(-6,0)"
+  },
+  "Scallop / Square (Odd)": {
+    "bits": "011000",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(2,0)/(0,-2)/(-2,-1)"
+  },
+  "Scallop / Square (Even)": {
+    "bits": "011001",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(-2,0)/(2,0)/(2,0)"
+  },
+  "Right Pawn / Right Pawn (Odd)": {
+    "bits": "001011",
+    "total": 1,
+    "setup": "/(3,3)/(1,0)/(-2,-2)/(0,-1)/(2,2)"
+  },
+  "Right Pawn / Right Pawn (Even)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(-2,-2)/(0,1)/(2,2)"
+  },
+  "Left Pawn / Left Pawn (Odd)": {
+    "bits": "001011",
+    "total": 1,
+    "setup": "/(-3,-3)/(0,-1)/(2,2)/(1,0)/(-2,-2)"
+  },
+  "Left Pawn / Left Pawn (Even)": {
+    "bits": "000011",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,2)/(-1,0)/(-2,-2)"
+  },
+  "Right Pawn / Square (Odd)": {
+    "bits": "110010",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/(-2,0)/(0,1)/(2,-1)"
+  },
+  "Right Pawn / Square (Even)": {
+    "bits": "000011",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,0)/(-2,3)/(2,-1)"
+  },
+  "Left Pawn / Square (Odd)": {
+    "bits": "110000",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(2,0)/(-1,0)/(-2,0)"
+  },
+  "Left Pawn / Square (Even)": {
+    "bits": "010011",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(-3,2)/(-2,0)"
+  },
+  "Barrel / Barrel (Even)": {
+    "bits": "100001",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)"
+  },
+  "Left 5-1 / Paired Edges (Odd)": {
+    "bits": "001000",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(-2,2)/(-3,0)/(-3,-2)"
+  },
+  "Right 5-1 / Paired Edges (Even)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(0,2)/(2,-2)/(3,0)/(-3,-2)"
+  },
+  "Muffin / Right Fist (Odd)": {
+    "bits": "001111",
+    "total": 0,
+    "setup": "/(3,0)/(1,-4)/(0,2)/(-1,-2)/(0,-4)/(-1,0)"
+  },
+  "Muffin / Right Fist (Even)": {
+    "bits": "110010",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(0,-2)/(1,0)/(0,-4)/(-1,0)"
+  },
+  "Muffin / Left Fist (Odd)": {
+    "bits": "110000",
+    "total": 0,
+    "setup": "/(-3,0)/(4,-1)/(2,0)/(-1,0)/(4,0)/"
+  },
+  "Muffin / Left Fist (Even)": {
+    "bits": "010000",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,0)/(1,2)/(4,0)/"
+  },
+  "Kite / Right Fist (Odd)": {
+    "bits": "011000",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(-3,2)/(0,-2)/(0,-2)"
+  },
+  "Kite / Right Fist (Even)": {
+    "bits": "010000",
+    "total": 1,
+    "setup": "/(0,-3)/(-2,-1)/(0,2)/(-1,0)/(0,-2)/(0,-2)"
+  },
+  "Kite / Left Fist (Odd)": {
+    "bits": "010111",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(2,0)/(3,-2)/(2,0)/(0,2)"
+  },
+  "Kite / Left Fist (Even)": {
+    "bits": "011100",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(1,0)/(2,0)/(0,2)"
+  },
+  "Barrel / Right Fist (Odd)": {
+    "bits": "010000",
+    "total": 1,
+    "setup": "/(-3,-3)/(2,1)/(0,2)/(0,-1)/(0,-2)/(-2,3)"
+  },
+  "Barrel / Right Fist (Even)": {
+    "bits": "010111",
+    "total": 0,
+    "setup": "/(3,3)/(1,0)/(2,-2)/(2,1)/(0,-2)/(-2,3)"
+  },
+  "Barrel / Left Fist (Odd)": {
+    "bits": "011100",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/(0,-2)/(0,1)/(0,2)/(2,3)"
+  },
+  "Barrel / Left Fist (Even)": {
+    "bits": "010100",
+    "total": 0,
+    "setup": "/(3,3)/(-1,0)/(-2,2)/(-2,-1)/(0,2)/(2,3)"
+  },
+  "Left Pawn / Shield (Odd)": {
+    "bits": "101011",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(2,-3)/(-1,0)/(0,2)/(-2,2)"
+  },
+  "Right Pawn / Shield (Odd)": {
+    "bits": "101111",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,0)/(0,-2)/(-4,2)"
+  },
+  "Shield / Muffin (Even)": {
+    "bits": "011101",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(0,3)/(-2,0)/(-4,0)/(2,-1)"
+  },
+  "Right Fist / Right Fist (Odd)": {
+    "bits": "011001",
+    "total": 1,
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(4,0)/(0,4)"
+  },
+  "Right Fist / Right Fist (Even)": {
+    "bits": "011101",
+    "total": 0,
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(-2,-6)"
+  },
+  "Left Fist / Left Fist (Odd)": {
+    "bits": "010101",
+    "total": 1,
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-4,0)/(-6,2)"
+  },
+  "Left Fist / Left Fist (Even)": {
+    "bits": "010001",
+    "total": 0,
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-4,0)"
+  },
+  "Muffin / Kite (Odd)": {
+    "bits": "000010",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/(-2,0)/(0,2)/(-2,-1)/(0,-3)"
+  },
+  "Muffin / Kite (Even)": {
+    "bits": "000110",
+    "total": 0,
+    "setup": "/(-3,-3)/(2,1)/(2,0)/(0,-2)/(-2,1)/(0,-3)"
+  },
+  "Muffin / Barrel (Odd)": {
+    "bits": "110011",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(0,-2)/(2,0)/(0,2)"
+  },
+  "Muffin / Barrel (Even)": {
+    "bits": "111101",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,-3)/(2,0)/(-2,1)/(0,2)"
+  },
+  "Right Pawn / Barrel (Even)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(-3,2)/(-2,0)/(0,-2)"
+  },
+  "Left Pawn / Barrel (Even)": {
+    "bits": "001111",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(3,-2)/(0,2)/(0,2)"
+  },
+  "Kite / Barrel (Odd)": {
+    "bits": "010010",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,-2)/(2,-2)/(-4,-2)/"
+  },
+  "Left Fist / Square (Odd)": {
+    "bits": "111011",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(1,2)/(0,-4)/(2,0)"
+  },
+  "Left Fist / Square (Even)": {
+    "bits": "111111",
+    "total": 0,
+    "setup": "/(0,3)/(1,0)/(0,-2)/(0,-1)/(0,2)/(2,0)"
+  },
+  "Right Fist / Square (Odd)": {
+    "bits": "110001",
+    "total": 1,
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(0,1)/(-2,0)/(-2,-1)"
+  },
+  "Right Fist / Square (Even)": {
+    "bits": "101000",
+    "total": 0,
+    "setup": "/(3,0)/(1,2)/(2,0)/(-1,-2)/(4,0)/(-2,-1)"
+  },
+  "3-3 / Parallel Edges (Odd)": {
+    "bits": "010111",
+    "total": 0,
+    "setup": "/(-3,-3)/(2,1)/(0,-2)/(1,0)/(-1,0)/(2,0)"
+  },
+  "Shield / Square (Even)": {
+    "bits": "010111",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,-2)/(2,-2)/(0,4)/(0,-1)"
+  },
+  "7-1 / Star (Odd)": {
+    "bits": "100100",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,2)/(0,2)/(0,-2)"
+  },
+  "7-1 / Star (Even)": {
+    "bits": "101100",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,2)/(0,2)/"
+  },
+  "5-3 / Star (Odd)": {
+    "bits": "101101",
+    "total": 0,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-1,0)/(-4,0)/(-1,-2)"
+  },
+  "5-3 / Star (Even)": {
+    "bits": "101001",
+    "total": 1,
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-1,0)/(-4,0)/(-1,0)"
+  },
+  "2-2-2 / Perpendicular Edges (Odd)": {
+    "bits": "000001",
+    "total": 1,
+    "setup": "/(0,-3)/(0,-1)/(0,2)/(-2,0)/(1,0)/"
+  },
+  "2-2-2 / Perpendicular Edges (Even)": {
+    "bits": "101101",
+    "total": 0,
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(2,0)/(-1,0)/(0,-2)"
+  },
+  "Muffin / Muffin (Odd)": {
+    "bits": "101100",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,0)/(-6,0)"
+  },
+  "Muffin / Square (Even)": {
+    "bits": "001101",
+    "total": 1,
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,2)/(2,-2)/(-5,0)/(-1,-1)"
+  },
+  "Kite / Kite (Odd)": {
+    "bits": "001111",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,1)/(3,-3)"
+  },
+  "2-2-2 / Parallel Edges (Odd)": {
+    "bits": "111111",
+    "total": 0,
+    "setup": "/(0,-3)/(0,-1)/(0,2)/(0,-2)/(-3,0)/(2,0)"
+  },
+  "2-2-2 / Parallel Edges (Even)": {
+    "bits": "010011",
+    "total": 1,
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(0,2)/(3,0)/(2,0)"
+  },
+  "Left Fist / Right Fist (Odd)": {
+    "bits": "110001",
+    "total": 1,
+    "setup": "/(0,-3)/(0,-3)"
+  },
+  "Barrel / Barrel (Odd)": {
+    "bits": "000001",
+    "total": 1,
+    "setup": "/(3,3)/(3,0)"
+  },
+  "Scallop / Kite (Odd)": {
+    "bits": "110001",
+    "total": 1,
+    "setup": "/(3,0)/(1,2)/"
+  },
+  "Scallop / Scallop (Odd)": {
+    "bits": "000010",
+    "total": 1,
+    "setup": "/(3,3)/(1,2)/"
+  },
+  "Shield / Shield (Odd)": {
+    "bits": "001010",
+    "total": 0,
+    "setup": "/(3,3)/(1,0)/"
+  },
+  "Left Pawn / Right Pawn (Even)": {
+    "bits": "111110",
+    "total": 1,
+    "setup": "/(-3,0)/(4,-1)/"
+  },
+  "Kite / Barrel (Even)": {
+    "bits": "110001",
+    "total": 1,
+    "setup": "/(0,-3)/(0,-3)/"
+  },
+  "Shield / Square (Odd)": {
+    "bits": "010000",
+    "total": 1,
+    "setup": "/(3,0)/(1,0)/(0,-1)"
+  },
+  "Muffin / Muffin (Even)": {
+    "bits": "001100",
+    "total": 0,
+    "setup": "/(3,3)/(0,2)/(-6,0)"
+  },
+  "Muffin / Square (Odd)": {
+    "bits": "100010",
+    "total": 0,
+    "setup": "(1,-1)/(3,0)/(2,0)/"
+  },
+  "Kite / Square (Odd)": {
+    "bits": "111010",
+    "total": 0,
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)"
+  },
+  "Kite / Square (Even)": {
+    "bits": "101010",
+    "total": 1,
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(-3,-1)"
+  },
+  "Barrel / Square (Odd)": {
+    "bits": "010011",
+    "total": 1,
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(-2,0)/(0,-1)"
+  },
+  "Barrel / Square (Even)": {
+    "bits": "011110",
+    "total": 0,
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(2,0)/"
+  },
+  "Square / Square (Odd)": {
+    "bits": "000000",
+    "total": 0,
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/"
+  },
+  "Kite / Kite (Even)": {
+    "bits": "000100",
+    "total": 1,
+    "setup": "/(0,-6)"
+  }
+}

@@ -1,5 +1,6 @@
 import cstimer from "cstimer_module";
 
+import { cspCaseState } from "@/services/cubing-pro/algs/csp";
 import { applySq1Scramble, canonicalSq1Alg } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 
 const MIN_SLICES = 9;
@@ -49,36 +50,8 @@ const CSTIMER_SHAPES = [
   ...pairs("cccecce", ...sixEdges), // I
 ];
 
-function readLayer(slots: number[]) {
-  // A corner occupies two adjacent 30° slots but counts as just one piece.
-  const pieces: number[] = [];
-  let pattern = "";
-  for (let i = 0; i < slots.length; i++) {
-    if (slots[i] === slots[(i + 11) % 12]) continue;
-    pieces.push(slots[i]);
-    pattern += slots[i] === slots[(i + 1) % 12] ? "c" : "e";
-  }
-  // Align the piece order to the first lexicographically minimal rotation.
-  // The first match matters for symmetric layers, especially Star.
-  const shape = pieces.map((_, i) => pattern.slice(i) + pattern.slice(0, i)).sort()[0];
-  const start = (pattern + pattern).indexOf(shape);
-  return { shape, pieces: [...pieces.slice(start), ...pieces.slice(0, start)] };
-}
-
 function caseState(scramble: string) {
-  const { pieces } = applySq1Scramble(scramble);
-  const top = readLayer(pieces.slice(0, 12));
-  const bottom = readLayer(pieces.slice(12));
-  const order = [...top.pieces, ...bottom.pieces];
-  // Compare the permutation of all 16 pieces with the catalog setup, not the
-  // middle-layer orientation or the number of slices in the scramble.
-  let parity = 0;
-  for (let i = 0; i < order.length; i++) {
-    for (let j = i + 1; j < order.length; j++) {
-      if (order[i] > order[j]) parity ^= 1;
-    }
-  }
-  return { top: top.shape, bottom: bottom.shape, parity, order };
+  return cspCaseState(applySq1Scramble(scramble));
 }
 
 export type CspScrambleRequest = { reference: string; previous?: string };
