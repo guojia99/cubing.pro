@@ -57,12 +57,16 @@ try {
   const setup = page.locator(".csp-setup code");
   const results = page.locator(".csp-results");
   const previous = results.getByRole("button", { name: "上题打乱", exact: true });
+  const previousAnswer = dialog.getByRole("group", { name: "参考答案" }).locator("code");
+  const answerSize = () => previousAnswer.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   const inspectScramble = async (label, expected) => {
     await button(label).click();
     await dialog.getByText(label, { exact: true }).waitFor();
-    assert.equal(await dialog.locator("code").textContent(), expected);
+    assert.equal(await dialog.locator("code").first().textContent(), expected);
     await dialog.locator('.puzzle-diagram[data-state-source="scramble"] svg').waitFor();
-    const answer = (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
+    const answer = label === "上题打乱" ? await previousAnswer.textContent()
+      : (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
+    if (label === "上题打乱") assert.ok(await answerSize() >= 20);
     assert.ok(answer);
     await dialog.locator('[data-part="close-trigger"]').click();
     await dialog.waitFor({ state: "hidden" });
@@ -268,8 +272,12 @@ try {
   await clearsPreview(page.locator(".fp-manual button"));
   console.log("PASS live preview scaling, reset, visibility toggles and maximum size on desktop, landscape, phone and manual entry");
   await previous.tap();
-  const savedScramble = dialog.locator("code");
+  const savedScramble = dialog.locator("code").first();
   assert.equal(await savedScramble.textContent(), scramble);
+  assert.equal(await previousAnswer.textContent(), alignedAnswer);
+  assert.ok(await answerSize() >= 18);
+  assert.ok(await previousAnswer.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= el.parentElement.clientWidth),
+    "the larger reference formula must wrap within the narrow dialog");
   const codeBox = await savedScramble.boundingBox();
   const dialogBox = await dialog.boundingBox();
   assert.ok(codeBox.y + codeBox.height <= dialogBox.y + dialogBox.height,

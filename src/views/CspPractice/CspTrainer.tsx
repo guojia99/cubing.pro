@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
+import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, StackSeparator, Text, VStack } from "@chakra-ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { LuCalculator, LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -305,7 +305,13 @@ export default function CspTrainer({
                 </Flex>
                 <AlgsCubeDiagram cube="sq1" classId="CSP" setName={inspected.setName} groupName={inspected.groupName}
                   scramble={inspected.scramble} stateSource="scramble" hideSetupDetails maxWidth={280} maxHeight={280} />
-                {inspected.algs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
+                {dialog === "previousScramble" && inspected.algs.length > 0 ? <VStack w="full" gap="1">
+                  <Text as="span" id="csp-previous-answer" color="fg.muted" fontWeight="medium">{t("algs.practice.answer")}</Text>
+                  <VStack role="group" aria-labelledby="csp-previous-answer" w="full" gap="2" separator={<StackSeparator />}
+                    fontSize={{ base: "lg", sm: "xl" }} fontWeight="semibold">
+                    {inspected.algs.map((alg, index) => <ScrambleText key={index} scramble={alg} />)}
+                  </VStack>
+                </VStack> : inspected.algs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
                   {t("algs.practice.answer")} · {alg}
                 </Text>)}
               </VStack>}
