@@ -2,7 +2,7 @@
 
 import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
+import { LuCalculator, LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import type { FormulaPracticeRecord } from "@/services/cubing-pro/algs/formulaPracticeHistory";
@@ -12,11 +12,12 @@ import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { formatPracticeTime, type PracticeTimer, type PreparedQuestion } from "@/views/Algs/components/formulaPracticeTimer";
 import PracticeProficiency from "@/views/Algs/components/PracticeProficiency";
 import PracticeTimerPanel from "@/views/Algs/components/PracticeTimerPanel";
-import { DEFAULT_SQ1_COLORS, renderSq1ScrambleSvg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
+import { DEFAULT_SQ1_COLORS, renderSq1Svg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
 import { usePracticeFullscreen } from "@/views/Algs/components/usePracticeFullscreen";
 import CspHistory, { Averages, useCspRecords } from "./CspHistory";
 import CspOptions from "./CspOptions";
 import CspProficiencyStats from "./CspProficiencyStats";
+import CspTracePanel from "./CspTracePanel";
 import { CSP_SCOPE, type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus } from "./practice";
 import ScrambleText from "./ScrambleText";
 import "@/views/Algs/components/formulaPracticeModal.css";
@@ -27,6 +28,7 @@ const dialogTitles = {
   proficiency: "csp.practice.proficiencyStats",
   options: "algs.practice.timerOptions",
   inspect: "csp.practice.inspectTitle",
+  trace: "csp.trace.title",
   cases: "csp.practice.chooseCases",
 } as const;
 
@@ -83,9 +85,9 @@ export default function CspTrainer({
     ? question.item.alg.algs.map(alg => alignCspAlgorithm(scrambleState, alg)).filter((alg): alg is string => !!alg)
     : [], [question, scrambleState]);
   const currentParity = scrambleState ? cspParity(scrambleState) : null;
-  const scrambleSvg = useMemo(() => question && settings.showScramblePreview
-    ? renderSq1ScrambleSvg(question.scramble, DEFAULT_SQ1_COLORS, { compactFaces: true }, false)
-    : "", [question, settings.showScramblePreview]);
+  const scrambleSvg = useMemo(() => scrambleState && settings.showScramblePreview
+    ? renderSq1Svg(scrambleState, DEFAULT_SQ1_COLORS, undefined, false)
+    : "", [scrambleState, settings.showScramblePreview]);
   const configure = useCallback(() => timer.configure({
     cube: CSP_SCOPE[0], classId: CSP_SCOPE[1], mode: "sequential", inspection, holdMs,
     trimRatio: 0, remindProficiency: true, algs: items,
@@ -207,6 +209,9 @@ export default function CspTrainer({
         <Button size="sm" variant="outline" onClick={() => setDialog("inspect")} disabled={locked || !question}>
           <LuEye />{t("csp.practice.inspect")}
         </Button>
+        <Button size="sm" variant="outline" onClick={() => setDialog("trace")} disabled={locked || !scrambleState}>
+          <LuCalculator />{t("csp.trace.title")}
+        </Button>
       </>}
     </HStack>
     {last && !active && <div className="csp-results">
@@ -231,7 +236,7 @@ export default function CspTrainer({
     </div>}
     <Dialog.Root open={!!dialog} finalFocusEl={() => dialog === "cases" && showCaseSelectionButton ? selectionButtonRef.current : buttonRef.current} placement="center" motionPreset="none"
       scrollBehavior="inside"
-      size={dialog === "cases" ? "full" : dialog === "history" || dialog === "proficiency" ? "lg" : "md"}
+      size={dialog === "cases" ? "full" : dialog === "trace" ? "xl" : dialog === "history" || dialog === "proficiency" ? "lg" : "md"}
       onOpenChange={({ open }) => {
         if (!open) {
           setDialog(null);
@@ -244,23 +249,27 @@ export default function CspTrainer({
           <Dialog.Content borderRadius={dialog === "cases" ? { base: "none", md: "xl" } : "xl"}
             className={`csp-dialog${dialog === "cases" ? " csp-case-dialog" : ""}`}
             w={dialog === "cases" ? { base: "100vw", md: "calc(100vw - 2rem)" } : undefined}
-            maxW={dialog === "cases" ? "70rem" : undefined}
+            maxW={dialog === "cases" ? "70rem" : dialog === "trace" ? "50rem" : undefined}
             h={dialog === "cases" ? { base: "100dvh", md: "calc(100dvh - 2rem)" } : undefined}
-            maxH={dialog === "cases" ? "100dvh" : undefined}
+            maxH={dialog === "cases" ? "100dvh" : dialog === "trace" ? "calc(100dvh - 2rem)" : undefined}
+            my={dialog === "trace" ? "4" : undefined}
             overflow={dialog === "cases" ? "hidden" : undefined}
             display={dialog === "cases" ? "flex" : undefined}
             flexDirection={dialog === "cases" ? "column" : undefined}
             style={dialog === "cases" ? { paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" } : undefined}>
             <Dialog.Header alignItems="center" justifyContent="space-between" flexShrink="0" pe={dialog === "cases" ? "12" : undefined}
-              py={dialog === "cases" ? "3" : undefined}>
+              py={dialog === "cases" || dialog === "trace" ? "3" : undefined}>
               <Dialog.Title fontSize="md">{dialog && t(dialogTitles[dialog])}</Dialog.Title>
+              {dialog === "trace" && question && <Text me="8" maxW="55%" lineClamp={2} fontSize="sm" color="fg.muted" textAlign="end">
+                {displayCaseName(question.item.shapeName, question.item.variant)}
+              </Text>}
               {dialog === "cases" && <Text ms="auto" me="2" fontSize="sm" color="fg.muted" aria-live="polite">
                 {tf("csp.practice.selected", { count: selectedCount, total: displayedTotal })}
               </Text>}
               <Dialog.CloseTrigger asChild><CloseButton size="sm" aria-label={t("algs.modal.close")} /></Dialog.CloseTrigger>
             </Dialog.Header>
-            <Dialog.Body px={dialog === "proficiency" ? { base: "3", sm: "6" } : dialog === "cases" ? "0" : undefined}
-              py={dialog === "cases" ? "0" : undefined} minH={dialog === "cases" ? "0" : undefined}
+            <Dialog.Body px={dialog === "proficiency" || dialog === "trace" ? { base: "3", sm: "6" } : dialog === "cases" ? "0" : undefined}
+              py={dialog === "cases" ? "0" : dialog === "trace" ? "2" : undefined} minH={dialog === "cases" ? "0" : undefined}
               flex={dialog === "cases" ? "1" : undefined} overflowY={dialog === "cases" ? "auto" : undefined}>
               {dialog === "options" && <CspOptions settings={settings} items={items} onChange={onSettingsChange} />}
               {dialog === "cases" && caseSelection}
@@ -268,6 +277,10 @@ export default function CspTrainer({
                 rate={rate} displayCaseName={displayCaseName} />}
               {dialog === "history" && <CspHistory history={history} name={name} levels={levels} rate={rate}
                 onRemove={id => { if (!id || id === state.lastRecord?.id) timer.navigate(0); }} />}
+              {dialog === "trace" && question && scrambleState && <VStack gap="2" fontSize="sm">
+                <ScrambleText scramble={question.scramble} />
+                <CspTracePanel state={scrambleState} />
+              </VStack>}
               {dialog === "inspect" && question && <VStack gap="3" fontSize="sm">
                 <Text fontWeight="semibold">{displayCaseName(question.item.shapeName, question.item.variant)}</Text>
                 <AlgsCubeDiagram cube="sq1" classId="CSP" setName={question.item.setName} groupName={question.item.groupName}

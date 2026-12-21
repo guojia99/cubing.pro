@@ -59,6 +59,7 @@ try {
   const time = page.locator("#fp-manual-time");
   await page.goto(url);
   await page.getByText("已选 0/2 个 case").waitFor();
+  assert.ok(await button("奇偶推导").isDisabled());
   await stats.click();
   await dialog.getByText("已标记 0/2").waitFor();
   assert.ok(await button("当前练习").isDisabled());
@@ -99,8 +100,41 @@ try {
   assert.equal(await page.locator(".fp-timer-running").count(), 0, "touching the preview must not start the timer");
   const scramble = await setup.textContent();
   assert.equal(await page.locator(".csp-setup").textContent(), scramble);
+  await button("查看打乱").click();
+  const alignedAnswer = (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
+  assert.ok(alignedAnswer);
+  await dialog.locator('[data-part="close-trigger"]').click();
+  await dialog.waitFor({ state: "hidden" });
+  await button("奇偶推导").click();
+  const trace = dialog.locator(".csp-trace");
+  const steps = trace.locator(".csp-trace-steps li");
+  const answer = trace.locator(".csp-trace-total > strong");
+  const traceDiagram = trace.locator(".csp-trace-intro svg");
+  await answer.waitFor();
+  assert.equal(await dialog.locator("code").textContent(), scramble);
+  assert.equal(await steps.count(), 6);
+  assert.equal(await steps.locator("svg circle").count(), 12);
+  assert.equal(await steps.locator("[data-inferred]").count(), 4);
+  assert.match(await answer.textContent(), /\(偶\)$/);
+  const top = trace.getByRole("combobox", { name: "顶层起点" });
+  const bottom = trace.getByRole("combobox", { name: "底层起点" });
+  assert.equal(await top.inputValue(), "0");
+  const initialDiagram = await traceDiagram.innerHTML();
+  const initialSteps = await steps.allTextContents();
+  // A Barrel always has a half-turn seam. Moving the counting line changes
+  // the order of the selected stickers, but cannot change the practice answer.
+  await bottom.selectOption("6");
+  await top.selectOption("6");
+  assert.notEqual(await traceDiagram.innerHTML(), initialDiagram);
+  assert.notDeepEqual(await steps.allTextContents(), initialSteps);
+  assert.match(await answer.textContent(), /\(偶\)$/);
+  await trace.locator("summary").click();
+  await trace.getByText(/^起点偏移 =/).waitFor();
+  await close();
+  await page.locator(".fp-timer:focus").waitFor();
   await page.keyboard.press("Space");
   await page.locator(".fp-timer-running").waitFor();
+  assert.equal(await button("奇偶推导").count(), 0);
   await page.keyboard.press("Space");
   await history(1).waitFor();
   await ready.waitFor();
@@ -124,13 +158,16 @@ try {
   await history(1).click();
   await dialog.locator("summary").click();
   assert.equal(await dialog.locator("code").textContent(), scramble);
-  const historyLines = (await dialog.locator("details").innerText()).split("\n").map(line => line.trim());
-  const answerLabelIndex = historyLines.findIndex(line => line.startsWith("参考答案"));
-  assert.notEqual(answerLabelIndex, -1, "the saved attempt should retain its aligned reference answer");
-  const savedAnswer = historyLines.slice(answerLabelIndex + 1).find(Boolean);
-  assert.ok(savedAnswer);
-  assert.notEqual(savedAnswer, "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /", "history should keep the scramble-aligned grip, not the catalog source text");
+  // A random scramble may already have the catalog's grip. Compare to the
+  // actual answer displayed before the solve instead of assuming it changed.
+  await dialog.getByText(alignedAnswer, { exact: true }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "熟练", exact: true }).getAttribute("aria-pressed"), "true");
+  const recordTrace = dialog.getByRole("button", { name: "奇偶推导", exact: true });
+  await recordTrace.click();
+  assert.equal(await traceDiagram.innerHTML(), initialDiagram, "history traces the saved scramble, not the next question");
+  assert.deepEqual(await steps.allTextContents(), initialSteps);
+  await recordTrace.click();
+  await trace.waitFor({ state: "hidden" });
   await close();
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
@@ -144,12 +181,26 @@ try {
   assert.ok(mobileBox && mobileBox.x >= 0 && mobileBox.y >= 0
     && mobileBox.x + mobileBox.width <= 390 && mobileBox.y + mobileBox.height <= 844,
     "the lower-right timer overlay stays within a narrow fullscreen viewport");
+  await button("奇偶推导").tap();
+  await answer.scrollIntoViewIfNeeded();
+  assert.ok(await trace.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await answer.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await close();
+  console.log("PASS interactive six-group parity trace, correction, focus, saved scramble and narrow display");
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
-  await page.setViewportSize({ width: 1280, height: 900 });
   console.log("PASS fullscreen solve, automatic draw, rating focus, cancellation, nested history and exact case details");
 
+  await page.setViewportSize({ width: 320, height: 650 });
+  const clearsPreview = async locator => {
+    const [box, preview] = await Promise.all([locator.boundingBox(), overlay.boundingBox()]);
+    assert.ok(box && preview && box.x + box.width <= preview.x, `${locator} must not overlap the preview`);
+  };
+  await clearsPreview(page.locator(".fp-digits"));
   await button("手动输入成绩").click();
+  await clearsPreview(time);
+  await clearsPreview(page.locator("#fp-input-hint"));
+  await page.setViewportSize({ width: 1280, height: 900 });
   for (let n = 2; n <= 13; n++) {
     await time.fill("1234");
     await time.press("Enter");
@@ -159,8 +210,7 @@ try {
     const { y, height } = await results.getByText(label, { exact: true }).first().boundingBox();
     return y + height / 2;
   }));
-  assert.ok(Math.abs(resultCenters[0] - resultCenters[1]) <= 1 && Math.abs(resultCenters[2] - resultCenters[3]) <= 1,
-    "each wrapped result label stays vertically centered with its value on narrow layouts");
+  assert.ok(Math.max(...resultCenters) - Math.min(...resultCenters) <= 1, "Result labels and times should be vertically centered");
   await stats.click();
   await dialog.getByText("已标记 1/2").waitFor();
   await ratingRow("熟练").getByRole("button").click();

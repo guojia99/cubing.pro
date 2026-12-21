@@ -1,7 +1,7 @@
 import {
   applySq1Move, applySq1Scramble, invertSq1Alg, parseSq1Tokens, simplifySq1Alg, SQ1_TOKEN_RE, type Sq1State,
 } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
-import offsets from "./cspOffsets.json";
+import shapeOrigins from "./cspOffsets.json";
 
 const solved = applySq1Scramble("");
 const isCorner = (piece: number) => piece < 8 ? piece % 2 === 0 : piece % 2 === 1;
@@ -18,14 +18,27 @@ export function playCspMoves(moves: string, state = solved): Sq1State | null {
   return state;
 }
 
-function permutationParity(pieces: number[]) {
-  let odd = 0;
-  for (let i = 0; i < pieces.length; i++) {
+function sum(values: number[]) {
+  return values.reduce((total, n) => total + n, 0);
+}
+
+// The first three numbers in a four-color group can each contribute
+// inversions. Retain their individual counts only when drawing the trace.
+function inversions(pieces: number[], terms?: number[]) {
+  let total = 0;
+  for (let i = 0; i < pieces.length - 1; i++) {
+    let count = 0;
     for (let j = i + 1; j < pieces.length; j++) {
-      if (pieces[i] > pieces[j]) odd ^= 1;
+      if (pieces[i] > pieces[j]) count++;
     }
+    terms?.push(count);
+    total += count;
   }
-  return odd;
+  return total;
+}
+
+function permutationParity(pieces: number[]) {
+  return inversions(pieces) % 2;
 }
 
 function rotate<T>(pieces: T[], start: number) {
@@ -56,7 +69,7 @@ export function cspCaseState({ pieces }: Sq1State) {
 
 // CubeRoot/CubingApp uses a counting origin per shape pair, not a single
 // absolute permutation sign. Derived from validated setups by scripts/check-csp.ts.
-const origins: Record<string, number> = offsets;
+const origins: Record<string, number> = shapeOrigins;
 export function cspParity(state: Sq1State) {
   const { top, bottom, parity } = cspCaseState(state);
   const origin = origins[`${top}/${bottom}`];
@@ -64,36 +77,72 @@ export function cspParity(state: Sq1State) {
   return (parity ^ origin) ? "Odd" : "Even";
 }
 
-/** SpeedCubeDB Trace (top=0, bot=7) in our 30° slot frame. Separate the
- * interleaving of the two face colors from the order within each color. */
-export function traceCsp(state: Sq1State) {
-  const order = [...readPieces(rotate(state.pieces.slice(0, 12), 6)), ...readPieces(state.pieces.slice(12))];
+// The first clockwise side sticker, in the drawing engine's piece ID order.
+// On D corners this is SB, not SA. The fourth color follows from the first three.
+const firstSide = ["F", "L", "L", "B", "B", "R", "R", "F", "F", "F", "R", "R", "B", "B", "L", "L"] as const;
+export const CSP_SIDE_ORDER = ["L", "B", "R", "F"] as const;
+
+function traceLayer(layer: number[], origin: number, requested: number) {
+  const slots = rotate(layer, origin);
+  // Both ends of the counting line must be seams. Advance clockwise past
+  // illegal positions, just like the Trace tool's + control.
+  const seam = (i: number) => slots[i % 12] !== slots[(i + 11) % 12];
+  const positions = slots.map((_, i) => i).filter(i => seam(i) && seam(i + 6));
+  const start = positions.find(i => i >= requested) ?? positions[0];
+  return { start, positions, slot: (origin + start) % 12, pieces: readPieces(rotate(slots, start)) };
+}
+
+/** SpeedCubeDB resets both counters to zero on scramble input. In our slot
+ * frame the top cut starts at slot 6 and the bottom cut at slot 0. */
+export function traceCsp(state: Sq1State, starts = { top: 0, bottom: 0 }) {
+  const top = traceLayer(state.pieces.slice(0, 12), 6, starts.top);
+  const bottom = traceLayer(state.pieces.slice(12), 0, starts.bottom);
+  const order = [...top.pieces, ...bottom.pieces];
   const corners = order.filter(isCorner);
   const edges = order.filter(p => !isCorner(p));
   function alternating(pieces: number[]) {
-    const colors = pieces.filter((_, i) => i % 2 === 0).map(p => isTop(p) ? "U" : "D");
-    return { colors, bit: colors.filter(color => color === "U").length % 2 };
+    const group = pieces.filter((_, i) => i % 2 === 0);
+    const colors = group.map(p => isTop(p) ? "U" : "D");
+    const numbers = group.map(p => Number(isTop(p)));
+    const value = sum(numbers);
+    return { kind: "mixed" as const, pieces: group, colors, numbers, value, bit: value % 2 };
   }
-  function sideOrder(pieces: number[], top: boolean) {
-    const group = pieces.filter(p => isTop(p) === top);
-    // First side sticker of each piece in the renderer's solved ID order.
-    const colors = group.map(p => "FLLBBRRFFRRBBLLF"[p]);
-    // The trace starts the U-corner cycle one corner past our solved origin.
-    const bit = permutationParity(group) ^ Number(top && pieces === corners);
-    return { colors, bit };
+  function sideOrder(pieces: number[], upper: boolean) {
+    const group = pieces.filter(p => isTop(p) === upper);
+    const colors = group.map(p => firstSide[p]);
+    const numbers = colors.map(color => CSP_SIDE_ORDER.indexOf(color) + 1);
+    const terms: number[] = [];
+    const value = inversions(numbers, terms);
+    return { kind: "side" as const, pieces: group, colors, numbers, terms, value, bit: value % 2 };
   }
   const steps = {
     mixedCorners: alternating(corners), mixedEdges: alternating(edges),
     bottomCorners: sideOrder(corners, false), topCorners: sideOrder(corners, true),
     bottomEdges: sideOrder(edges, false), topEdges: sideOrder(edges, true),
   };
-  const count = Object.values(steps).reduce((total, step) => total + step.bit, 0);
-  const parity = cspParity(state);
-  // Moving from the fixed trace origin to the case's counting origin can
-  // switch the sign. Show that contribution separately, not as a seventh piece group.
-  const adjustment = parity === null ? null : (count % 2) ^ Number(parity === "Odd");
-  return { steps, count, adjustment, parity };
+  const count = sum(Object.values(steps).map(step => step.bit));
+  // Derive the correction from the shape and the change in reading order,
+  // not from the expected answer. LBRF shifts U corners by one place vs ID
+  // order; the reversed four-piece D cycles have even sign.
+  const canonical = cspCaseState(state);
+  const origin = origins[`${canonical.top}/${canonical.bottom}`];
+  const baseline = origin === undefined ? null : origin ^ 1;
+  function readOrder(group: number[], reference: number[]) {
+    const numbers = group.map(p => reference.indexOf(p) + 1);
+    return { numbers, inversions: inversions(numbers) };
+  }
+  const offsets = {
+    corners: readOrder(corners, canonical.order.filter(isCorner)),
+    edges: readOrder(edges, canonical.order.filter(p => !isCorner(p))),
+  };
+  const shift = (offsets.corners.inversions + offsets.edges.inversions) % 2;
+  const adjustment = baseline === null ? null : baseline ^ shift;
+  const parity = adjustment === null ? null : (count + adjustment) % 2 ? "Odd" : "Even";
+  return { top, bottom, steps, count, baseline, offsets, shift, adjustment, parity };
 }
+
+export type CspTrace = ReturnType<typeof traceCsp>;
+export type CspTraceStep = CspTrace["steps"][keyof CspTrace["steps"]];
 
 const square = cspCaseState(solved);
 export function solvesCsp(state: Sq1State, alg: string) {

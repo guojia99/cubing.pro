@@ -10,21 +10,21 @@ import { alignCspAlgorithm, cspCaseState, cspParity, playCspMoves, solvesCsp, tr
 import traceReference from "../src/services/cubing-pro/algs/cspTraceReference.json";
 import { generateCspScramble } from "../src/views/CspPractice/scramble";
 
-const source = "https://raw.githubusercontent.com/2017YANR02/cuberoot.me/08b1fa0b8d1be118bf956875ea43a9b45a4f5302/core/apps/api/migrations/0107_sq1_cubingapp_csp.sql";
+const source = "https://api.github.com/repos/2017YANR02/cuberoot.me/contents/core/apps/api/migrations/0107_sq1_cubingapp_csp.sql?ref=08b1fa0b8d1be118bf956875ea43a9b45a4f5302";
 const catalog = "https://cubing.pro/v3/cube-api/public/algorithm/sq1/CSP";
 const target = "src/services/cubing-pro/algs/cspOffsets.json";
 
 type Reference = { name: string; setup: string; algs: { alg: string }[][] };
-async function load(file: string | undefined, url: string) {
+async function load(file: string | undefined, url: string, accept = "application/json") {
   if (file) return readFile(file, "utf8");
-  const response = await fetch(url);
+  const response = await fetch(url, { headers: { Accept: accept } });
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.text();
 }
 
 async function main() {
   const args = process.argv.slice(2).filter(arg => arg !== "--write");
-  const sql = await load(args[0], source);
+  const sql = await load(args[0], source, "application/vnd.github.raw+json");
   const references: Reference[] = JSON.parse(sql.split("$cubingapp_csp_cases$")[1]);
   const offsets: Record<string, number> = {};
   for (const item of references) {
@@ -52,8 +52,8 @@ async function main() {
   const data: AlgClassDetail = JSON.parse(await load(args[1], catalog));
   const cases = data.sets.flatMap(set => set.groups.flatMap(group => group.algs));
   assert.deepEqual(cases.map(item => item.name).sort(), references.map(item => item.name).sort());
-  // Recorded from SpeedCubeDB Trace at top=0, bot=7 after entering each setup.
-  // The input field resets both counters, so the reference capture sets them after input.
+  // Entering a scramble redraws SpeedCubeDB Trace at 0/0. Changing the hidden
+  // counter values alone does not redraw the result.
   assert.deepEqual(Object.keys(traceReference).sort(), cases.map(item => item.name).sort(), "Trace reference cases changed");
   for (const item of cases) {
     const state = playCspMoves(item.scrambles?.[0] ?? "");
@@ -63,6 +63,7 @@ async function main() {
     const trace = traceCsp(state);
     assert.equal(Object.values(trace.steps).map(step => step.bit).join(""), expected.bits, `SpeedCubeDB trace: ${item.name}`);
     assert.equal(trace.count % 2, expected.total, `SpeedCubeDB total: ${item.name}`);
+    assert.equal(trace.parity, cspParity(state), `Trace correction: ${item.name}`);
   }
   cstimer.setSeed("cubing.pro-csp-audit");
   let checked = 0, corrected = 0, rejected = 0;
@@ -78,6 +79,7 @@ async function main() {
     const random = playCspMoves(scramble);
     assert.ok(random, scramble);
     assert.equal(cspParity(random), label, item.name);
+    assert.equal(traceCsp(random, { top: 0, bottom: 7 }).parity, label, `Practice trace: ${item.name}`);
     let usable = 0;
     for (const alg of item.algs) {
       checked++;
