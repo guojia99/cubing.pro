@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { cspPracticeKey } from "@/services/cubing-pro/algs/cspCatalog";
+import { buildFormulaKey } from "@/services/cubing-pro/algs/formulaPracticeSelection";
+import { formulaKey } from "@/views/Algs/components/formulaPracticeTimer";
+import { legacyFormulaKey } from "@/views/Algs/utils/formulaPracticeCases";
+import { buildAlgsKey } from "@/views/Algs/utils/storage";
 import { matchesCspName, translateCspCaseName } from "./caseNames";
 import { cleanCustomNames, cloudSettings, cspProficiencyStats, DEFAULT_SETTINGS, filterPracticeItems, parseSettings } from "./practice";
 
@@ -7,6 +12,20 @@ const items = [
   { id: "barrel:odd", shapeName: "Barrel / Barrel" },
   { id: "barrel:even", shapeName: "Barrel / Barrel" },
 ];
+
+test("moving 3-2-1 Even to five slices retains its practice history, filters and custom formulas", () => {
+  const group = { groupId: "18bda512100c0d28", name: "5 Slices" };
+  const alg = { caseId: "706f29003a5ab9f7", name: "3-2-1 / Parallel Edges (Even)", algs: [] };
+  const setName = "Cubeshape Parity";
+  const item = { setName, groupName: group.name, alg };
+  assert.equal(cspPracticeKey(group, alg), "0df59dc493621cb8:706f29003a5ab9f7");
+  assert.equal(cspPracticeKey(group, { name: "Other" }), `${group.groupId}:Other`);
+  const previous = buildFormulaKey(setName, "4 Slices", alg.name);
+  assert.equal(formulaKey(item), previous);
+  assert.equal(legacyFormulaKey(item), previous);
+  assert.equal(buildAlgsKey("sq1", "CSP", setName, group.name, alg.name), buildAlgsKey("sq1", "CSP", setName, "4 Slices", alg.name));
+  assert.equal(buildFormulaKey(setName, group.name, "Other"), `${setName}:5 Slices:Other`);
+});
 
 test("CSP counts the latest rating once per in-scope ID and separates one star from unrated", () => {
   const odd = { ...items[0], variant: "Odd" };

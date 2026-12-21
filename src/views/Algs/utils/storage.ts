@@ -1,4 +1,5 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
+import { catalogStorageGroup } from "@/services/cubing-pro/algs/cspCatalog";
 import {
   clampDiagramSize,
   DEFAULT_DIAGRAM_SIZE,
@@ -55,7 +56,7 @@ export function buildAlgsKey(
   group: string,
   algName: string,
 ): string {
-  return `${cube}-${classId}-${set}-${group}-${algName}`.replace(/\s+/g, '_');
+  return `${cube}-${classId}-${set}-${catalogStorageGroup(set, group, algName)}-${algName}`.replace(/\s+/g, '_');
 }
 
 export function getAlgsSelection(key: string, alg?: AlgItem): AlgsSelectionValue | null {

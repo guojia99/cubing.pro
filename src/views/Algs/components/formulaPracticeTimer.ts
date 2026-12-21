@@ -1,5 +1,6 @@
 import type { FormulaItem, FormulaPracticeMode } from '../types';
 import { getFormulaCaseName } from '../utils/formulaPracticeCases';
+import { buildFormulaKey } from '@/services/cubing-pro/algs/formulaPracticeSelection';
 import type { AppendRecordInput, FormulaPracticeRecord } from '@/services/cubing-pro/algs/formulaPracticeHistory';
 
 import type { FormulaPracticeConfig } from '@/services/cubing-pro/algs/formulaPracticeConfig';
@@ -51,7 +52,7 @@ function isSessionMissing(error: unknown): boolean {
 }
 
 export function formulaKey(item: FormulaItem): string {
-  return `${item.setName}:${item.groupName}:${getFormulaCaseName(item.alg.name)}`;
+  return buildFormulaKey(item.setName, item.groupName, getFormulaCaseName(item.alg.name));
 }
 
 export function snapshotIdentity(snapshot: PracticeSnapshot): string {

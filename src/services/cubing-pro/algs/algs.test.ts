@@ -80,6 +80,22 @@ test("a valid v3 entry is served without a request", async t => {
   assert.deepEqual(requests, []);
 });
 
+test("refreshes pre-correction CSP moves even when the stable IDs and cache TTL are current", async t => {
+  const name = "Left 5-1 / Perpendicular Edges (Even)";
+  const solutionIds = ["08356d00b7ce4c69"];
+  const data = (moves: string): AlgClassDetail => ({
+    name: "CSP", sets: [{ name: "Cubeshape Parity", groups: [
+      { groupId, name: "5 Slices", algs: [{ name, solutionIds, algs: [moves] }] },
+    ] }],
+  });
+  const corrected = data("3,0 / -2,-4 / -2,0 / -1,-2 / -3,0 /");
+  const { seed, requests } = cacheFixture(t, corrected);
+  seed("alg_class_cache_v3_sq1_CSP", data("/ (3, 6) / (6, -5) / (2, 2) / (6, 4) / (-2, 2) / (2, -4) / (-5, 4) / (-5, 0) / (3, 5) / (3, -3) / (0, 6) / (-3, -3)"));
+  assert.deepEqual(await getAlgCubeClass("sq1", "CSP"), corrected);
+  assert.deepEqual(await getAlgCubeClass("sq1", "CSP"), corrected);
+  assert.deepEqual(requests, ["get /public/algorithm/sq1/CSP"]);
+});
+
 test("a response missing stable IDs can be displayed but does not populate v3 or remove legacy data", async t => {
   const { entries, seed, requests, response } = cacheFixture(t, catalog({ solutionIds: undefined }));
   seed(oldKey, response);

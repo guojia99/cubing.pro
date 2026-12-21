@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import cstimer from "cstimer_module";
 import type { AlgClassDetail } from "../src/services/cubing-pro/algs/algs";
+import { cspSliceGroup } from "../src/services/cubing-pro/algs/cspCatalog";
 import { alignCspAlgorithm, cspCaseState, cspParity, playCspMoves, solvesCsp, traceCsp } from "../src/services/cubing-pro/algs/csp";
 import traceReference from "../src/services/cubing-pro/algs/cspTraceReference.json";
 import { generateCspScramble } from "../src/views/CspPractice/scramble";
@@ -50,7 +51,8 @@ async function main() {
   assert.equal(await readFile(target, "utf8"), json, "Stale counting origins; run check:csp -- --write");
 
   const data: AlgClassDetail = JSON.parse(await load(args[1], catalog));
-  const cases = data.sets.flatMap(set => set.groups.flatMap(group => group.algs));
+  const cases = data.sets.flatMap(set => set.groups.flatMap(group =>
+    group.algs.map(item => ({ ...item, group: group.name }))));
   assert.deepEqual(cases.map(item => item.name).sort(), references.map(item => item.name).sort());
   // Entering a scramble redraws SpeedCubeDB Trace at 0/0. Changing the hidden
   // counter values alone does not redraw the result.
@@ -66,7 +68,8 @@ async function main() {
     assert.equal(trace.parity, cspParity(state), `Trace correction: ${item.name}`);
   }
   cstimer.setSeed("cubing.pro-csp-audit");
-  let checked = 0, corrected = 0, rejected = 0;
+  const errors: string[] = [];
+  let checked = 0, grips = 0, aligned = 0;
   for (const item of cases) {
     const reference = item.scrambles?.[0];
     assert.ok(reference, item.name);
@@ -80,27 +83,40 @@ async function main() {
     assert.ok(random, scramble);
     assert.equal(cspParity(random), label, item.name);
     assert.equal(traceCsp(random, { top: 0, bottom: 7 }).parity, label, `Practice trace: ${item.name}`);
-    let usable = 0;
-    for (const alg of item.algs) {
+    // The preview shows the catalog moves verbatim. Only a generated scramble
+    // or a different grip should ever need the trainer's alignment fallback.
+    const positions = [];
+    for (let top = -5; top <= 6; top++) {
+      for (let bottom = -5; bottom <= 6; bottom++) {
+        const rotated = playCspMoves(`(${top},${bottom})`, state);
+        if (rotated && playCspMoves("/", rotated)) positions.push(rotated);
+      }
+    }
+    grips += positions.length;
+    assert.ok(item.algs.length && positions.length, item.name);
+    for (const [index, alg] of item.algs.entries()) {
       checked++;
-      const aligned = alignCspAlgorithm(state, alg);
-      if (!aligned) {
-        rejected++;
-        console.log("Rejected:", item.name, alg);
+      const description = `${item.name} #${index + 1}: ${alg}`;
+      const actualGroup = cspSliceGroup(alg);
+      if (item.group !== actualGroup) {
+        errors.push(`Expected ${item.group}, got ${actualGroup}: ${description}`);
+      }
+      if (!solvesCsp(state, alg)) {
+        const fix = alignCspAlgorithm(state, alg);
+        errors.push(`${fix ? `Wrong grip (try ${fix})` : "Unsolvable"}: ${description}`);
         continue;
       }
-      if (aligned !== alg) {
-        corrected++;
-        console.log("Adjusted:", item.name, alg, "→", aligned);
+      const answer = alignCspAlgorithm(random, alg);
+      assert.ok(answer && solvesCsp(random, answer), `${description} on ${scramble}`);
+      for (const position of positions) {
+        const moves = alignCspAlgorithm(position, alg);
+        assert.ok(moves && solvesCsp(position, moves), `Cannot align ${description}`);
+        aligned++;
       }
-      assert.ok(solvesCsp(state, aligned), item.name);
-      const answer = alignCspAlgorithm(random, aligned);
-      assert.ok(answer && solvesCsp(random, answer), `${item.name}: ${scramble} + ${aligned}`);
-      usable++;
     }
-    assert.ok(usable, `No usable algorithm: ${item.name}`);
   }
-  console.log({ cases: cases.length, traceReferences: Object.keys(traceReference).length, checked, corrected, rejected });
+  console.log({ cases: cases.length, traceReferences: Object.keys(traceReference).length, checked, grips, aligned });
+  assert.equal(errors.length, 0, errors.join("\n"));
 }
 
 void main();

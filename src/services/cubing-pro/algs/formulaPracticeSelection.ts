@@ -1,4 +1,5 @@
 import { ClientMessageError } from '../clientError';
+import { catalogStorageGroup } from './cspCatalog';
 
 const LS_KEY_PREFIX = 'algs:formula_practice_selection:';
 
@@ -21,7 +22,7 @@ export function buildGroupKey(setName: string, groupName: string): string {
 }
 
 export function buildFormulaKey(setName: string, groupName: string, algName: string): string {
-  return `${setName}:${groupName}:${algName}`;
+  return `${setName}:${catalogStorageGroup(setName, groupName, algName)}:${algName}`;
 }
 
 export function getFormulaPracticeSelection(

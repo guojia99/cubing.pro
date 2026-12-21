@@ -1,4 +1,5 @@
 import type { FormulaItem } from "../types";
+import { buildFormulaKey } from "@/services/cubing-pro/algs/formulaPracticeSelection";
 
 const ALG_VARIANT_SUFFIX = /\s*\(\s*alg(?:orithm)?\s*\d+\s*\)\s*$/i;
 
@@ -8,7 +9,7 @@ export function getFormulaCaseName(name: string): string {
 }
 
 export function legacyFormulaKey(item: FormulaItem): string {
-  return `${item.setName}:${item.groupName}:${item.alg.name}`;
+  return buildFormulaKey(item.setName, item.groupName, item.alg.name);
 }
 
 function getSourceItems(item: FormulaItem): FormulaItem[] {

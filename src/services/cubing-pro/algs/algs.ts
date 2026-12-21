@@ -1,4 +1,5 @@
 import { Request } from "@/services/cubing-pro/request";
+import { cspSliceGroup } from "./cspCatalog";
 
 export type AlgListItem = {
   name: string;
@@ -114,14 +115,22 @@ export async function getAlgCubeClass(
   cube: string,
   classID: string,
 ): Promise<AlgClassDetail> {
+  // The old CSP catalog has stable IDs too, but includes 8/12-slice
+  // scrambles in the 4/5-slice groups. Refresh those entries before expiry.
+  function cacheable(data: AlgClassDetail) {
+    if (!hasStableCatalogIds(data)) return false;
+    if (cube !== "sq1" || classID !== "CSP") return true;
+    return data.sets.every(set => set.groups.every(group =>
+      group.algs.every(item => item.algs.every(alg => cspSliceGroup(alg) === group.name))));
+  }
   const cacheKey = `${CACHE_KEY_CLASS_PREFIX}${cube}_${classID}`;
   const cached = getCached<AlgClassDetail>(cacheKey, CACHE_TTL_CLASS);
-  if (cached && hasStableCatalogIds(cached)) return cached;
+  if (cached && cacheable(cached)) return cached;
 
   const res = await Request.get<AlgClassDetail>(
     `/public/algorithm/${encodeURIComponent(cube)}/${encodeURIComponent(classID)}`,
   );
-  if (hasStableCatalogIds(res.data)) {
+  if (cacheable(res.data)) {
     setCached(cacheKey, res.data, `alg_class_cache_${cube}_${classID}`, `alg_class_cache_v2_${cube}_${classID}`);
   }
   return res.data;

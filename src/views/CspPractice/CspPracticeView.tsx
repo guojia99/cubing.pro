@@ -10,6 +10,7 @@ import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import { cspParity, playCspMoves } from "@/services/cubing-pro/algs/csp";
+import { cspPracticeKey } from "@/services/cubing-pro/algs/cspCatalog";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
 import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
@@ -43,7 +44,7 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
         const state = playCspMoves(reference);
         const measuredParity = state ? cspParity(state) : null;
         items.push({
-          id: `${group.groupId ?? group.name}:${item.caseId ?? item.name}`,
+          id: cspPracticeKey(group, item),
           shapeName,
           variant: measuredParity ?? (catalogParity === "odd" ? "Odd" : catalogParity === "even" ? "Even" : ""),
           groupName: group.name,
