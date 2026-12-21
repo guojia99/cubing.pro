@@ -3,11 +3,11 @@ import { chromium } from "playwright";
 
 // The two Barrel variants have different slice counts. Square only has an Odd case.
 const groups = [
-  [2, "Barrel / Barrel (Odd)", "/(3,3)/(3,0)"],
-  [5, "Barrel / Barrel (Even)", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)"],
-  [7, "Square / Square (Odd)", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/"],
-].map(([count, name, reference]) => ({
-  name: `${count} Slices`, algs: [{ name, algs: [], scrambles: [reference] }],
+  [2, "Barrel / Barrel (Odd)", "/(3,3)/(3,0)", "-3,0 / -3,-3 /"],
+  [5, "Barrel / Barrel (Even)", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)", "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
+  [7, "Square / Square (Odd)", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/", "/ 3,3 / 1,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
+].map(([count, name, reference, algorithm]) => ({
+  name: `${count} Slices`, algs: [{ name, algs: [algorithm], scrambles: [reference] }],
 }));
 
 const browser = await chromium.launch();
@@ -32,7 +32,7 @@ try {
     await button(previousScramble ? "上题打乱" : "本题打乱").click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText(expected, { exact: true }).waitFor();
-    if (previousScramble) assert.equal(await dialog.locator("code").textContent(), previousScramble);
+    if (previousScramble) assert.equal(await dialog.locator("code").first().textContent(), previousScramble);
     await checkDiagram(dialog);
     await dialog.getByRole("button").click();
     await dialog.waitFor({ state: "hidden" });
@@ -124,8 +124,8 @@ try {
   console.log("PASS CSP parity, filtered selection, saved preferences, new scrambles, Space and repeat");
 
   catalog = [...groups, { name: "4 Slices", algs: [
-    { name: "Scallop / Barrel (Even)", algs: [], scrambles: ["/(3,3)/(1,0)/(-4,0)/"] },
-    { name: "Barrel / Square (Odd)", algs: [], scrambles: ["/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(-2,0)/(0,-1)"] },
+    { name: "Scallop / Barrel (Even)", algs: ["/ 4,0 / -1,0 / -3,-3 /"], scrambles: ["/(3,3)/(1,0)/(-4,0)/"] },
+    { name: "Barrel / Square (Odd)", algs: ["0,1 / 2,0 / 2,0 / -2,0 / 2,0 / -1,0 / -3,0 /"] },
   ] }];
   await page.reload();
   await selected(0, 5);
@@ -217,9 +217,11 @@ try {
   console.log("PASS layer union, keyboard, search, parity, selection, draw and repeat scope, persistence and slice mode");
 
   // Include more than eight layers so that selecting all must reach collapsed tiles.
-  catalog = [...catalog, { name: "6 Slices", algs: ["Kite / Shield", "Left Fist / Right Fist", "Muffin / Star"].map(name => ({
-    name: `${name} (Odd)`, algs: [], scrambles: ["/(3,3)/(3,0)"],
-  })) }];
+  catalog = [...catalog, { name: "6 Slices", algs: [
+    { name: "Muffin / Kite (Odd)", algs: ["0,3 / 2,1 / 0,-2 / 2,0 / -1,-2 / -3,-3 /"] },
+    { name: "Left Pawn / Shield (Odd)", algs: ["2,-2 / 0,-2 / 1,0 / -2,3 / -1,-2 / -3,0 /"] },
+    { name: "7-1 / Star (Odd)", algs: ["0,2 / 0,-2 / -1,-2 / 2,-3 / -2,-1 / -3,0 / -1,1"] },
+  ] }];
   await page.reload();
   await selected(3, 7);
   const layers = page.getByRole("group", { name: "上层或下层包含任一形态（可多选）" });
@@ -239,6 +241,40 @@ try {
   assert.equal(await layers.getByRole("button", { pressed: true }).count(), 0);
   await selected(3, 7);
   console.log("PASS select and clear all shapes, including collapsed tiles, without changing case selection");
+
+  // The 3-1-2 paired-edge trace needs a +1 correction at the default starts.
+  const paired = [
+    { name: "3-1-2 / Paired Edges (Odd)", scrambles: ["(1,-1)/(0,3)/(2,1)/(-3,2)/(0,5)/(0,2)"],
+      algs: ["0,-2 / 0,-5 / 3,-2 / -2,-1 / 0,-3 / -1,1", "3,-2 / 0,-4 / 0,-2 / 4,-1 / -3,0 / -1,1"] },
+    { name: "3-1-2 / Paired Edges (Even)", scrambles: ["/(0,-3)/(0,-1)/(0,2)/(-2,0)/(3,-2)"],
+      algs: ["-3,2 / 2,0 / 0,-2 / 0,1 / 0,3 /"] },
+  ];
+  catalog = [{ name: "5 Slices", algs: [...paired, { name: "Missing (Odd)", algs: [], scrambles: ["/(3,3)/(3,0)"] }] }];
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await selected(0, 2);
+  const dialog = page.getByRole("dialog");
+  for (const item of paired) {
+    const label = item.name.endsWith("(Odd)") ? "奇" : "偶";
+    await choose(`${label}数`);
+    await selected(0, 1);
+    await button("全选").click();
+    await button("新打乱").click();
+    await page.locator(`.csp-timer-overlay [aria-label="奇偶性: ${label}"]`).waitFor();
+    await button("本题打乱").click();
+    await dialog.getByText(item.name, { exact: true }).waitFor();
+    assert.deepEqual(await dialog.getByText(/^参考答案 · /).allTextContents(), item.algs.map(alg => `参考答案 · ${alg}`));
+    await dialog.getByRole("button").click();
+    await dialog.waitFor({ state: "hidden" });
+    await button("奇偶推导").click();
+    const total = dialog.locator(".csp-trace-total");
+    const result = await total.locator(":scope > strong").textContent();
+    assert.ok(result.includes(" + 1 = ") && result.endsWith(`(${label})`), result);
+    assert.doesNotMatch(await total.locator(":scope > div").textContent(), /奇|偶/);
+    await dialog.getByRole("button").click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  console.log("PASS 3-1-2 paired-edge Odd and Even overlays, trace corrections and unmodified catalog answers");
 } finally {
   await browser.close();
 }

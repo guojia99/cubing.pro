@@ -1,7 +1,7 @@
 import { VisuallyHidden } from "@chakra-ui/react";
 import { useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
-import { CSP_SIDE_ORDER, traceCsp, type CspTrace, type CspTraceStep } from "@/services/cubing-pro/algs/csp";
+import { CSP_SIDE_ORDER, PRACTICE_TRACE_STARTS, traceCsp, type CspTrace, type CspTraceStep } from "@/services/cubing-pro/algs/csp";
 import { renderSq1Svg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
 import type { Sq1State } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 import "./cspTrace.css";
@@ -47,7 +47,7 @@ function Diagram({ state, trace, step }: { state: Sq1State; trace: CspTrace; ste
 
 export default function CspTracePanel({ state }: { state: Sq1State }) {
   const { t, tf } = useI18n();
-  const [starts, setStarts] = useState({ top: 0, bottom: 7 });
+  const [starts, setStarts] = useState<{ top: number; bottom: number }>(PRACTICE_TRACE_STARTS);
   const trace = traceCsp(state, starts);
   const { steps, count, baseline, offsets, shift, adjustment, parity } = trace;
   const parityLabel = (n: number) => t(n % 2 ? "csp.practice.odd" : "csp.practice.even");
@@ -90,7 +90,7 @@ export default function CspTracePanel({ state }: { state: Sq1State }) {
       })}
     </ol>
     <div className="csp-trace-total" aria-live="polite" aria-atomic="true">
-      <div><strong>{t("csp.trace.sum")}</strong> {Object.values(steps).map(step => step.bit).join(" + ")} = {count} ({parityLabel(count)})</div>
+      <div><strong>{t("csp.trace.sum")}</strong> {Object.values(steps).map(step => step.bit).join(" + ")} = {count}</div>
       {baseline !== null && adjustment !== null && parity && <>
         <details>
           <summary>{tf("csp.trace.correction", { base: baseline, shift, value: adjustment })}</summary>

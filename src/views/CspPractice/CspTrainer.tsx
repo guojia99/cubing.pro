@@ -84,9 +84,13 @@ export default function CspTrainer({
   }, [dialog, showCaseSelectionButton]);
   const { inspection, holdMs } = settings;
   const scrambleState = useMemo(() => question ? playCspMoves(question.scramble) : null, [question]);
-  const questionAlgs = useMemo(() => question && scrambleState
-    ? question.item.alg.algs.map(alg => alignCspAlgorithm(scrambleState, alg)).filter((alg): alg is string => !!alg)
-    : [], [question, scrambleState]);
+  const questionAlgs = useMemo(() => {
+    if (!question || !scrambleState) return [];
+    const { algs } = question.item.alg;
+    // Only historical scrambles can have a different grip from the catalog.
+    if (!question.replayOf) return algs;
+    return algs.map(alg => alignCspAlgorithm(scrambleState, alg)).filter((alg): alg is string => !!alg);
+  }, [question, scrambleState]);
   const inspected = dialog === "currentScramble" && question ? {
     formulaName: displayCaseName(question.item.shapeName, question.item.variant),
     setName: question.item.setName, groupName: question.item.groupName,

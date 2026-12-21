@@ -9,9 +9,9 @@ import { getFormulaProficiency, setFormulaProficiency, type ProficiencyLevel } f
 import { useI18n } from "@/contexts/I18nProvider";
 import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
-import { cspParity, playCspMoves } from "@/services/cubing-pro/algs/csp";
 import { cspPracticeKey } from "@/services/cubing-pro/algs/cspCatalog";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
+import { invertSq1Alg } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
 import type { CspScrambleRequest } from "./scramble";
@@ -39,14 +39,15 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
       for (const item of group.algs ?? []) {
         const catalogParity = item.name.match(PARITY_SUFFIX)?.[1].toLowerCase();
         const shapeName = item.name.replace(PARITY_SUFFIX, "").trim();
-        const reference = item.scrambles?.find((scramble) => typeof scramble === "string" && scramble.trim());
+        const first = item.algs.find(alg => alg.trim());
+        if (!first || !catalogParity) continue;
+        const reference = item.scrambles?.find(scramble => typeof scramble === "string" && scramble.trim())
+          ?? invertSq1Alg(first);
         if (!reference) continue;
-        const state = playCspMoves(reference);
-        const measuredParity = state ? cspParity(state) : null;
         items.push({
           id: cspPracticeKey(group, item),
           shapeName,
-          variant: measuredParity ?? (catalogParity === "odd" ? "Odd" : catalogParity === "even" ? "Even" : ""),
+          variant: catalogParity === "odd" ? "Odd" : "Even",
           groupName: group.name,
           setName: set.name,
           alg: item,
@@ -259,7 +260,9 @@ export function CspPracticeView() {
         setQuestion({ item, scramble: data });
         setScrambleStatus("idle");
       };
-      instance.postMessage({ reference: item.reference, previous: question?.scramble } satisfies CspScrambleRequest);
+      instance.postMessage({
+        reference: item.reference, algs: item.alg.algs, parity: item.variant, previous: question?.scramble,
+      } satisfies CspScrambleRequest);
     } catch {
       fail();
     }

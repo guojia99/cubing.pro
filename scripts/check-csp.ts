@@ -4,7 +4,6 @@
  */
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import cstimer from "cstimer_module";
 import type { AlgClassDetail } from "../src/services/cubing-pro/algs/algs";
 import { cspSliceGroup } from "../src/services/cubing-pro/algs/cspCatalog";
 import { alignCspAlgorithm, cspCaseState, cspParity, playCspMoves, solvesCsp, traceCsp } from "../src/services/cubing-pro/algs/csp";
@@ -67,7 +66,8 @@ async function main() {
     assert.equal(trace.count % 2, expected.total, `SpeedCubeDB total: ${item.name}`);
     assert.equal(trace.parity, cspParity(state), `Trace correction: ${item.name}`);
   }
-  cstimer.setSeed("cubing.pro-csp-audit");
+  let seed = 0xc5a;
+  const randomNumber = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
   const errors: string[] = [];
   let checked = 0, grips = 0, aligned = 0;
   for (const item of cases) {
@@ -75,16 +75,17 @@ async function main() {
     assert.ok(reference, item.name);
     const state = playCspMoves(reference);
     assert.ok(state, item.name);
-    const label = cspParity(state);
-    assert.ok(label && item.name.endsWith(`(${label})`), `Wrong parity: ${item.name}`);
-    const scramble = generateCspScramble({ reference });
+    const label = item.name.endsWith("(Odd)") ? "Odd" : "Even";
+    assert.equal(cspParity(state), label, `Wrong parity: ${item.name}`);
+    const scramble = generateCspScramble({ reference, algs: item.algs, parity: label }, randomNumber);
     assert.ok(scramble, item.name);
     const random = playCspMoves(scramble);
     assert.ok(random, scramble);
     assert.equal(cspParity(random), label, item.name);
     assert.equal(traceCsp(random, { top: 0, bottom: 7 }).parity, label, `Practice trace: ${item.name}`);
-    // The preview shows the catalog moves verbatim. Only a generated scramble
-    // or a different grip should ever need the trainer's alignment fallback.
+    const seams = (pieces: number[]) => pieces.map((p, i) => p === pieces[i - 1]);
+    assert.deepEqual(seams(random.pieces), seams(state.pieces), `Wrong grip: ${item.name}`);
+    // Keep testing the alignment fallback for historical scrambles separately.
     const positions = [];
     for (let top = -5; top <= 6; top++) {
       for (let bottom = -5; bottom <= 6; bottom++) {
@@ -106,8 +107,7 @@ async function main() {
         errors.push(`${fix ? `Wrong grip (try ${fix})` : "Unsolvable"}: ${description}`);
         continue;
       }
-      const answer = alignCspAlgorithm(random, alg);
-      assert.ok(answer && solvesCsp(random, answer), `${description} on ${scramble}`);
+      assert.ok(solvesCsp(random, alg), `${description} on ${scramble}`);
       for (const position of positions) {
         const moves = alignCspAlgorithm(position, alg);
         assert.ok(moves && solvesCsp(position, moves), `Cannot align ${description}`);

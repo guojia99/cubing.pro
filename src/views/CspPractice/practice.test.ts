@@ -28,8 +28,8 @@ test("moving 3-2-1 Even to five slices retains its practice history, filters and
 });
 
 test("CSP counts the latest rating once per in-scope ID and separates one star from unrated", () => {
-  const odd = { ...items[0], variant: "Odd" };
-  const even = { ...items[1], variant: "Even" };
+  const odd = { ...items[0], variant: "Odd" } as const;
+  const even = { ...items[1], variant: "Even" } as const;
   const levels = { [odd.id]: "unknown", gone: "skilled" } as const;
   const stats = cspProficiencyStats([odd, even, odd], levels);
   assert.equal(stats.total, 2);
@@ -109,7 +109,7 @@ test("CSP matches any chosen shape on either layer exactly once, within the acti
     { shapeName: "Scallop / Kite", variant: "Even" },
     { shapeName: "6-2 / Star", variant: "Even" },
     { shapeName: "6 / Parallel Edges", variant: "Odd" },
-  ];
+  ] as const;
   const scope = { mode: "shapes" as const, parity: "all" as const, layerFilters: ["Barrel", "Kite"] };
   assert.deepEqual(filterPracticeItems(cases, scope), cases.slice(0, 4));
   assert.deepEqual(filterPracticeItems(cases, { ...scope, parity: "Odd" }), cases.slice(1, 3));

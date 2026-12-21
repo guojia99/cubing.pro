@@ -3,6 +3,9 @@ import {
 } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 import shapeOrigins from "./cspOffsets.json";
 
+export type CspParity = "Odd" | "Even";
+export const PRACTICE_TRACE_STARTS = { top: 0, bottom: 7 } as const;
+
 const solved = applySq1Scramble("");
 const isCorner = (piece: number) => piece < 8 ? piece % 2 === 0 : piece % 2 === 1;
 const isTop = (piece: number) => piece < 8;
@@ -70,7 +73,7 @@ export function cspCaseState({ pieces }: Sq1State) {
 // CubeRoot/CubingApp uses a counting origin per shape pair, not a single
 // absolute permutation sign. Derived from validated setups by scripts/check-csp.ts.
 const origins: Record<string, number> = shapeOrigins;
-export function cspParity(state: Sq1State) {
+export function cspParity(state: Sq1State): CspParity | null {
   const { top, bottom, parity } = cspCaseState(state);
   const origin = origins[`${top}/${bottom}`];
   if (origin === undefined) return null;
@@ -144,12 +147,42 @@ export function traceCsp(state: Sq1State, starts = { top: 0, bottom: 0 }) {
 export type CspTrace = ReturnType<typeof traceCsp>;
 export type CspTraceStep = CspTrace["steps"][keyof CspTrace["steps"]];
 
-const square = cspCaseState(solved);
+/** Uniformly sample square permutations with matching corner/edge signs.
+ * Each swap changes sign. Pairing opposite signs by a fixed edge swap gives
+ * every allowed result exactly two preimages. The middle flips independently.
+ */
+export function randomCspSquare(random = Math.random): Sq1State {
+  const ids = Array.from(new Set(solved.pieces));
+  const corners = ids.filter(isCorner), edges = ids.filter(p => !isCorner(p));
+  let sign = 0;
+  for (const group of [corners, edges]) {
+    for (let i = group.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      if (i !== j) sign ^= 1;
+      [group[i], group[j]] = [group[j], group[i]];
+    }
+  }
+  if (sign) [edges[0], edges[1]] = [edges[1], edges[0]];
+  return {
+    pieces: solved.pieces.map(p => (isCorner(p) ? corners : edges)[p >> 1]),
+    sliceSolved: random() < 0.5,
+  };
+}
+
+/** Check PLL parity directly after the formula, independently of the shape
+ * origins used by recognition. Align alternating layers to solved ID order
+ * (corner first on U, edge first on D). A quarter turn moves two pieces and
+ * leaves the sign of the combined 16-piece permutation unchanged. */
 export function solvesCsp(state: Sq1State, alg: string) {
   const result = playCspMoves(alg, state);
   if (!result) return false;
-  const { top, bottom, parity } = cspCaseState(result);
-  return top === square.top && bottom === square.bottom && parity === square.parity;
+  const order: number[] = [];
+  for (const start of [0, 12]) {
+    const layer = readPieces(result.pieces.slice(start, start + 12));
+    if (layer.length !== 8 || layer.some((p, i) => isCorner(p) === isCorner(layer[(i + 1) % 8]))) return false;
+    order.push(...(isCorner(layer[0]) === (start === 0) ? layer : rotate(layer, 1)));
+  }
+  return permutationParity(order) === 0;
 }
 
 // The positions of the internal seams of corners completely determine a layer.

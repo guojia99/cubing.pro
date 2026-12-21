@@ -1,4 +1,5 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
+import type { CspParity } from "@/services/cubing-pro/algs/csp";
 import { LOCAL_PRACTICE_CUBE, type FormulaPracticeConfig } from "@/services/cubing-pro/algs/formulaPracticeConfig";
 import {
   appendFormulaPracticeRecord, clearFormulaPracticeHistory, createPracticeSession,
@@ -17,7 +18,7 @@ export type CspPracticeItem = {
   algIdx: number;
   alg: AlgItem;
   shapeName: string;
-  variant: string;
+  variant: CspParity;
   groupName: string;
   setName: string;
   reference: string;
@@ -42,7 +43,7 @@ export type ScrambleStatus = "idle" | "new" | "error";
 export const SCRAMBLE_PREVIEW_SCALE = { min: 50, max: 200, step: 10 } as const;
 export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & {
   mode: "slices" | "shapes";
-  parity: "all" | "Odd" | "Even";
+  parity: "all" | CspParity;
   caseNameStyle: "original" | "translated" | "custom";
   customNames: CspCustomNames;
   showScramblePreview: boolean;
@@ -90,7 +91,7 @@ function catalogLayers(items: Catalog) {
 
 /** Match canonical layer IDs, keeping each case only once even if both faces match. */
 export function filterPracticeItems<T extends Pick<CspPracticeItem, "shapeName" | "variant">>(
-  items: T[], { mode, parity, layerFilters }: Pick<CspSettings, "mode" | "parity" | "layerFilters">,
+  items: readonly T[], { mode, parity, layerFilters }: Pick<CspSettings, "mode" | "parity" | "layerFilters">,
 ) {
   const byLayer = mode === "shapes" && layerFilters.length > 0;
   return items.filter(item => (parity === "all" || item.variant === parity)

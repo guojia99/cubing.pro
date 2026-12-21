@@ -156,7 +156,8 @@ try {
   assert.equal(await page.locator(".fp-timer-running").count(), 0, "touching the preview must not start the timer");
   assert.equal(await page.locator(".csp-setup").textContent(), scramble);
   assert.equal(await button("上题打乱").count(), 0);
-  const alignedAnswer = await inspectScramble("本题打乱", scramble);
+  const catalogAnswer = await inspectScramble("本题打乱", scramble);
+  assert.equal(catalogAnswer, groups[1].algs[0].algs[0], "the catalog formula works with no initial correction");
   await button("奇偶推导").click();
   const trace = dialog.locator(".csp-trace");
   const steps = trace.locator(".csp-trace-steps li");
@@ -194,7 +195,7 @@ try {
   assert.notEqual(nextScramble, scramble);
   await results.getByText("Barrel / Barrel (Even)").waitFor();
   await previous.waitFor();
-  assert.equal(await inspectScramble("上题打乱", scramble), alignedAnswer);
+  assert.equal(await inspectScramble("上题打乱", scramble), catalogAnswer);
   await inspectScramble("本题打乱", nextScramble);
   assert.equal(await setup.textContent(), nextScramble);
   await history(1).waitFor();
@@ -219,9 +220,8 @@ try {
   await history(1).click();
   await dialog.locator("summary").click();
   assert.equal(await dialog.locator("code").textContent(), scramble);
-  // A random scramble may already have the catalog's grip. Compare to the
-  // actual answer displayed before the solve instead of assuming it changed.
-  await dialog.getByText(alignedAnswer, { exact: true }).waitFor();
+  // History must retain the original catalog formula shown before the solve.
+  await dialog.getByText(catalogAnswer, { exact: true }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "熟练", exact: true }).getAttribute("aria-pressed"), "true");
   const recordTrace = dialog.getByRole("button", { name: "奇偶推导", exact: true });
   await recordTrace.click();
@@ -274,7 +274,7 @@ try {
   await previous.tap();
   const savedScramble = dialog.locator("code").first();
   assert.equal(await savedScramble.textContent(), scramble);
-  assert.equal(await previousAnswer.textContent(), alignedAnswer);
+  assert.equal(await previousAnswer.textContent(), catalogAnswer);
   assert.ok(await answerSize() >= 18);
   assert.ok(await previousAnswer.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= el.parentElement.clientWidth),
     "the larger reference formula must wrap within the narrow dialog");
