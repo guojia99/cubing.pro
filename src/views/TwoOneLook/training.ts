@@ -9,9 +9,10 @@ export type Settings = {
   family: Family; length: 3 | 4 | 5 | "5+"; count: 3 | 4; mode: Mode; color: string;
 };
 export const defaults: Settings = { family: "EG", length: 3, count: 3, mode: "oll", color: "D" };
+export type Tracking = Pick<Settings, "mode" | "count">;
 export type Example = {
-  scramble: string; grip: string; base: string[]; finish: string; method: MethodId; color: string; frames: State[];
-};
+  scramble: string; grip: string; base: string[]; color: string; frames: State[];
+} & ({ method: MethodId; finish: string } | { method: null; finish: null });
 export type Target = { color: string; path: number[] };
 export type Round = Example & { targets: Target[]; mode: Mode };
 
@@ -43,6 +44,32 @@ function trace(model: CubeModel, initial: State, moves: string[]) {
   const frames = [initial];
   for (const move of moves) frames.push(model.apply(frames[frames.length - 1], move));
   return frames;
+}
+
+// Three stickers on D cover LS and twisted bases. With fewer, four corners
+// of one color in the lower layer also identify a base regardless of twist.
+// A partial base is only a suggestion. It still gets a usable set of targets.
+export function suggestBottom(model: CubeModel, state: State) {
+  const lower = model.stickers(state).slice(4);
+  const candidates = [...FACE_NAMES].map(color => {
+    const down = lower.filter(row => row[0] === color).length;
+    const corners = lower.filter(row => row.includes(color)).length;
+    return { color, down, corners };
+  });
+  const complete = candidates.find(c => c.down >= 3) ?? candidates.find(c => c.corners === 4);
+  const best = complete ?? candidates.sort((a, b) => b.down - a.down || b.corners - a.corners)[0];
+  return { color: best.color, tentative: !complete };
+}
+
+/** User moves define the entire trajectory, including rotations and cancellations.
+ * The color selects which corners to follow and never changes the user's grip. */
+export function freeExample(model: CubeModel, scramble: string[], base: string[], color: string) {
+  const frames = trace(model, model.applySequence(SOLVED, scramble), base);
+  const suggestion = suggestBottom(model, frames.at(-1)!);
+  return {
+    scramble: scramble.join(" "), grip: "", base, frames, method: null, finish: null,
+    color: color || suggestion.color, tentative: !color && suggestion.tentative,
+  };
 }
 
 /** Sample distinct bases, not the potentially many AUFs/finishes for one base.
@@ -96,13 +123,14 @@ export function stickerTracks(model: CubeModel, example: Example, mode: Mode = "
   });
 }
 
-export function question(model: CubeModel, example: Example, { count, mode }: Settings, random = Math.random): Round {
-  const candidates = stickerTracks(model, example, mode, random).filter(({ path }) => count === 4 || corner(path.at(-1)!) < 4);
+export function question(model: CubeModel, example: Example, { count, mode }: Tracking, random = Math.random): Round {
+  const candidates = stickerTracks(model, example, mode, random);
   shuffle(candidates, random);
-  // Prefer a moving sticker over a stationary one when selecting three of four.
+  // Prefer upper corners (including the three in LS), then moving stickers.
+  // A free sequence can leave any number of the four in the lower layer.
   if (count < candidates.length) {
-    const fixed = ({ path }: Target) => path.every(cell => cell === path[0]);
-    candidates.sort((a, b) => Number(fixed(a)) - Number(fixed(b)));
+    const priority = ({ path }: Target) => (corner(path.at(-1)!) >= 4 ? 2 : 0) + Number(path.every(cell => cell === path[0]));
+    candidates.sort((a, b) => priority(a) - priority(b));
   }
   return { ...example, mode, targets: candidates.slice(0, count) };
 }

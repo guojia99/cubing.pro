@@ -19,7 +19,7 @@ csp.trace.blacks csp.trace.inversions csp.trace.correction csp.trace.offset
 algs.practice.statistics two.main.result.families two.main.status.sampleGenerate
 two.main.status.sampleSearch two.main.sampling.conditional two.main.historyReview
 two.main.elapsed two.main.holdSpace two.main.timerHint two.main.records
-two.main.loadMore two.main.familyDepth two.main.timerFont two.detail.bottomColor
+two.main.loadMore two.main.familyDepth two.main.timerFont two.detail.bottomColor look.tentative
 two.detail.copiedFull two.detail.copiedAnnotated two.detail.algorithmLibrary
 two.detail.annotationFull two.detail.attempt two.detail.current two.detail.rawTime
 two.detail.averages two.detail.date two.detail.scramble two.engine.progress.loading

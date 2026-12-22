@@ -89,6 +89,47 @@
 .steps button { padding: 5px 10px; min-width: 36px; min-height: 34px; font-weight: 600; }
 .feedback > div { border-radius: 8px; padding: 6px 10px; background: color-mix(in srgb, var(--destructive) 10%, transparent); }
 .feedback [data-result="correct"] { background: color-mix(in srgb, var(--signal-success) 13%, transparent); }
+.free form .diagrams { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(320px, 1.12fr); align-items: center; }
+.free form .diagrams > div:has(.net) { align-self: stretch; }
+.free form [data-cube-step] { align-self: stretch; display: flex; flex-direction: column; }
+.free form [data-cube-step] > [role="group"] { margin-block: auto; }
+.baseEntry { display: flex; gap: 8px; }
+.baseEntry button[type="submit"] { display: none; }
+.free .waiting { grid-column: span 2; color: var(--muted-foreground); padding: 36px 0; }
+.scrambleEntry, .entryLabel, .entryLabel span, .timer, .recent { display: flex; align-items: center; gap: 10px; }
+.scrambleEntry { border-bottom: var(--line); padding-bottom: 14px; }
+.scrambleEntry label, .entryLabel { font-weight: 600; }
+.free form input {
+  min-height: 40px; padding: 7px 12px; width: 100%; background: var(--background); border: 1px solid var(--border-strong);
+  font: 500 16px/1.4 "SFMono-Regular", Consolas, monospace; font-variant-ligatures: none;
+}
+.scrambleEntry input { flex: 1; }
+.free form input[aria-invalid="true"] { border-color: var(--destructive); }
+.free .invalid { color: var(--destructive); font-size: 13px; }
+.editor { display: grid; gap: 8px; text-align: left; padding-left: clamp(14px, 2vw, 26px); }
+.entryLabel span:not(:first-child) { font-size: 13px; font-weight: 450; color: var(--muted-foreground); gap: 5px; }
+.entryLabel :last-child { margin-left: auto; }
+.entryLabel button { color: var(--ink); font-size: 13px; }
+.editor .filters { margin: 0; }
+.keys, .colors { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-bottom: 4px; }
+.keys button, .colors button { background: var(--muted); min-height: 34px; border: 1px solid transparent; }
+.keys button { font: 600 15px/1 monospace; }
+.keys button:nth-child(n+19) { color: var(--ink); background: var(--accent-soft); }
+.keys button:hover:enabled, .colors button:hover, .colors button[aria-pressed="true"] { border-color: var(--accent); }
+.keys button:active:enabled, .colors button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
+.colors { grid-template-columns: auto repeat(6, minmax(0, 1fr)); }
+.colors button:first-child { padding-inline: 10px; font-size: 13px; font-weight: 550; }
+.colors i { height: 19px; width: 19px; }
+.timer { justify-content: center; gap: 10px 20px; flex-wrap: wrap; }
+.timer strong { font-size: 36px; line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.timer[data-running="true"] strong { min-width: 3.5em; text-align: right; }
+.timer[data-running] { background: var(--accent-soft); border-radius: 10px; padding: 10px; margin-top: 14px; }
+.timer .hint { text-align: center; }
+.free form .timer { border-top: var(--line); padding-top: 14px; }
+.recent { flex-wrap: wrap; margin-top: 16px; }
+.recent .btn { font-size: 13px; max-width: 100%; padding: 6px 10px; font-weight: 400; }
+.recent b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.recent code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 11em; }
 .deck {
   display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 12px; padding-block: 8px 14px; margin-top: -8px;
   background: var(--background); position: sticky; top: var(--header-height); z-index: 3;
@@ -162,6 +203,16 @@
   .current .thumbnail { width: 58px; }
   .diagrams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 4px; }
   .diagrams > div:nth-child(3) { grid-column: 1 / -1; border-left: 0; }
+  .free form .diagrams { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .free form .editor { padding: 0; grid-column: 1 / -1; border-left: 0; }
+  .free form .timer :is(strong,button) { display: none; }
+  .baseEntry button[type="submit"] { display: inline-flex; flex: none; max-width: 50%; }
+  .timer { gap: 6px 14px; }
+  .timer .hint { width: 100%; }
+  .timer strong { font-size: 30px; }
+  .scrambleEntry { flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
+  .scrambleEntry button { margin-left: auto; }
+  .scrambleEntry input { order: 3; flex-basis: 100%; }
 }
 @media (max-height: 600px) {
   .deck { position: static; }
@@ -171,11 +222,16 @@
   .header { gap: 12px 8px; margin-bottom: 14px; }
   .header a { font-size: 12px; }
   .tabs { order: 2; width: 100%; }
-  .tabs button { flex: 1; padding: 6px; }
+  .tabs button { flex: 1 1 auto; padding: 6px 3px; font-size: 13px; }
   .filters { gap: 8px; margin-bottom: 12px; }
   .filters label { gap: 2px; font-size: 12px; }
   .filters select, .filters input[type="search"] { padding: 4px; font-size: 13px; }
   .panel { padding: 12px; }
+  .editor { gap: 6px; }
+  .keys button { min-height: 36px; }
+  .recent { gap: 6px; }
+  .recent h2 { width: 100%; }
+  .timer[data-running] { padding: 8px; margin-top: 10px; }
   .base, .scramble { gap: 6px 10px; font-size: 12px; }
   .scramble code { font-size: 14px; }
   .base code { font-size: 19px; }
@@ -210,6 +266,7 @@
   .paths .number { width: 6cqw; height: 6cqw; font-size: 3.8cqw; }
 }
 @media (max-width: 438px) {
+  .tabs button svg { display: none; }
   .deck .neighbor { min-height: 68px; }
 }
 @media (max-width: 360px) {

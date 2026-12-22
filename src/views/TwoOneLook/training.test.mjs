@@ -28,7 +28,7 @@ function verifyTracks(example, mode, count) {
   const final = round.targets.map(t => t.path.at(-1));
   assert.equal(new Set(final.map(engine.corner)).size, count);
   assert.ok(final.every(v => v >= 0 && v < 24));
-  assert.equal(final.filter(v => v >= 12).length, Number(count === 4 && example.method.startsWith("LS")));
+  if (example.method) assert.equal(final.filter(v => v >= 12).length, Number(count === 4 && example.method.startsWith("LS")));
   assert.deepEqual(verdict(round, final), Array(count).fill("correct"));
   // Compare every frame to the public KPuzzle pattern, following physical
   // pieces even if two marked stickers have identical colors.
@@ -49,8 +49,54 @@ function verifyTracks(example, mode, count) {
       else assert.equal(color, opposite);
     }
   }
-  assert.ok(pattern.applyAlg(example.finish).experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true }));
+  if (example.finish) assert.ok(pattern.applyAlg(example.finish).experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true }));
+  return final;
 }
+
+test("free practice recognizes six bottom colors across all grips, face, twisted and last-slot setups", () => {
+  const base = engine.parseMoves("x R U R' y2 F' L B2 D z'");
+  const colors = new Set();
+  for (const { tokens, state } of model.rotations) {
+    const bottom = model.stickers(state)[4][0];
+    colors.add(bottom);
+    for (const [method, [finish]] of Object.entries(finishes)) {
+      const scramble = [...tokens, ...engine.invert([...base, ...engine.parseMoves(finish)])];
+      const example = engine.freeExample(model, scramble, base, "");
+      assert.equal(example.color, bottom, `${tokens} ${method}`);
+      assert.equal(example.tentative, false);
+      assert.ok(matchesStructure(method, describe(model, example.frames.at(-1), bottom)));
+      assert.ok(verifyTracks(example, "oll", 3).every(v => v < 12));
+      assert.equal(verifyTracks(example, "oll", 4).filter(v => v >= 12).length, Number(method.startsWith("LS")));
+    }
+  }
+  assert.equal(colors.size, 6);
+});
+
+test("arbitrary user moves retain their grip, repeats and cancellations for every color, mode and count", () => {
+  const scramble = engine.parseMoves("F U2 B' L");
+  const base = engine.parseMoves("z L L x' D B2 F y R R'");
+  const initial = model.applySequence(SOLVED, scramble);
+  const example = engine.freeExample(model, scramble, base, "");
+  assert.equal(example.tentative, true);
+  assert.equal(example.method, null);
+  assert.equal(example.finish, null);
+  assert.equal(example.grip, "");
+  assert.equal(example.frames.length, base.length + 1);
+  assert.deepEqual(example.frames[0], initial);
+  assert.deepEqual(example.frames.at(-1), example.frames.at(-3));
+  let spansBothLayers = false;
+  for (const color of engine.FACE_NAMES) {
+    const manual = engine.freeExample(model, scramble, base, color);
+    assert.equal(manual.color, color);
+    assert.equal(manual.tentative, false);
+    assert.deepEqual(manual.frames, example.frames);
+    for (const mode of ["position", "oll", "side"]) for (const count of [3, 4]) {
+      const final = verifyTracks(manual, mode, count);
+      if (count === 3 && final.some(v => v >= 12) && final.some(v => v < 12)) spansBothLayers = true;
+    }
+  }
+  assert.ok(spansBothLayers, "Three targets remain available with fewer than three top-layer corners");
+});
 
 test("the 6 inserts and 8 variations stay first, with distinct, legal mirrors and HTM totals", () => {
   assert.deepEqual(entries.slice(0, 14).map(p => p.alg), [

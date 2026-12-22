@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { FiArrowRight, FiCheck, FiPause, FiPlay, FiRotateCcw } from "react-icons/fi";
+import { useEffect, useState, type ReactNode } from "react";
+import { FiArrowRight, FiCheck, FiEdit2, FiPause, FiPlay, FiRotateCcw } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import { moveCount, type CubeModel } from "../TwoSolver/engine/state";
 import Cube3D from "./Cube3D";
 import CubeNet, { palette, trackColors } from "./CubeNet";
-import { address, place, question, verdict, type Example, type Picks, type Settings } from "./training";
+import { address, place, question, verdict, type Example, type Picks, type Tracking } from "./training";
 import styles from "./TwoOneLook.module.css";
 
 export function Steps({ moves, step, change }: { moves: string[]; step: number; change: (step: number) => void }) {
@@ -28,18 +28,35 @@ export function Steps({ moves, step, change }: { moves: string[]; step: number; 
   </div>;
 }
 
+export function TrackingFields({ mode, count, setMode, setCount }: Tracking & {
+  setMode: (mode: Tracking["mode"]) => void; setCount: (count: Tracking["count"]) => void;
+}) {
+  const { t } = useI18n();
+  return <>
+    <label>{t("look.mode")}<select data-mode="" value={mode} onChange={e => setMode(e.target.value as Tracking["mode"])}>
+      {(["position", "oll", "side"] as const).map(id => <option key={id} value={id}>{t(`look.${id}`)}</option>)}
+    </select></label>
+    <label>{t("look.count")}<select data-count="" value={count} onChange={e => setCount(Number(e.target.value) as Tracking["count"])}>
+      {[3, 4].map(n => <option key={n}>{n}</option>)}
+    </select></label>
+  </>;
+}
+
 export function Method({ example }: { example: Example }) {
   const { t, tf } = useI18n();
-  return <span className={styles.method} title={t(`two.main.methodDescription.${example.method}`)}>
+  return <span className={styles.method} title={example.method ? t(`two.main.methodDescription.${example.method}`) : undefined}>
     <i style={{ backgroundColor: palette[example.color] }} />
     {tf("two.detail.bottomColor", { color: t(`two.main.color.${example.color as "U" | "R" | "F" | "D" | "L" | "B"}`) })}
-    <strong>{example.method}</strong>
+    {example.method && <strong>{example.method}</strong>}
   </span>;
 }
 
-type Props = { model: CubeModel; example: Example; settings: Settings; visible: boolean; onNext: () => void };
+type Props = {
+  model: CubeModel; example: Example; settings: Tracking; visible: boolean; onNext: () => void;
+  timed?: { controls: ReactNode; edit: () => void; repeat: () => void; check: (correct: number) => void };
+};
 
-export default function Practice({ model, example, settings, visible, onNext }: Props) {
+export default function Practice({ model, example, settings, visible, onNext, timed }: Props) {
   const { t, tf } = useI18n();
   const [round] = useState(() => question(model, example, settings));
   const { base, mode, targets, frames } = round;
@@ -51,7 +68,7 @@ export default function Practice({ model, example, settings, visible, onNext }: 
   const current = model.stickers(frames[step ?? 0]);
   const marks = targets.map(target => target.path[step ?? 0]);
   const actual = targets.map(target => target.path.at(-1)!);
-  const allowBottom = actual.some(cell => cell >= 12);
+  const allowBottom = !!timed || actual.some(cell => cell >= 12);
 
   function choose(cell: number) {
     const next = place(picks, active, cell);
@@ -60,9 +77,14 @@ export default function Practice({ model, example, settings, visible, onNext }: 
     if (empty >= 0) setActive(empty);
   }
   function clear() {
+    if (results) timed?.repeat();
     setPicks(targets.map(() => null));
     setActive(0);
     setStep(null);
+  }
+  function check() {
+    timed?.check(verdict(round, picks).filter(result => result === "correct").length);
+    setStep(base.length);
   }
   return <section className={styles.panel} data-round={round.method}>
     <div className={styles.problem}>
@@ -76,6 +98,7 @@ export default function Practice({ model, example, settings, visible, onNext }: 
         <Method example={round} />
       </div>
     </div>
+    {timed?.controls}
     <div className={styles.diagrams}>
       <Cube3D stickers={current} marks={marks} mode={mode} moves={base} step={step} />
       <div>
@@ -103,9 +126,11 @@ export default function Practice({ model, example, settings, visible, onNext }: 
           <FiArrowRight aria-label={t("look.actual")} /> <code>{address(actual[index], mode)}</code>
         </div>)}
       </div>
-      <p className={styles.hint}>{t("two.score.referenceTitle")} · {round.method} <code>{round.finish}</code></p>
+      {round.method && <p className={styles.hint}>{t("two.score.referenceTitle")} · {round.method} <code>{round.finish}</code></p>}
     </div> : <div className={styles.answers}>
-      <p className={styles.hint}>{allowBottom
+      <p className={styles.hint}>{timed
+        ? t(mode === "position" ? "look.freePositionHint" : "look.freeStickerHint")
+        : allowBottom
         ? t(mode === "position" ? "look.lsPositionHint" : "look.lsStickerHint")
         : t(mode === "position" ? "look.positionHint" : "look.stickerHint")}</p>
       <div className={styles.targets} role="group" aria-label={t("look.count")}>
@@ -117,10 +142,11 @@ export default function Practice({ model, example, settings, visible, onNext }: 
       </div>
     </div>}
     <div className={styles.actions}>
+      {timed && <button type="button" className={styles.btn} onClick={timed.edit}><FiEdit2 />{t("look.editBase")}</button>}
       <button type="button" className={styles.btn} onClick={clear} disabled={!picks.some(pick => pick !== null)}>
         <FiRotateCcw />{t(results ? "two.main.repeat" : "two.score.reset")}
       </button>
-      {!results && <button type="button" className={styles.primary} data-check="" disabled={picks.includes(null)} onClick={() => setStep(base.length)}>
+      {!results && <button type="button" className={styles.primary} data-check="" disabled={picks.includes(null)} onClick={check}>
         <FiCheck />{t("look.check")}
       </button>}
       <button type="button" data-next="" className={results ? styles.primary : styles.btn} onClick={onNext}>{t("two.score.new")}<FiArrowRight /></button>

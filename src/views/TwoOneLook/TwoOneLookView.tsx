@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { FiArrowUpRight, FiBookOpen, FiTarget } from "react-icons/fi";
+import { FiArrowUpRight, FiBookOpen, FiClock, FiTarget } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import { getModel, type CubeModel } from "../TwoSolver/engine/state";
 import { COLORS } from "../TwoSolver/engine/types";
 import { useTwoSolver } from "../TwoSolver/useTwoSolver";
 import { defaults, finishes, optionsFor, pickExample, studyExample, type Example, type Settings } from "./training";
-import Practice from "./Practice";
+import Practice, { TrackingFields } from "./Practice";
+import FreePractice from "./FreePractice";
 import Study, { type Drill } from "./Study";
 import styles from "./TwoOneLook.module.css";
 
@@ -57,7 +58,7 @@ function useSample(request: Request) {
 
 export default function TwoOneLookView() {
   const { t, tf } = useI18n();
-  const [study, setStudy] = useState(false);
+  const [tab, setTab] = useState<"practice" | "free" | "study">("practice");
   const [request, setRequest] = useState<Request>({ settings: defaults });
   const [mode, setMode] = useState(defaults.mode);
   const [count, setCount] = useState(defaults.count);
@@ -71,12 +72,13 @@ export default function TwoOneLookView() {
     <header className={styles.header}>
       <h1>{t("shell.route.tool-two-one-look")}</h1>
       <div className={styles.tabs}>
-        <button type="button" aria-pressed={!study} onClick={() => setStudy(false)}><FiTarget />{t("look.practice")}</button>
-        <button type="button" aria-pressed={study} onClick={() => setStudy(true)}><FiBookOpen />{t("look.study")}</button>
+        <button type="button" aria-pressed={tab === "practice"} onClick={() => setTab("practice")}><FiTarget />{t("look.practice")}</button>
+        <button type="button" aria-pressed={tab === "free"} onClick={() => setTab("free")}><FiClock />{t("look.free")}</button>
+        <button type="button" aria-pressed={tab === "study"} onClick={() => setTab("study")}><FiBookOpen />{t("look.study")}</button>
       </div>
       <Link href="/tools/solver/222">{t("nav.tools.twoSolver")} <FiArrowUpRight /></Link>
     </header>
-    <div hidden={study}>
+    <div hidden={tab !== "practice"}>
       <div className={styles.filters}>
         {drill ? <button type="button" className={styles.btn} onClick={() => update({})}>{t("look.random")}</button> : <>
           <label>{t("two.main.method")}<select data-family="" value={settings.family} onChange={e => update({ family: e.target.value as Settings["family"] })}>
@@ -90,23 +92,19 @@ export default function TwoOneLookView() {
             {COLORS.map(({ id }) => <option key={id} value={id}>{t(`two.main.color.${id as "U" | "R" | "F" | "D" | "L" | "B"}`)}</option>)}
           </select></label>
         </>}
-        <label>{t("look.mode")}<select data-mode="" value={mode} onChange={e => setMode(e.target.value as Settings["mode"])}>
-          {(["position", "oll", "side"] as const).map(id => <option key={id} value={id}>{t(`look.${id}`)}</option>)}
-        </select></label>
-        <label>{t("look.count")}<select data-count="" value={count} onChange={e => setCount(Number(e.target.value) as Settings["count"])}>
-          {[3, 4].map(n => <option key={n}>{n}</option>)}
-        </select></label>
+        <TrackingFields mode={mode} count={count} setMode={setMode} setCount={setCount} />
       </div>
-      {model && example && <Practice visible={!study} key={`${count}:${mode}`} model={model} example={example} settings={{ ...settings, mode, count }} onNext={next} />}
+      {model && example && <Practice visible={tab === "practice"} key={`${count}:${mode}`} model={model} example={example} settings={{ mode, count }} onNext={next} />}
     </div>
-    {model && <div hidden={!study}>
-      <Study visible={study} model={model} train={selected => {
-        setStudy(false);
+    {model && <FreePractice model={model} visible={tab === "free"} />}
+    {model && <div hidden={tab !== "study"}>
+      <Study visible={tab === "study"} model={model} train={selected => {
+        setTab("practice");
         setRequest({ settings, drill: selected });
         window.scrollTo({ top: 0 });
       }} />
     </div>}
-    {(!study || !model) && !example && <div className={styles.loading} role="status">
+    {(tab === "practice" || !model) && !example && <div className={styles.loading} role="status">
       {example === null ? <>{error || t("two.score.loadError")} <button type="button" className={styles.btn} onClick={next}>{t("two.main.retry")}</button></>
         : <>{t("two.main.preparingScramble")} {progress}</>}
     </div>}

@@ -22,7 +22,7 @@ async function ready() {
   if (await failure.isVisible()) assert.fail(`Failed to generate a round: ${await failure.innerText()}`);
 }
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-const select = (name, value) => main.locator(`[data-${name}]`).selectOption(value);
+const select = (name, value) => main.locator(`[data-${name}]:visible`).selectOption(value);
 const click = name => main.getByRole("button", { name, exact: true }).click();
 
 const viewer = root => root.locator("[data-cube-step]");
@@ -261,6 +261,23 @@ async function checkRoutes(alg, ls = false) {
   await checkCube(table, 0, 4);
 }
 
+async function placeAnswers(root, base, count, mode, lower) {
+  const { permutation, orientationDelta } = kp.algToTransformation(base).transformationData.CORNERS;
+  assert.equal(await root.locator("button[data-cell]").count(), (lower ? 8 : 4) * (mode === "position" ? 1 : 3));
+  assert.equal(await root.locator("[data-check]").isDisabled(), true);
+  let bottom = 0;
+  for (let i = 1; i <= count; i++) {
+    const marker = root.locator("[data-color] b").filter({ hasText: String(i) }).first();
+    const source = Number(await marker.locator("..").getAttribute("data-cell"));
+    const slot = permutation.indexOf(Math.floor(source / 3));
+    assert.ok(slot >= 0 && slot < (lower ? 8 : 4));
+    if (slot >= 4) bottom++;
+    const destination = slot * 3 + (mode === "position" ? 0 : (source % 3 + orientationDelta[slot]) % 3);
+    await root.locator(`button[data-cell="${destination}"]`).click();
+  }
+  return bottom;
+}
+
 async function answer(method, lengths, count, mode) {
   await ready();
   assert.match(await round.getAttribute("data-round"), method);
@@ -272,20 +289,8 @@ async function answer(method, lengths, count, mode) {
   await checkCube(round, 0, markCount);
   assert.equal(await round.locator("[data-play]").count(), 0);
   assert.equal(await main.locator("[data-route]:visible").count(), 0);
-  const { permutation, orientationDelta } = kp.algToTransformation(base).transformationData.CORNERS;
   const lower = count === 4 && (await round.getAttribute("data-round")).startsWith("LS");
-  assert.equal(await round.locator("button[data-cell]").count(), (lower ? 8 : 4) * (mode === "position" ? 1 : 3));
-  assert.equal(await round.locator("[data-check]").isDisabled(), true);
-  let bottom = 0;
-  for (let i = 1; i <= count; i++) {
-    const marker = round.locator("[data-color] b").filter({ hasText: String(i) }).first();
-    const source = Number(await marker.locator("..").getAttribute("data-cell"));
-    const slot = permutation.indexOf(Math.floor(source / 3));
-    assert.ok(slot >= 0 && slot < (lower ? 8 : 4));
-    if (slot >= 4) bottom++;
-    const destination = slot * 3 + (mode === "position" ? 0 : (source % 3 + orientationDelta[slot]) % 3);
-    await round.locator(`button[data-cell="${destination}"]`).click();
-  }
+  const bottom = await placeAnswers(round, base, count, mode, lower);
   assert.equal(bottom, Number(lower));
   await checkCube(round, 0, markCount);
   await round.locator("[data-check]").click();
@@ -305,12 +310,115 @@ async function answer(method, lengths, count, mode) {
   assert.equal(await overflow(), 0);
 }
 
+async function freeTimer() {
+  const free = main.locator("[data-free]");
+  const scramble = free.locator("[data-free-scramble]");
+  const input = free.locator("[data-free-base]");
+  const start = free.getByRole("button", { name: "开始计时" });
+  const timer = free.getByRole("timer");
+  const recent = free.getByRole("region", { name: "最近练习" }).getByRole("button").filter({ hasText: "4/4" });
+  const targets = () => free.locator("[data-target]").allTextContents();
+  const bottom = () => free.locator("[data-bottom]").getAttribute("data-bottom");
+  const custom = "R2 U2 R' U2 R' U' R'";
+  await click("自由计时");
+  await viewer(free).waitFor();
+  assert.ok(await scramble.inputValue());
+  assert.ok(await start.isDisabled());
+  await checkCube(free, 0, 0);
+  await scramble.fill("M");
+  assert.equal(await scramble.getAttribute("aria-invalid"), "true");
+  await scramble.fill(custom);
+  await input.fill("R M");
+  assert.ok(await start.isDisabled());
+  assert.ok(await free.getByRole("alert").isVisible());
+  await click("撤销一步");
+  await click("′");
+  assert.equal(await input.inputValue(), "R'");
+  await free.locator('[data-key="x"]').click();
+  await click("2");
+  assert.equal(await input.inputValue(), "R' x2");
+  await click("清空");
+  await input.pressSequentially("R U R'");
+  assert.equal(await input.inputValue(), "R U R'");
+  assert.equal(await bottom(), "D");
+  for (const color of "URFDLB") {
+    await free.locator(`[data-bottom-choice="${color}"]`).click();
+    assert.equal(await bottom(), color);
+  }
+  await click("自动");
+  assert.equal(await bottom(), "D");
+  await select("count", "4");
+  assert.equal(await overflow(), 0);
+  await checkCube(free, 0, 0);
+  await input.press("Enter");
+  await free.locator('[data-running="true"]').waitFor();
+  await checkCube(free, 0, 4);
+  assert.equal(await free.locator('[data-color="U"] b').count(), 4);
+  const original = await targets();
+  assert.equal(original.length, 4);
+  await timer.filter({ hasNotText: /^0\.00$/ }).waitFor();
+  await page.keyboard.press("Space");
+  await free.locator('[data-running="false"]').waitFor();
+  const elapsed = await timer.innerText();
+  assert.equal(await free.locator("[data-play]").count(), 0);
+  assert.equal(await placeAnswers(free, "R U R'", 4, "oll", true), 0);
+  await free.locator("[data-check]").click();
+  await checkCube(free, 3, 4);
+  assert.equal(await free.locator('[data-result="correct"]').count(), 4);
+  assert.equal(await timer.innerText(), elapsed);
+  assert.ok((await recent.innerText()).includes(elapsed));
+  await click("重练");
+  await free.locator('[data-running="true"]').waitFor();
+  assert.deepEqual(await targets(), original);
+  assert.ok(await free.locator("[data-check]").isDisabled());
+  assert.ok(await recent.isDisabled());
+  assert.ok((await timer.boundingBox()).y > 64 && (await timer.boundingBox()).y < 360);
+  await click("停止计时");
+  await click("修改做底");
+  assert.equal(await scramble.inputValue(), custom);
+  assert.equal(await input.inputValue(), "R U R'");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const arbitrary = "z L L x' D B2 F y R R'";
+  await input.fill(arbitrary);
+  await free.locator('[data-bottom-choice="B"]').click();
+  await select("count", "3");
+  await select("mode", "position");
+  await start.click();
+  assert.equal(await free.locator("[data-base]").textContent(), arbitrary);
+  await checkCube(free, 0, 9);
+  await placeAnswers(free, arbitrary, 3, "position", true);
+  await free.locator("[data-check]").click();
+  await free.locator('[data-running="false"]').waitFor();
+  await checkCube(free, 10, 9);
+  assert.equal(await free.locator('[data-result="correct"]').count(), 3);
+  assert.notEqual(await timer.innerText(), "0.00");
+  await steps(free).first().click();
+  await steps(free).nth(1).click();
+  await checkCube(free, 1, 9);
+  await free.locator("[data-next]").click();
+  await viewer(free).waitFor();
+  assert.ok(await scramble.inputValue());
+  assert.equal(await input.inputValue(), "");
+  await recent.click();
+  assert.equal(await scramble.inputValue(), custom);
+  assert.equal(await input.inputValue(), "R U R'");
+  assert.equal(await bottom(), "D");
+  assert.equal(await free.getByRole("button", { name: "自动" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await free.locator("[data-count]").inputValue(), "4");
+  assert.equal(await free.locator("[data-mode]").inputValue(), "oll");
+  await click("预判练习");
+  assert.equal(await main.locator("[data-family]").inputValue(), "LS");
+  await click("自由计时");
+  assert.equal(await input.inputValue(), "R U R'");
+  assert.equal(await overflow(), 0);
+}
+
 try {
   await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await ready();
-  assert.deepEqual(await main.locator("[data-count] option").allTextContents(), ["3", "4"]);
-  assert.equal(await main.locator("[data-count]").inputValue(), "3");
+  assert.deepEqual(await main.locator("[data-count]:visible option").allTextContents(), ["3", "4"]);
+  assert.equal(await main.locator("[data-count]:visible").inputValue(), "3");
   assert.equal(await round.locator('[data-color="U"] b').count(), 3);
   await camera(round);
   await answer(/^(CLL|EG1|EG2|LEG1)$/, [3], 3, "position");
@@ -385,8 +493,9 @@ try {
   await click("返回随机练习");
   await ready();
   assert.equal(await main.locator("[data-family]").inputValue(), "LS");
+  await freeTimer();
   assert.deepEqual(errors, []);
-  console.log("Verified card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
+  console.log("Verified free timing, six colors, manual moves, history, card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
 } finally {
   await browser.close();
 }
