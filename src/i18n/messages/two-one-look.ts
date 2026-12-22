@@ -5,6 +5,8 @@ const messages = {
   "look.intro": ["跟踪 3～4 个角块，预判 EG、TCLL 和 LS 做底后的落点。", "Track 3 or 4 corners and predict where they land after an EG, TCLL or LS setup.", "EG・TCLL・LS の手順で3～4個のコーナーを追い、移動先を予測します。", "追蹤 3 至 4 個角塊，預判 EG、TCLL 同 LS 做底後嘅落點。", "코너 3~4개를 추적해 EG, TCLL, LS 밑면 수순 후의 위치를 예측하세요.", "Suivez 3 ou 4 coins et prévoyez leur position après une préparation EG, TCLL ou LS.", "Sigue 3 o 4 esquinas y predice dónde acabarán tras preparar EG, TCLL o LS."],
   "look.practice": ["预判练习", "Practice", "先読み練習", "預判練習", "예측 연습", "Exercices", "Práctica"],
   "look.study": ["定式表", "Pattern library", "手順一覧", "定式表", "공식 목록", "Fiches de cas", "Tabla de casos"],
+  "look.choose": ["选择定式", "Select pattern", "手順を選択", "選擇定式", "공식 선택", "Choisir un cas", "Elegir caso"],
+  "look.noMatches": ["没有符合条件的定式", "No matching patterns", "該当する手順はありません", "搵唔到符合條件嘅定式", "조건에 맞는 공식이 없습니다", "Aucun cas correspondant", "No hay casos que coincidan"],
   "look.length": ["做底步数", "Base moves", "手数", "做底步數", "밑면 수순", "Coups de base", "Giros de base"],
   "look.mode": ["预判内容", "Predict", "予測対象", "預判內容", "예측 대상", "À prévoir", "Predicción"],
   "look.count": ["跟踪角块", "Corners", "コーナー数", "追蹤角塊", "코너 수", "Coins", "Esquinas"],

@@ -13,6 +13,9 @@ page.on("pageerror", err => errors.push(err.message));
 const main = page.locator("main").filter({ has: page.locator("[data-mode]") }).last();
 const round = main.locator("[data-round]");
 const table = main.locator("[data-study]");
+const chooser = table.getByRole("combobox", { name: "选择定式" });
+const previous = table.locator('[data-direction="previous"]');
+const next = table.locator('[data-direction="next"]');
 async function ready() {
   const failure = main.locator('[role="status"]').filter({ has: page.locator("button") });
   await round.or(failure).waitFor({ state: "visible", timeout: 60000 });
@@ -140,6 +143,71 @@ async function checkPlayback() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
 }
 
+async function checkCards(before, current, after) {
+  assert.equal(await chooser.inputValue(), current);
+  assert.equal(await table.locator("[data-study-detail]").getAttribute("data-study-detail"), current);
+  assert.deepEqual(await table.locator("nav code").allTextContents(), [before, current, after].filter(Boolean));
+  assert.equal(await previous.isDisabled(), !before);
+  assert.equal(await next.isDisabled(), !after);
+  assert.equal(await overflow(), 0);
+}
+
+async function checkNavigation() {
+  const search = table.getByRole("searchbox");
+  const mirrors = table.getByRole("checkbox");
+  const options = () => chooser.locator("option").evaluateAll(list => list.map(o => o.value));
+  const thumbs = () => table.locator("nav svg:has(rect)").evaluateAll(list => list.map(svg => svg.innerHTML));
+  await page.setViewportSize({ width: 1280, height: 920 });
+  const all = await options();
+  assert.equal(all.length, 430);
+  await checkCards(all.at(-1), all[0], all[1]);
+  await chooser.selectOption(all[7]);
+  await next.click();
+  await checkCards(all[7], all[8], all[9]);
+  await select("study-length", "1");
+  assert.deepEqual(await options(), ["R'", "R", "R2", "L", "L'", "L2"]);
+  await checkCards("L2", "R'", "R");
+  await previous.click();
+  await checkCards("L'", "L2", "R'");
+  await next.click();
+  await next.click();
+  await checkCards("R'", "R", "R2");
+  const original = await thumbs();
+  assert.equal(original.length, 3);
+  await select("study-method", "LS1");
+  await checkCards("R'", "R", "R2");
+  (await thumbs()).forEach((svg, i) => assert.notEqual(svg, original[i]));
+  await select("study-method", "CLL");
+  await chooser.selectOption("L'");
+  await checkCards("L", "L'", "L2");
+  await mirrors.uncheck();
+  await checkCards("R2", "R'", "R");
+  await select("group", "ud1");
+  await checkCards("R", "R'", "R");
+  await search.fill("r’");
+  await checkCards(null, "R'", null);
+  await search.fill("ZZZ");
+  assert.equal(await table.locator("nav, [data-study-detail]").count(), 0);
+  assert.ok(await table.getByText("没有符合条件的定式").isVisible());
+  await click("重置筛选");
+  await checkCards(all.at(-1), all[0], all[1]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const longest = all.reduce((best, alg, i) => alg.length > all[best].length ? i : best, 0);
+  await chooser.selectOption(all[longest - 1]);
+  const button = await next.boundingBox();
+  for (let i = longest; i <= longest + 2; i++) {
+    await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+    await checkCards(all[i - 1], all[i], all[i + 1]);
+  }
+  await chooser.selectOption(all.at(-1));
+  await checkCards(all.at(-2), all.at(-1), all[0]);
+  await table.locator("[data-train]").scrollIntoViewIfNeeded();
+  assert.ok((await next.boundingBox()).y >= 0, "Keep the next card in reach while viewing the 3D replay");
+  await next.click();
+  await checkCards(all.at(-1), all[0], all[1]);
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
 async function checkRoutes(alg, ls = false) {
   const { permutation, orientationDelta } = kp.algToTransformation(alg).transformationData.CORNERS;
   const routes = await table.locator("[data-route]").evaluateAll(groups => groups.map(group => {
@@ -261,6 +329,7 @@ try {
   await answer(/^LS[1-9]$/, [5, 6], 4, "position");
   await click("定式表");
   assert.ok((await table.innerText()).includes("430 条定式"));
+  await checkNavigation();
   await checkRoutes("R U R'");
   assert.match(await table.locator('[data-track="2"]').innerText(), /回原位/);
   const groups = side => table.locator(`[data-connected="${side}"] [data-face]`).allTextContents();
@@ -278,20 +347,18 @@ try {
   for (const [method, alg] of [["LS1", "F U' L U L"], ["LS3", "U2 R' U' R'"], ["LS5", "R2 U R2 U' R2"]]) {
     await select("study-method", method);
     await search.fill(alg);
-    await table.locator(`[data-pattern="${alg}"]`).click();
+    await chooser.selectOption(alg);
     await checkRoutes(alg, true);
   }
   await search.fill("");
   await select("study-method", "CLL");
   await checkPlayback();
-  const lastRow = table.locator("[data-pattern]").last();
-  await lastRow.click();
+  await chooser.selectOption("R2 U' R'");
   await checkCube(table, 0, 4);
-  assert.equal(await lastRow.getAttribute("aria-pressed"), "true");
-  await page.waitForFunction(() => document.querySelector("[data-train]").getBoundingClientRect().bottom <= innerHeight);
+  assert.equal(await chooser.inputValue(), "R2 U' R'");
   await checkTurn(1, "R2");
   await select("group", "diagonalUD");
-  await table.locator(`[data-pattern="x R U R' F' R'"]`).click();
+  await chooser.selectOption("x R U R' F' R'");
   await checkTurn(1, "x");
   await select("group", "");
   await select("study-length", "4");
@@ -301,7 +368,7 @@ try {
   await checkCube(table, 0, 4);
   await table.getByRole("checkbox").uncheck();
   await table.locator('input[type="search"]').fill("FL’UL");
-  assert.equal(await table.locator("[data-pattern]").count(), 1);
+  assert.equal(await chooser.locator("option").count(), 1);
   assert.equal(await overflow(), 0);
   await checkRoutes("F L' U L", true);
   await checkTurn(1, "F");
@@ -319,7 +386,7 @@ try {
   await ready();
   assert.equal(await main.locator("[data-family]").inputValue(), "LS");
   assert.deepEqual(errors, []);
-  console.log("Verified 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay, filters and mobile layout.");
+  console.log("Verified card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
 } finally {
   await browser.close();
 }
