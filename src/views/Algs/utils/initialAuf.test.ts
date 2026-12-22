@@ -45,3 +45,8 @@ test("starts Square-1 formulas at the first slice while retaining source annotat
     assert.equal(splitInitialAuf("sq1", "CP", raw).formula, raw);
   }
 });
+
+test("CSP retains the initial turn that aligns the reference grip", () => {
+  const raw = "(-3,0)/(-3,-3)/";
+  assert.equal(splitInitialAuf("sq1", "CSP", raw).formula, raw);
+});

@@ -1,10 +1,10 @@
 import {
   applySq1Move, applySq1Scramble, invertSq1Alg, parseSq1Tokens, simplifySq1Alg, SQ1_TOKEN_RE, type Sq1State,
 } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
-import shapeOrigins from "./cspOffsets.json";
+import matt from "./cspMatt.json";
 
+export const CSP_PRESET = matt.preset;
 export type CspParity = "Odd" | "Even";
-export const PRACTICE_TRACE_STARTS = { top: 0, bottom: 7 } as const;
 
 const solved = applySq1Scramble("");
 const isCorner = (piece: number) => piece < 8 ? piece % 2 === 0 : piece % 2 === 1;
@@ -66,41 +66,43 @@ export function cspCaseState({ pieces }: Sq1State) {
   const top = readLayer(pieces.slice(0, 12));
   const bottom = readLayer(pieces.slice(12));
   const order = [...top.pieces, ...bottom.pieces];
-  const parity = permutationParity(order.filter(isCorner)) ^ permutationParity(order.filter(p => !isCorner(p)));
-  return { top: top.shape, bottom: bottom.shape, parity, order };
+  return { top: top.shape, bottom: bottom.shape, order };
 }
 
-// CubeRoot/CubingApp uses a counting origin per shape pair, not a single
-// absolute permutation sign. Derived from validated setups by scripts/check-csp.ts.
-const origins: Record<string, number> = shapeOrigins;
-export function cspParity(state: Sq1State): CspParity | null {
-  const { top, bottom, parity } = cspCaseState(state);
-  const origin = origins[`${top}/${bottom}`];
-  if (origin === undefined) return null;
-  return (parity ^ origin) ? "Odd" : "Even";
+// Matt's clockwise sticker, using the renderer's piece IDs. The orange,
+// blue, red, green order reproduces all four SquanGo permutation tables,
+// including the reversed sign for lower corners.
+const clockwiseSide = ["L", "L", "B", "B", "R", "R", "F", "F", "F", "R", "R", "B", "B", "L", "L", "F"] as const;
+export const CSP_SIDE_ORDER = ["B", "L", "F", "R"] as const;
+const shapeNumbers: Record<string, number> = matt.shapes;
+const origins = new Set(Object.keys(matt.tracingPositions));
+
+function traceLayer(layer: number[], bottom: boolean) {
+  // The reference reads its hex string backwards. In the physical slot
+  // frame this is clockwise from slot 6 on both faces.
+  const slots = rotate(layer, 6);
+  const starts = slots.map((_, i) => i).filter(i => slots[i] !== slots[(i + 11) % 12]);
+  const pieces = starts.map(i => slots[i]);
+  const pattern = pieces.map(p => isCorner(p) ? "1" : "0").join("");
+  const matches = pieces.map((_, i) => i).filter(i => origins.has(pattern.slice(i) + pattern.slice(0, i)));
+  // U searches 0, -1, +1, -2, +2 ... in piece units. On D choose the
+  // matching piece closest to the center of hex slot 5, breaking ties forward.
+  function rank(i: number) {
+    if (!bottom) return Math.min(i * 2, (pieces.length - i) * 2 - 1);
+    const width = isCorner(pieces[i]) ? 2 : 1;
+    const forward = (12 - starts[i] - width - 5.5 + 12) % 12;
+    const distance = Math.min(forward, Math.max(0, 12 - forward - width));
+    return distance * 24 + forward;
+  }
+  const start = matches.sort((a, b) => rank(a) - rank(b))[0] ?? 0;
+  return { slot: (6 + starts[start]) % 12, pieces: rotate(pieces, start), matched: matches.length > 0 };
 }
 
-// The first clockwise side sticker, in the drawing engine's piece ID order.
-// On D corners this is SB, not SA. The fourth color follows from the first three.
-const firstSide = ["F", "L", "L", "B", "B", "R", "R", "F", "F", "F", "R", "R", "B", "B", "L", "L"] as const;
-export const CSP_SIDE_ORDER = ["L", "B", "R", "F"] as const;
-
-function traceLayer(layer: number[], origin: number, requested: number) {
-  const slots = rotate(layer, origin);
-  // Both ends of the counting line must be seams. Advance clockwise past
-  // illegal positions, just like the Trace tool's + control.
-  const seam = (i: number) => slots[i % 12] !== slots[(i + 11) % 12];
-  const positions = slots.map((_, i) => i).filter(i => seam(i) && seam(i + 6));
-  const start = positions.find(i => i >= requested) ?? positions[0];
-  return { start, positions, slot: (origin + start) % 12, pieces: readPieces(rotate(slots, start)) };
-}
-
-/** SpeedCubeDB resets both counters to zero on scramble input. In our slot
- * frame the top cut starts at slot 6 and the bottom cut at slot 0. */
-export function traceCsp(state: Sq1State, starts = { top: 0, bottom: 0 }) {
-  const top = traceLayer(state.pieces.slice(0, 12), 6, starts.top);
-  const bottom = traceLayer(state.pieces.slice(12), 0, starts.bottom);
-  const order = [...top.pieces, ...bottom.pieces];
+export function traceCsp(state: Sq1State) {
+  const top = traceLayer(state.pieces.slice(0, 12), false);
+  const bottom = traceLayer(state.pieces.slice(12), true);
+  const bottomFirst = top.pieces.filter(isCorner).length > 4;
+  const order = bottomFirst ? [...bottom.pieces, ...top.pieces] : [...top.pieces, ...bottom.pieces];
   const corners = order.filter(isCorner);
   const edges = order.filter(p => !isCorner(p));
   function alternating(pieces: number[]) {
@@ -112,36 +114,28 @@ export function traceCsp(state: Sq1State, starts = { top: 0, bottom: 0 }) {
   }
   function sideOrder(pieces: number[], upper: boolean) {
     const group = pieces.filter(p => isTop(p) === upper);
-    const colors = group.map(p => firstSide[p]);
+    const colors = group.map(p => clockwiseSide[p]);
     const numbers = colors.map(color => CSP_SIDE_ORDER.indexOf(color) + 1);
     const terms: number[] = [];
     const value = inversions(numbers, terms);
     return { kind: "side" as const, pieces: group, colors, numbers, terms, value, bit: value % 2 };
   }
   const steps = {
-    mixedCorners: alternating(corners), mixedEdges: alternating(edges),
-    bottomCorners: sideOrder(corners, false), topCorners: sideOrder(corners, true),
-    bottomEdges: sideOrder(edges, false), topEdges: sideOrder(edges, true),
+    topEdges: sideOrder(edges, true), bottomEdges: sideOrder(edges, false),
+    topCorners: sideOrder(corners, true), bottomCorners: sideOrder(corners, false),
+    mixedEdges: alternating(edges), mixedCorners: alternating(corners),
   };
   const count = sum(Object.values(steps).map(step => step.bit));
-  // Derive the correction from the shape and the change in reading order,
-  // not from the expected answer. LBRF shifts U corners by one place vs ID
-  // order; the reversed four-piece D cycles have even sign.
-  const canonical = cspCaseState(state);
-  const origin = origins[`${canonical.top}/${canonical.bottom}`];
-  const baseline = origin === undefined ? null : origin ^ 1;
-  function readOrder(group: number[], reference: number[]) {
-    const numbers = group.map(p => reference.indexOf(p) + 1);
-    return { numbers, inversions: inversions(numbers) };
-  }
-  const offsets = {
-    corners: readOrder(corners, canonical.order.filter(isCorner)),
-    edges: readOrder(edges, canonical.order.filter(p => !isCorner(p))),
-  };
-  const shift = (offsets.corners.inversions + offsets.edges.inversions) % 2;
-  const adjustment = baseline === null ? null : baseline ^ shift;
-  const parity = adjustment === null ? null : (count + adjustment) % 2 ? "Odd" : "Even";
-  return { top, bottom, steps, count, baseline, offsets, shift, adjustment, parity };
+  const shape = cspCaseState(state);
+  const caseNumber = shapeNumbers[[shape.top, shape.bottom].sort().join("/")];
+  const adjustment = Number(matt.evilCases.includes(caseNumber));
+  const parity: CspParity | null = !caseNumber || !top.matched || !bottom.matched ? null
+    : (count + adjustment) % 2 ? "Odd" : "Even";
+  return { top, bottom, bottomFirst, steps, count, caseNumber, adjustment, parity };
+}
+
+export function cspParity(state: Sq1State) {
+  return traceCsp(state).parity;
 }
 
 export type CspTrace = ReturnType<typeof traceCsp>;
@@ -210,4 +204,46 @@ export function alignCspAlgorithm(state: Sq1State, alg: string): string | null {
     }
   }
   return null;
+}
+
+/** A z2 grip swaps the layers and uses the other slice. Align in that frame,
+ * then replay on the original state before exposing an answer. */
+export function cspAnswer(state: Sq1State, moves: string, preferZ2 = false) {
+  for (const flip of [preferZ2, !preferZ2]) {
+    const frame = flip ? { ...state, pieces: rotate(state.pieces, 12) } : state;
+    const aligned = alignCspAlgorithm(frame, moves);
+    if (!aligned) continue;
+    const answer = flip ? `z2 ${aligned}` : aligned;
+    if (solvesCsp(state, answer)) return answer;
+  }
+  return null;
+}
+
+/** One representative of each sliceable seam layout, including swapped layers. */
+export function cspLayouts(reference: Sq1State) {
+  const layouts = new Map<string, number[]>();
+  for (const flip of [false, true]) {
+    const slots = flip ? rotate(reference.pieces, 12) : reference.pieces;
+    for (let u = 0; u < 12; u++) for (let d = 0; d < 12; d++) {
+      const pieces = [...rotate(slots.slice(0, 12), -u), ...rotate(slots.slice(12), -d)];
+      const seams = pieces.map((p, i) => Number(p === pieces[Math.floor(i / 12) * 12 + (i + 11) % 12]));
+      if (seams[0] || seams[6] || seams[12] || seams[18]) continue;
+      const key = seams.join("");
+      if (!layouts.has(key)) layouts.set(key, pieces);
+    }
+  }
+  return [...layouts.values()];
+}
+
+/** Shuffle labels within piece types, then pair opposite signs by a fixed
+ * edge transposition. Every target of the requested parity is equally likely. */
+export function randomCspTarget(layout: number[], parity: CspParity, random: () => number): Sq1State {
+  const square = randomCspSquare(random);
+  const labels: number[] = [];
+  solved.pieces.forEach((piece, i) => { labels[piece] = square.pieces[i]; });
+  const target = { pieces: layout.map(piece => labels[piece]), sliceSolved: square.sliceSolved };
+  if (cspParity(target) !== parity) {
+    target.pieces = target.pieces.map(piece => piece === 1 ? 3 : piece === 3 ? 1 : piece);
+  }
+  return target;
 }

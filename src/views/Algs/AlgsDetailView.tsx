@@ -245,14 +245,30 @@ export function AlgsDetailView({ cube, classId }: Props) {
     }
     // A route can render once with the previous route's data before its fetch effect runs.
     if (loading || !data || loadedRoute !== routeKey) return;
-    handledDeepLink.current = deepLinkFingerprint;
-    const result = resolveFormulaDeepLink(data, deepLink.kind === "solution" ? { solutionId: deepLink.solutionId } : deepLink.target);
-    if (result.kind !== "found") {
-      setDeepLinkNotice(result.kind);
-      return;
-    }
-    setModalState({ items: result.items, index: result.index, initialLibraryIndex: result.libraryIndex });
-  }, [deepLink, deepLinkFingerprint, loading, data, loadedRoute, routeKey]);
+    const target = deepLink.kind === "solution" ? { solutionId: deepLink.solutionId } : deepLink.target;
+    let cancelled = false;
+    const resolve = async () => {
+      let result = resolveFormulaDeepLink(data, target);
+      if (result.kind === "missing" && cube === "sq1" && classId === "CSP") {
+        // Only the linked dialog uses historical data. Keep the grid and practice list current.
+        try {
+          const archive = await getAlgCubeClass(cube, classId, "legacy");
+          result = resolveFormulaDeepLink(archive, target);
+        } catch {
+          // Preserve the usual missing-link notice if the archive is unavailable.
+        }
+      }
+      if (cancelled) return;
+      handledDeepLink.current = deepLinkFingerprint;
+      if (result.kind !== "found") {
+        setDeepLinkNotice(result.kind);
+        return;
+      }
+      setModalState({ items: result.items, index: result.index, initialLibraryIndex: result.libraryIndex });
+    };
+    void resolve();
+    return () => { cancelled = true; };
+  }, [deepLink, deepLinkFingerprint, loading, data, loadedRoute, routeKey, cube, classId]);
 
   const setKeys = useMemo(
     () => data?.setKeys ?? data?.sets.map((s) => s.name) ?? [],

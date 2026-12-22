@@ -15,7 +15,7 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(matc
 // Keep an explicit inventory so newly added parameterized messages need review.
 const invariantKeys = `
 csp.practice.left csp.practice.right csp.practice.selected csp.practice.rated
-csp.trace.blacks csp.trace.inversions csp.trace.correction csp.trace.offset
+csp.trace.blacks csp.trace.inversions
 algs.practice.statistics two.main.result.families two.main.status.sampleGenerate
 two.main.status.sampleSearch two.main.sampling.conditional two.main.historyReview
 two.main.elapsed two.main.holdSpace two.main.timerHint two.main.records

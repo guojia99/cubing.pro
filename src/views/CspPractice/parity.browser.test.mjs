@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { cspCatalog, groupsFor, playCspMoves, solvesCsp } from "./catalog.browser.mjs";
 
-// The two Barrel variants have different slice counts. Square only has an Odd case.
-const groups = [
-  [2, "Barrel / Barrel (Odd)", "/(3,3)/(3,0)", "-3,0 / -3,-3 /"],
-  [5, "Barrel / Barrel (Even)", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)", "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
-  [7, "Square / Square (Odd)", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/", "/ 3,3 / 1,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
-].map(([count, name, reference, algorithm]) => ({
-  name: `${count} Slices`, algs: [{ name, algs: [algorithm], scrambles: [reference] }],
-}));
+// Deliberately include only the Odd branch for Square in the filter tests.
+const groups = groupsFor([88, "Even"], [88, "Odd"], [90, "Odd"]);
 
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ locale: "zh-CN" });
   let catalog = groups;
+  const reloadCatalog = async () => {
+    await page.evaluate(() => localStorage.removeItem("alg_class_cache_v3_sq1_CSP"));
+    await page.reload();
+  };
   await page.route("**/public/algorithm/sq1/CSP*", (route) => route.fulfill({
-    json: { name: "CSP", sets: [{ name: "Cubeshape Parity", groups: catalog }] },
+    json: cspCatalog(catalog),
   }));
   await page.goto(`${process.env.ALGS_TEST_URL ?? "http://127.0.0.1:3000"}/tools/csp-practice/`);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -42,8 +41,8 @@ try {
   await checkDiagram(page);
   await choose("奇数");
   await selected(0, 2);
-  assert.equal(await page.getByRole("checkbox", { name: "5 Slices" }).count(), 0);
-  await page.getByText("2 Slices", { exact: true }).first().click();
+  assert.equal(await page.getByRole("checkbox", { name: "2 Slices" }).count(), 0);
+  await page.getByText("5 Slices", { exact: true }).first().click();
   await selected(1, 2);
   await choose("偶数");
   await selected(0, 1);
@@ -90,7 +89,7 @@ try {
 
   // A failed catalog load must not erase the selection, including the hidden Even case.
   catalog = [{ name: "2 Slices", algs: [] }];
-  await page.reload();
+  await reloadCatalog();
   await page.getByRole("alert").filter({ hasText: "CSP case 加载失败" }).first().waitFor();
   await inspect("Barrel / Barrel (Even)", firstScramble);
   catalog = groups;
@@ -123,11 +122,8 @@ try {
   assert.ok(await button("新打乱").isDisabled());
   console.log("PASS CSP parity, filtered selection, saved preferences, new scrambles, Space and repeat");
 
-  catalog = [...groups, { name: "4 Slices", algs: [
-    { name: "Scallop / Barrel (Even)", algs: ["/ 4,0 / -1,0 / -3,-3 /"], scrambles: ["/(3,3)/(1,0)/(-4,0)/"] },
-    { name: "Barrel / Square (Odd)", algs: ["0,1 / 2,0 / 2,0 / -2,0 / 2,0 / -1,0 / -3,0 /"] },
-  ] }];
-  await page.reload();
+  catalog = groupsFor([88, "Even"], [88, "Odd"], [90, "Odd"], [75, "Even"], [21, "Odd"]);
+  await reloadCatalog();
   await selected(0, 5);
   await choose("奇数");
   await choose("自定义");
@@ -217,12 +213,8 @@ try {
   console.log("PASS layer union, keyboard, search, parity, selection, draw and repeat scope, persistence and slice mode");
 
   // Include more than eight layers so that selecting all must reach collapsed tiles.
-  catalog = [...catalog, { name: "6 Slices", algs: [
-    { name: "Muffin / Kite (Odd)", algs: ["0,3 / 2,1 / 0,-2 / 2,0 / -1,-2 / -3,-3 /"] },
-    { name: "Left Pawn / Shield (Odd)", algs: ["2,-2 / 0,-2 / 1,0 / -2,3 / -1,-2 / -3,0 /"] },
-    { name: "7-1 / Star (Odd)", algs: ["0,2 / 0,-2 / -1,-2 / 2,-3 / -2,-1 / -3,0 / -1,1"] },
-  ] }];
-  await page.reload();
+  catalog.push(...groupsFor([11, "Odd"], [42, "Odd"], [2, "Odd"]));
+  await reloadCatalog();
   await selected(3, 7);
   const layers = page.getByRole("group", { name: "上层或下层包含任一形态（可多选）" });
   const selectAllLayers = layers.getByText("全选", { exact: true });
@@ -243,13 +235,8 @@ try {
   console.log("PASS select and clear all shapes, including collapsed tiles, without changing case selection");
 
   // The 3-1-2 paired-edge trace needs a +1 correction at the default starts.
-  const paired = [
-    { name: "3-1-2 / Paired Edges (Odd)", scrambles: ["(1,-1)/(0,3)/(2,1)/(-3,2)/(0,5)/(0,2)"],
-      algs: ["0,-2 / 0,-5 / 3,-2 / -2,-1 / 0,-3 / -1,1", "3,-2 / 0,-4 / 0,-2 / 4,-1 / -3,0 / -1,1"] },
-    { name: "3-1-2 / Paired Edges (Even)", scrambles: ["/(0,-3)/(0,-1)/(0,2)/(-2,0)/(3,-2)"],
-      algs: ["-3,2 / 2,0 / 0,-2 / 0,1 / 0,3 /"] },
-  ];
-  catalog = [{ name: "5 Slices", algs: [...paired, { name: "Missing (Odd)", algs: [], scrambles: ["/(3,3)/(3,0)"] }] }];
+  catalog = groupsFor([31, "Odd"], [31, "Even"]);
+  const paired = catalog[0].algs;
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await selected(0, 2);
@@ -263,7 +250,13 @@ try {
     await page.locator(`.csp-timer-overlay [aria-label="奇偶性: ${label}"]`).waitFor();
     await button("本题打乱").click();
     await dialog.getByText(item.name, { exact: true }).waitFor();
-    assert.deepEqual(await dialog.getByText(/^参考答案 · /).allTextContents(), item.algs.map(alg => `参考答案 · ${alg}`));
+    const scramble = await dialog.locator("code").first().textContent();
+    const answers = dialog.getByRole("group", { name: "参考答案" });
+    assert.equal(await answers.locator("code:visible").count(), 1);
+    await answers.locator("summary").click();
+    const moves = await answers.locator("code:visible").allTextContents();
+    assert.equal(moves.length, item.algs.length);
+    for (const answer of moves) assert.ok(solvesCsp(playCspMoves(scramble), answer), answer);
     await dialog.getByRole("button").click();
     await dialog.waitFor({ state: "hidden" });
     await button("奇偶推导").click();
@@ -274,7 +267,7 @@ try {
     await dialog.getByRole("button").click();
     await dialog.waitFor({ state: "hidden" });
   }
-  console.log("PASS 3-1-2 paired-edge Odd and Even overlays, trace corrections and unmodified catalog answers");
+  console.log("PASS 3-1-2 paired-edge Odd and Even overlays, trace corrections and grip-adjusted answers");
 } finally {
   await browser.close();
 }

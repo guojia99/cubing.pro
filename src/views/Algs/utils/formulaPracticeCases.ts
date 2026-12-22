@@ -39,6 +39,9 @@ export function groupFormulaItemsByCase(items: FormulaItem[]): FormulaItem[] {
   return [...grouped.values()].map((variants) => {
     const first = variants[0];
     const caseName = getFormulaCaseName(first.alg.name);
+    // No merge required. Preserve the source ID and keep solution IDs, setups
+    // and CSP grip flags aligned, even if two slots contain the same moves.
+    if (variants.length === 1 && first.alg.name === caseName) return first;
     const algorithms: Array<{ formula: string; solutionId: string | null }> = [];
     const seenFormulas = new Set<string>();
     const scrambles: string[] = [];

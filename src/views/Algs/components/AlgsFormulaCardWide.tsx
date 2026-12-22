@@ -10,6 +10,7 @@ import { useI18n } from "@/contexts/I18nProvider";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import { getDiagramDimensions } from "../utils/diagramDisplay";
 import { splitInitialAuf } from "../utils/initialAuf";
+import CspSolutionLabel from "./CspSolutionLabel";
 import FormulaWithAuf from "./FormulaWithAuf";
 import "../styles/algsDetail.css";
 
@@ -51,7 +52,7 @@ export default function AlgsFormulaCardWide({
   onOpenModal,
 }: AlgsFormulaCardWideProps) {
   const { locale } = useI18n();
-  const { formulas, selectedIdx, formula: displayFormula, scramble: displayScramble } = useMemo(() => {
+  const { formulas, solutionZ2, selectedIdx, formula: displayFormula, scramble: displayScramble } = useMemo(() => {
     void refreshVersion;
     return selectedFormula(cube, classId, setName, groupName, alg);
   }, [cube, classId, setName, groupName, alg, refreshVersion]);
@@ -63,13 +64,13 @@ export default function AlgsFormulaCardWide({
   const formulaRows = useMemo(() => {
     if (formulas.length === 0) return [];
     const safeIdx = Math.min(selectedIdx, formulas.length - 1);
-    const selected = { text: formulas[safeIdx] ?? "", isSel: true };
+    const selected = { index: safeIdx, text: formulas[safeIdx] ?? "", isSel: true };
     if (hideAltFormulas || formulas.length <= 1) return [selected];
     const alts = formulas
       .map((text, index) => ({ text, index }))
       .filter((r) => r.index !== safeIdx)
       .slice(0, MAX_ALT)
-      .map((r) => ({ text: r.text, isSel: false }));
+      .map((r) => ({ ...r, isSel: false }));
     return [selected, ...alts];
   }, [formulas, selectedIdx, hideAltFormulas]);
 
@@ -129,6 +130,9 @@ export default function AlgsFormulaCardWide({
                   whiteSpace="normal"
                   userSelect="text"
                 >
+                  {solutionZ2 && <Text as="span" display="block" color="fg.muted" fontSize="xs">
+                    <CspSolutionLabel moves={row.text} z2={solutionZ2[row.index]} />
+                  </Text>}
                   <span><FormulaWithAuf parts={parts} /></span>
                 </Text>
               );

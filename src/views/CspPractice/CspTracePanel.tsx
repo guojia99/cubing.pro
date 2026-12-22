@@ -1,7 +1,6 @@
 import { VisuallyHidden } from "@chakra-ui/react";
-import { useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
-import { CSP_SIDE_ORDER, PRACTICE_TRACE_STARTS, traceCsp, type CspTrace, type CspTraceStep } from "@/services/cubing-pro/algs/csp";
+import { CSP_PRESET, CSP_SIDE_ORDER, traceCsp, type CspTrace, type CspTraceStep } from "@/services/cubing-pro/algs/csp";
 import { renderSq1Svg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
 import type { Sq1State } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 import "./cspTrace.css";
@@ -32,7 +31,7 @@ function traceMask(state: Sq1State, step: CspTraceStep) {
   }
   for (const p of step.pieces.slice(0, step.kind === "mixed" ? 4 : 3)) {
     ids.delete(`${p < 8 ? "U" : "D"}${p}`);
-    if (step.kind === "side") ids.delete(`${p >= 8 && p % 2 === 1 ? "SB" : "SA"}${p}`);
+    if (step.kind === "side") ids.delete(`${p < 8 && p % 2 === 0 ? "SB" : "SA"}${p}`);
   }
   return { ids, color: "#c5cbd3" };
 }
@@ -47,23 +46,16 @@ function Diagram({ state, trace, step }: { state: Sq1State; trace: CspTrace; ste
 
 export default function CspTracePanel({ state }: { state: Sq1State }) {
   const { t, tf } = useI18n();
-  const [starts, setStarts] = useState<{ top: number; bottom: number }>(PRACTICE_TRACE_STARTS);
-  const trace = traceCsp(state, starts);
-  const { steps, count, baseline, offsets, shift, adjustment, parity } = trace;
+  const trace = traceCsp(state);
+  const { steps, count, adjustment, parity, caseNumber, bottomFirst } = trace;
   const parityLabel = (n: number) => t(n % 2 ? "csp.practice.odd" : "csp.practice.even");
   return <div className="csp-trace">
     <div className="csp-trace-intro">
       <Diagram state={state} trace={trace} />
       <div>
+        <strong>{CSP_PRESET} · #{caseNumber}</strong>
+        <p>{t(bottomFirst ? "csp.trace.bottomFirst" : "csp.trace.topFirst")}</p>
         <p>{t("csp.trace.direction")}</p>
-        <div className="csp-trace-starts">
-          {(["top", "bottom"] as const).map(layer => <label key={layer}>
-            {t(`csp.trace.${layer}`)}
-            <select value={trace[layer].start} onChange={event => setStarts({ ...starts, [layer]: Number(event.target.value) })}>
-              {trace[layer].positions.map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>)}
-        </div>
       </div>
     </div>
     <div className="csp-trace-rules">
@@ -91,15 +83,8 @@ export default function CspTracePanel({ state }: { state: Sq1State }) {
     </ol>
     <div className="csp-trace-total" aria-live="polite" aria-atomic="true">
       <div><strong>{t("csp.trace.sum")}</strong> {Object.values(steps).map(step => step.bit).join(" + ")} = {count}</div>
-      {baseline !== null && adjustment !== null && parity && <>
-        <details>
-          <summary>{tf("csp.trace.correction", { base: baseline, shift, value: adjustment })}</summary>
-          <p>{t("csp.trace.offsetRule")}</p>
-          {(["corners", "edges"] as const).map(key => <p key={key}>
-            {t(`csp.trace.${key}`)} {offsets[key].numbers.join(" ")} → {tf("csp.trace.inversions", { count: offsets[key].inversions })}
-          </p>)}
-          <p>{tf("csp.trace.offset", { corners: offsets.corners.inversions, edges: offsets.edges.inversions, shift })}</p>
-        </details>
+      {parity && <>
+        <p>{t(adjustment ? "csp.trace.flip" : "csp.trace.keep")}</p>
         <strong>{t("csp.practice.parity")}　{count} + {adjustment} = {count + adjustment} ({t(parity === "Odd" ? "csp.practice.odd" : "csp.practice.even")})</strong>
       </>}
     </div>

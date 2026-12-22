@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import cstimer from "cstimer_module";
 
-import { cspParity, playCspMoves, randomCspSquare, solvesCsp, traceCsp } from "@/services/cubing-pro/algs/csp";
-import references from "@/services/cubing-pro/algs/cspTraceReference.json";
+import { cspAnswer, cspCaseState, cspLayouts, playCspMoves, randomCspSquare, randomCspTarget, solvesCsp, traceCsp } from "@/services/cubing-pro/algs/csp";
+import cases from "../../../scripts/fixtures/squango.json";
 import { canonicalSq1Alg, invertSq1Alg, type Sq1State } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 import { generateCspScramble, type CspScrambleRequest } from "./scramble";
 import { scrambleSq1State } from "./sq1Search";
@@ -64,82 +64,71 @@ test("draws both middle orientations and never carries PLL parity into the CSP s
   assert.equal(orientations.size, 2);
 });
 
-test("generates all 179 variants in the formula's grip, including 200 paired-edge draws", () => {
+test("draws every branch with random holds, including 200 paired-edge draws, and solves every displayed answer", () => {
   const random = seeded(0xc5a);
-  let paired = 0;
-  for (const [name, { setup: reference }] of Object.entries(references)) {
-    const parity = name.endsWith("(Odd)") ? "Odd" : "Even";
-    const algs = [invertSq1Alg(reference)];
-    if (name === "3-1-2 / Paired Edges (Odd)") algs.push("3,-2 / 0,-4 / 0,-2 / 4,-1 / -3,0 / -1,1");
-    const reported = /^(3-1-2|3-3|4-1-1|6|Left 4-2) \/ Paired Edges /.test(name);
-    const opposite = name.replace(/\((Odd|Even)\)$/, parity === "Odd" ? "(Even)" : "(Odd)");
+  let paired = 0, swapped = 0, z2 = 0;
+  for (const c of cases) for (const parity of ["Odd", "Even"] as const) {
+    const algs = c[parity].map(m => m.replace(/^z2 /, ""));
+    const solutionZ2 = c[parity].map(m => m.startsWith("z2 "));
+    const reference = invertSq1Alg(algs[solutionZ2.indexOf(false)]);
+    const base = cspCaseState(playCspMoves(reference)!);
+    const reported = /^(3-1-2|3-3|4-1-1|6|Left 4-2) \/ Paired Edges$/.test(c.name);
     const positions = new Set<string>();
     let previous = reference;
     for (let i = 0; i < (reported ? 20 : 1); i++) {
-      const scramble = generateCspScramble({ reference, algs, parity, previous }, random);
-      assert.ok(scramble, name);
-      assert.ok(scramble.split("/").length - 1 >= 9, name);
+      const scramble = generateCspScramble({ reference, algs, solutionZ2, caseNumber: c.id, parity, previous }, random);
+      assert.ok(scramble, c.name);
+      assert.ok(scramble.split("/").length - 1 >= 9, c.name);
       const state = playCspMoves(scramble);
-      assert.ok(state, name);
-      assert.equal(cspParity(state), parity, name);
-      assert.equal(traceCsp(state, { top: 0, bottom: 7 }).parity, parity, name);
-      for (const alg of algs) {
-        const square = playCspMoves(alg, state);
-        assert.ok(square, `${name}: cannot apply ${alg} directly`);
-        checkSquare(square);
+      assert.ok(state);
+      const trace = traceCsp(state);
+      assert.deepEqual([trace.caseNumber, trace.parity], [c.id, parity]);
+      if (cspCaseState(state).top !== base.top) swapped++;
+      for (const [j, alg] of algs.entries()) {
+        const answer = cspAnswer(state, alg, solutionZ2[j]);
+        assert.ok(answer && solvesCsp(state, answer));
+        if (answer.startsWith("z2 ")) z2++;
       }
-      positions.add(state.pieces.join(","));
+      positions.add(cspCaseState(state).order.join(","));
       previous = scramble;
-      if (reported) {
-        // An opposite-parity solution may still reach square, but leaves PLL parity.
-        assert.ok(!solvesCsp(state, invertSq1Alg(references[opposite as keyof typeof references].setup)), name);
-        paired++;
-      }
+      if (reported) paired++;
     }
-    assert.equal(positions.size, reported ? 20 : 1, name);
+    assert.equal(positions.size, reported ? 20 : 1);
   }
   assert.equal(paired, 200);
+  assert.ok(swapped > 0 && z2 > 0);
 });
 
 const barrel: CspScrambleRequest = {
-  reference: "/(3,3)/(3,0)", parity: "Odd", algs: ["-3,0 / -3,-3 /"],
+  reference: "/(3,3)/(3,0)", parity: "Even", algs: ["(-3,0)/(-3,-3)/"],
 };
 
-test("does not repair mismatched labels, invalid cuts, swapped layers or wrong-grip answers", () => {
-  assert.equal(generateCspScramble({ ...barrel, parity: "Even" }), null);
+test("rejects incorrect labels, other shapes, invalid cuts and opposite-branch solutions", () => {
+  assert.equal(generateCspScramble({ ...barrel, parity: "Odd" }), null);
+  assert.equal(generateCspScramble({ ...barrel, caseNumber: 89 }), null);
   assert.equal(generateCspScramble({ ...barrel, reference: "(2,0)/" }), null);
-  // Both barrels can be offset by a quarter turn and still accept the formula.
-  assert.equal(generateCspScramble({ ...barrel, reference: `${barrel.reference}(3,3)` }), null);
   assert.equal(generateCspScramble({ ...barrel, algs: [] }), null);
   assert.equal(generateCspScramble({ ...barrel, algs: ["??? -3,0 / -3,-3 /"] }), null);
-  const reference = references["3-1-2 / Paired Edges (Odd)"].setup;
-  const algs = [invertSq1Alg(reference), "3,0 / 0,-4 / 0,-2 / 4,-1 / -3,0 / -1,1"];
-  assert.equal(generateCspScramble({ reference, algs, parity: "Odd" }), null);
-  const swapped = "(0,2)/(1,1)/(5,2)/(6,-3)/(-3,-2)/(-3,-3)/(6,-1)/(-4,0)/(-2,-4)/(6,0)";
-  assert.equal(generateCspScramble({ reference: swapped, algs: ["0,-2 / -2,0 / -1,-2 / -3,-3 /"], parity: "Odd" }), null);
+  assert.equal(generateCspScramble({ ...barrel, algs: [...barrel.algs, ...cases[87].Odd] }), null);
+  assert.equal(generateCspScramble({ ...barrel, algs: cases[88].Even }), null);
 });
 
 test("resamples eight slices and duplicate positions, accepts nine, and bounds retries", () => {
-  // Seeds 4 and 5 draw an eight-slice and a nine-slice target respectively.
   function firstDraw(seed: number) {
     const random = seeded(seed);
-    random(); // Pick the formula once, before sampling squares.
-    const target = playCspMoves(barrel.reference, randomCspSquare(random));
-    assert.ok(target);
-    const scramble = scrambleSq1State(target);
-    assert.ok(scramble);
-    return scramble;
+    const layouts = cspLayouts(playCspMoves(barrel.reference)!);
+    return scrambleSq1State(randomCspTarget(layouts[Math.floor(random() * layouts.length)], barrel.parity, random))!;
   }
-  const eight = firstDraw(4), nine = firstDraw(5);
+  const eight = firstDraw(4), nine = firstDraw(1);
   assert.equal(eight.split("/").length - 1, 8);
   assert.equal(nine.split("/").length - 1, 9);
   const replacement = generateCspScramble(barrel, seeded(4));
   assert.ok(replacement && replacement !== eight && replacement.split("/").length - 1 >= 9);
-  assert.equal(generateCspScramble(barrel, seeded(5)), nine);
-  const next = generateCspScramble({ ...barrel, previous: nine }, seeded(5));
+  assert.equal(generateCspScramble(barrel, seeded(1)), nine);
+  const next = generateCspScramble({ ...barrel, previous: nine }, seeded(1));
   assert.ok(next && next !== nine);
-  // Force the solved square on every attempt. Never return a short setup.
   let calls = 0;
-  assert.equal(generateCspScramble(barrel, () => calls++ % 15 === 0 ? 0 : 0.99), null);
-  assert.ok(calls > 16 && calls < 1000);
+  const draws = Array.from({ length: 16 }, seeded(1));
+  assert.equal(generateCspScramble({ ...barrel, previous: nine }, () => draws[calls++ % draws.length]), null);
+  assert.equal(calls, 16 * 64);
 });

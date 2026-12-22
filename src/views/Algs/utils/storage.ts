@@ -1,5 +1,5 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
-import { catalogStorageGroup } from "@/services/cubing-pro/algs/cspCatalog";
+import { catalogStorageCase } from "@/services/cubing-pro/algs/cspCatalog";
 import {
   clampDiagramSize,
   DEFAULT_DIAGRAM_SIZE,
@@ -56,7 +56,8 @@ export function buildAlgsKey(
   group: string,
   algName: string,
 ): string {
-  return `${cube}-${classId}-${set}-${catalogStorageGroup(set, group, algName)}-${algName}`.replace(/\s+/g, '_');
+  const original = catalogStorageCase(set, group, algName);
+  return `${cube}-${classId}-${set}-${original.group}-${original.name}`.replace(/\s+/g, '_');
 }
 
 export function getAlgsSelection(key: string, alg?: AlgItem): AlgsSelectionValue | null {
@@ -74,6 +75,7 @@ export function getAlgsSelection(key: string, alg?: AlgItem): AlgsSelectionValue
       const index = alg.solutionIds.indexOf(saved.solutionId);
       return index < 0 ? null : { source: 'library', index, solutionId: saved.solutionId };
     }
+    if (alg?.cspCaseNumber) return null;
     return { source: 'library', index: saved.index };
   } catch {
     return null;
@@ -86,6 +88,7 @@ export function setAlgsSelection(key: string, value: AlgsSelectionValue): void {
     const data: Record<string, unknown> = raw ? JSON.parse(raw) : {};
     data[key] = value;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    if (key.startsWith("sq1-CSP-")) window.dispatchEvent(new Event("algs-selection"));
   } catch {}
 }
 

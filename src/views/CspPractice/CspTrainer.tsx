@@ -1,12 +1,12 @@
 "use client";
 
-import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, StackSeparator, Text, VStack } from "@chakra-ui/react";
+import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { LuCalculator, LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
 import type { FormulaPracticeRecord } from "@/services/cubing-pro/algs/formulaPracticeHistory";
-import { alignCspAlgorithm, cspParity, playCspMoves } from "@/services/cubing-pro/algs/csp";
+import { cspParity, playCspMoves } from "@/services/cubing-pro/algs/csp";
 import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { formatPracticeTime, type PracticeTimer, type PreparedQuestion } from "@/views/Algs/components/formulaPracticeTimer";
@@ -19,6 +19,7 @@ import CspOptions from "./CspOptions";
 import CspProficiencyStats from "./CspProficiencyStats";
 import CspTracePanel from "./CspTracePanel";
 import { CSP_SCOPE, type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus } from "./practice";
+import { answersForGrip, useCspSolutions } from "./useCspSolutions";
 import ScrambleText from "./ScrambleText";
 import "@/views/Algs/components/formulaPracticeModal.css";
 import "./cspTrainer.css";
@@ -71,7 +72,14 @@ export default function CspTrainer({
   const records = history.data?.records ?? [];
   const last = records[0];
   const canDraw = selectedItems.length > 0;
-  const lastItem = last && selectedItems.find(item => item.id === last.formulaKey);
+  const previous = last && items.find(item => item.id === last.formulaKey);
+  const { preferred: lastPreferred } = useCspSolutions(previous);
+  const previousAlgs = useMemo(() => {
+    if (!last || !previous) return last?.algs ?? [];
+    const position = playCspMoves(last.scramble);
+    return position ? answersForGrip(position, previous, lastPreferred) : [];
+  }, [last, previous, lastPreferred]);
+  const lastItem = previous && previousAlgs.length && selectedItems.includes(previous) ? previous : undefined;
   const name = (record: FormulaPracticeRecord) => {
     const item = items.find(item => item.id === record.formulaKey);
     return item ? displayCaseName(item.shapeName, item.variant) : record.formulaName;
@@ -84,18 +92,14 @@ export default function CspTrainer({
   }, [dialog, showCaseSelectionButton]);
   const { inspection, holdMs } = settings;
   const scrambleState = useMemo(() => question ? playCspMoves(question.scramble) : null, [question]);
-  const questionAlgs = useMemo(() => {
-    if (!question || !scrambleState) return [];
-    const { algs } = question.item.alg;
-    // Only historical scrambles can have a different grip from the catalog.
-    if (!question.replayOf) return algs;
-    return algs.map(alg => alignCspAlgorithm(scrambleState, alg)).filter((alg): alg is string => !!alg);
-  }, [question, scrambleState]);
+  const { preferred } = useCspSolutions(question?.item);
+  const questionAlgs = useMemo(() => question && scrambleState
+    ? answersForGrip(scrambleState, question.item, preferred) : [], [question, scrambleState, preferred]);
   const inspected = dialog === "currentScramble" && question ? {
     formulaName: displayCaseName(question.item.shapeName, question.item.variant),
     setName: question.item.setName, groupName: question.item.groupName,
     scramble: question.scramble, algs: questionAlgs,
-  } : dialog === "previousScramble" && last ? { ...last, formulaName: name(last) } : null;
+  } : dialog === "previousScramble" && last ? { ...last, formulaName: name(last), algs: previousAlgs } : null;
   const currentParity = scrambleState ? cspParity(scrambleState) : null;
   const previewState = !question && dialog === "options" ? solvedPreview : scrambleState;
   const scrambleSvg = useMemo(() => previewState && settings.showScramblePreview
@@ -117,7 +121,7 @@ export default function CspTrainer({
     scramble: question.scramble, algs: questionAlgs,
     source: { algIdx: question.item.algIdx, key: question.item.id },
   };
-  const canTime = !!question && !!prepared && !dialog && !generating && !!state.sessionId && state.phase !== "error"
+  const canTime = !!question && !!prepared && !!questionAlgs.length && !dialog && status === "idle" && !!state.sessionId && state.phase !== "error"
     && state.snapshot?.holdMs === holdMs && state.snapshot.inspection === inspection
     && (question.replayOf
       ? !state.lastRecord || question.replayOf === state.lastRecord.id
@@ -309,15 +313,18 @@ export default function CspTrainer({
                 </Flex>
                 <AlgsCubeDiagram cube="sq1" classId="CSP" setName={inspected.setName} groupName={inspected.groupName}
                   scramble={inspected.scramble} stateSource="scramble" hideSetupDetails maxWidth={280} maxHeight={280} />
-                {dialog === "previousScramble" && inspected.algs.length > 0 ? <VStack w="full" gap="1">
-                  <Text as="span" id="csp-previous-answer" color="fg.muted" fontWeight="medium">{t("algs.practice.answer")}</Text>
-                  <VStack role="group" aria-labelledby="csp-previous-answer" w="full" gap="2" separator={<StackSeparator />}
-                    fontSize={{ base: "lg", sm: "xl" }} fontWeight="semibold">
-                    {inspected.algs.map((alg, index) => <ScrambleText key={index} scramble={alg} />)}
-                  </VStack>
-                </VStack> : inspected.algs.map((alg, index) => <Text key={index} fontWeight="medium" textAlign="center">
-                  {t("algs.practice.answer")} · {alg}
-                </Text>)}
+                {inspected.algs.length > 0 && <VStack w="full" gap="2" role="group" aria-label={t("algs.practice.answer")}>
+                  <Text color="fg.muted" fontWeight="medium">{t("algs.practice.answer")}</Text>
+                  <Box fontSize={{ base: "lg", sm: "xl" }} fontWeight="semibold" maxW="full" textAlign="center">
+                    <ScrambleText scramble={inspected.algs[0]} />
+                  </Box>
+                  {inspected.algs.length > 1 && <details>
+                    <Box as="summary" cursor="pointer" color="fg.muted" textAlign="center">
+                      {tf("csp.practice.alternatives", { count: inspected.algs.length - 1 })}
+                    </Box>
+                    <VStack gap="2" mt="2">{inspected.algs.slice(1).map((alg, i) => <ScrambleText key={i} scramble={alg} />)}</VStack>
+                  </details>}
+                </VStack>}
               </VStack>}
             </Dialog.Body>
             {dialog === "cases" && <Dialog.Footer flexShrink="0" px="4" py="3">

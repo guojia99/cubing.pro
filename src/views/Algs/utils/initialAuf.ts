@@ -84,12 +84,15 @@ function splitTopAdjustments(source: string): InitialAufParts | null {
   return end > start && source.slice(end).trim() ? splitAt(source, start, end) : null;
 }
 
-export function splitInitialAuf(cube: string, _classId: string, rawFormula: string, removeInitialAuf = true): InitialAufParts {
+export function splitInitialAuf(cube: string, classId: string, rawFormula: string, removeInitialAuf = true): InitialAufParts {
   const unchanged = { formula: rawFormula, beforeAuf: "", leadingAuf: "", afterAuf: rawFormula };
   if (!removeInitialAuf) return unchanged;
 
   const puzzle = cube.toLowerCase().replace(/[\s_-]/g, "");
-  if (puzzle === "sq1" || puzzle === "square1") return splitSquare1(rawFormula) ?? unchanged;
+  if (puzzle === "sq1" || puzzle === "square1") {
+    // The first turn is part of the grip paired with a CSP setup.
+    return classId === "CSP" ? unchanged : splitSquare1(rawFormula) ?? unchanged;
+  }
 
   const topLayer = /^(?:2x2(?:x2)?|3x3(?:x3)?(?:oh)?|([4-7])x\1(?:x\1)?|222|333(?:oh)?|444|555|666|777|bigcube|minx|megaminx)$/;
   return topLayer.test(puzzle) ? splitTopAdjustments(rawFormula) ?? unchanged : unchanged;

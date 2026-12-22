@@ -83,7 +83,7 @@ export function resolveFormulaDeepLink(
     && item.alg.name === getFormulaCaseName(sourceItem.alg.name),
   );
   if (index < 0) return { kind: "missing" };
-  const libraryIndex = items[index].alg.algs.indexOf(formula);
+  const libraryIndex = items[index].alg === sourceItem.alg ? sourceLibraryIndex : items[index].alg.algs.indexOf(formula);
   if (libraryIndex < 0) return { kind: "missing" };
   return { kind: "found", item: items[index], items, index, libraryIndex };
 }
