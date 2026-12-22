@@ -33,7 +33,10 @@ function useSample(request: Request) {
         return studyExample(cube, drill.alg, drill.method, variant, auf);
       }
       const options = optionsFor(settings);
-      for (let i = 0; i < 24; i++) {
+      // Only about one in five scrambles has a three-move EG base for a
+      // specific color. Allow more fresh scrambles for this narrow filter.
+      const attempts = settings.color && settings.length === 3 ? 96 : 24;
+      for (let i = 0; i < attempts; i++) {
         const scramble = await engine.current.generate();
         if (!active || !scramble) return null;
         const result = await engine.current.solve(scramble, options);
@@ -91,7 +94,7 @@ export default function TwoOneLookView() {
           {(["position", "oll", "side"] as const).map(id => <option key={id} value={id}>{t(`look.${id}`)}</option>)}
         </select></label>
         <label>{t("look.count")}<select data-count="" value={count} onChange={e => setCount(Number(e.target.value) as Settings["count"])}>
-          {[1, 2, 3].map(n => <option key={n}>{n}</option>)}
+          {[3, 4].map(n => <option key={n}>{n}</option>)}
         </select></label>
       </div>
       {model && example && <Practice visible={!study} key={`${count}:${mode}`} model={model} example={example} settings={{ ...settings, mode, count }} onNext={next} />}

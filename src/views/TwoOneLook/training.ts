@@ -6,9 +6,9 @@ import { METHODS, type MethodId, type SearchOptions, type Solution } from "../Tw
 export type Family = "EG" | "TCLL" | "LS";
 export type Mode = "position" | "oll" | "side";
 export type Settings = {
-  family: Family; length: 3 | 4 | 5 | "5+"; count: 1 | 2 | 3; mode: Mode; color: string;
+  family: Family; length: 3 | 4 | 5 | "5+"; count: 3 | 4; mode: Mode; color: string;
 };
-export const defaults: Settings = { family: "EG", length: 3, count: 1, mode: "position", color: "" };
+export const defaults: Settings = { family: "EG", length: 3, count: 3, mode: "oll", color: "D" };
 export type Example = {
   scramble: string; grip: string; base: string[]; finish: string; method: MethodId; color: string; frames: State[];
 };
@@ -72,7 +72,7 @@ export function pickExample(model: CubeModel, scramble: string, solutions: Solut
   return null;
 }
 
-/** Follow a physical sticker backwards from a top-layer destination. Multiple
+/** Follow a physical sticker backwards from its destination. Multiple
  * corners can have the same sticker color, so match the cubie identity first. */
 export function follow(frames: State[], destination: number): Target {
   const code = frames.at(-1)![corner(destination)];
@@ -85,25 +85,26 @@ export function follow(frames: State[], destination: number): Target {
   return { path, color: FACES[piece][sticker] };
 }
 
-export function question(model: CubeModel, example: Example, { count, mode }: Settings, random = Math.random): Round {
+/** In LS, the fourth opposite-color sticker finishes in the open bottom slot. */
+export function stickerTracks(model: CubeModel, example: Example, mode: Mode = "oll", random = Math.random): Target[] {
   const opposite = FACE_NAMES[(FACE_NAMES.indexOf(example.color) + 3) % 6];
-  const top = model.stickers(example.frames.at(-1)!).slice(0, 4);
-  const possible: Target[] = [];
-  for (const [slot, colors] of top.entries()) {
-    // LS leaves one bottom-color corner on top. Only the other three can
-    // supply an OLL sticker or a side sticker of a last-layer piece.
-    if (!colors.includes(opposite) && mode !== "position") continue;
-    const side = shuffle([0, 1, 2].filter(i => colors[i] !== opposite), random)[0];
-    const face = mode === "side" ? side : colors.includes(opposite) ? colors.indexOf(opposite) : colors.indexOf(example.color);
-    possible.push(follow(example.frames, slot * 3 + face));
+  return model.stickers(example.frames.at(-1)!).flatMap((colors, slot) => {
+    const index = colors.indexOf(opposite);
+    if (index < 0) return [];
+    const face = mode === "side" ? (index + (random() < .5 ? 1 : 2)) % 3 : index;
+    return [follow(example.frames, slot * 3 + face)];
+  });
+}
+
+export function question(model: CubeModel, example: Example, { count, mode }: Settings, random = Math.random): Round {
+  const candidates = stickerTracks(model, example, mode, random).filter(({ path }) => count === 4 || corner(path.at(-1)!) < 4);
+  shuffle(candidates, random);
+  // Prefer a moving sticker over a stationary one when selecting three of four.
+  if (count < candidates.length) {
+    const fixed = ({ path }: Target) => path.every(cell => cell === path[0]);
+    candidates.sort((a, b) => Number(fixed(a)) - Number(fixed(b)));
   }
-  // A stationary corner can be useful in a multi-corner question, but avoid
-  // questions in which none of the selected pieces moves.
-  shuffle(possible, random);
-  const moved = possible.findIndex(({ path }) => path.some(cell => corner(cell) !== corner(path[0])));
-  if (moved >= count) [possible[0], possible[moved]] = [possible[moved], possible[0]];
-  const targets = possible.slice(0, count);
-  return { ...example, mode, targets };
+  return { ...example, mode, targets: candidates.slice(0, count) };
 }
 
 export type Picks = (number | null)[];

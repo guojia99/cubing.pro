@@ -16,7 +16,7 @@
 .page button:disabled { cursor: not-allowed; opacity: .5; }
 .page :is(button,input,select,a):focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; z-index: 2; }
 .page :is(button,input,select) { min-width: 0; border-radius: 8px; }
-.page :is(button,a), .method, .feedback > div, .paths > div, .page .mirrors {
+.page :is(button,a), .method, .feedback > div, .page .mirrors {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
 }
 .page svg { flex-shrink: 0; }
@@ -108,7 +108,20 @@
 .diagrams > div[data-expanded="true"] + div { display: none; }
 .detail .base { justify-content: center; }
 .detail .method { margin-left: 0; }
-.paths { display: grid; grid-template-columns: 1fr 1fr; padding: 16px 0; gap: 12px; margin: 18px auto 0; border-block: var(--line); }
+.routes { margin: auto; padding: 12px; background: color-mix(in srgb, var(--accent-soft) 52%, var(--card)); border-radius: 12px; }
+.titles { display: grid; grid-template-columns: minmax(0, 1fr) 9% minmax(0, 1fr); place-items: center; row-gap: 5px; color: var(--ink); text-align: center; }
+.connected, .connected span { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.connected { font-size: 13px; color: var(--muted-foreground); flex-wrap: wrap; }
+.connected span { gap: 2px; font-weight: 650; color: var(--foreground); }
+.connected button { color: white; font: 700 12px/1 system-ui; width: 19px; height: 19px; border-radius: 50%; }
+.connected button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.routes > svg { display: block; width: 100%; margin: 6px auto 8px; user-select: none; }
+.routes > svg > g:has(circle), .routes [data-route] { cursor: pointer; }
+.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+.paths button { border: 1px solid var(--border-default); background: var(--card); padding: 6px 2px; font-size: 13px; }
+.paths button:hover, .paths [aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+.paths [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+.paths svg { color: var(--muted-foreground); }
 @media (max-width: 855px) {
   .library { grid-template-columns: 1fr; gap: 14px; scroll-margin-top: 76px; }
   .detail { grid-row: 1; border-left: 0; padding: 0; }
@@ -151,6 +164,12 @@
   .targets code { font-size: 13px; }
   .list { grid-template-columns: 1fr; }
   .diagrams > div:nth-child(2) .net b { box-shadow: 0 0 0 1px #fff; font-size: 5.6cqw; width: 8cqw; height: 8cqw; }
-  .paths { gap: 8px; font-size: 12px; }
-  .paths > div { gap: 4px; flex-wrap: wrap; }
+  .routes { padding: 8px 4px 5px; container-type: inline-size; }
+  .titles h2 { font-size: 13px; }
+  .connected { font-size: min(3.7cqw, 12px); gap: 1.4cqw; }
+  .connected span { gap: 1px; }
+  .connected button { width: 5.4cqw; height: 5.4cqw; font-size: min(3.65cqw, 12px); }
+  .paths { gap: 4px; }
+  .paths button { gap: 1.3cqw; font-size: min(3.8cqw, 13px); flex-wrap: wrap; }
+  .paths .number { width: 6cqw; height: 6cqw; font-size: 3.8cqw; }
 }

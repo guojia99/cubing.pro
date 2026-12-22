@@ -7,7 +7,7 @@ import { cube2x2x2 } from "cubing/puzzles";
 // Keep the TS implementation importable alongside cubing's ESM-only oracle.
 const { outputFiles } = await build({
   stdin: {
-    contents: ["./training", "./patterns", ...["state", "library", "structure", "search"].map(name => `../TwoSolver/engine/${name}`)]
+    contents: ["./training", "./patterns", "./net", ...["state", "library", "structure", "search"].map(name => `../TwoSolver/engine/${name}`)]
       .map(name => `export * from "${name}";`).join("\n"),
     resolveDir: import.meta.dirname,
   },
@@ -27,7 +27,8 @@ function verifyTracks(example, mode, count) {
   const round = question(model, example, { ...defaults, mode, count }, sample);
   const final = round.targets.map(t => t.path.at(-1));
   assert.equal(new Set(final.map(engine.corner)).size, count);
-  assert.ok(final.every(v => v >= 0 && v < 12));
+  assert.ok(final.every(v => v >= 0 && v < 24));
+  assert.equal(final.filter(v => v >= 12).length, Number(count === 4 && example.method.startsWith("LS")));
   assert.deepEqual(verdict(round, final), Array(count).fill("correct"));
   // Compare every frame to the public KPuzzle pattern, following physical
   // pieces even if two marked stickers have identical colors.
@@ -43,11 +44,9 @@ function verifyTracks(example, mode, count) {
       assert.deepEqual([pieces[slot], index], identities[i]);
       assert.equal(faces[pieces[slot]][index], color);
       const opposite = "DLBURF"["URFDLB".indexOf(example.color)];
-      if (mode === "oll") assert.equal(color, opposite);
-      if (mode === "side") {
-        assert.notEqual(color, opposite);
-        assert.ok(faces[pieces[slot]].includes(opposite));
-      }
+      assert.ok(faces[pieces[slot]].includes(opposite));
+      if (mode === "side") assert.notEqual(color, opposite);
+      else assert.equal(color, opposite);
     }
   }
   assert.ok(pattern.applyAlg(example.finish).experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true }));
@@ -120,13 +119,49 @@ test("study setups replay to each of 15 actual goals and solve, including AUF an
         topMasks.add(model.mask(last, "U"));
         bottomMasks.add(model.mask(last, "D"));
       }
-      for (const mode of ["position", "oll", "side"]) {
-        verifyTracks(studyExample(model, "x R U' R' U R' x'", method, variant, auf), mode, 3);
+      for (const mode of ["position", "oll", "side"]) for (const count of [3, 4]) {
+        verifyTracks(studyExample(model, "x R U' R' U R' x'", method, variant, auf), mode, count);
       }
     }
     assert.equal(topMasks.size, variants.length);
     assert.equal(bottomMasks.size, 1);
   }
+});
+
+test("each study arrow joins the very same white sticker before and after the full base", () => {
+  for (const { alg } of entries) {
+    const { permutation, orientationDelta } = kp.algToTransformation(alg).transformationData.CORNERS;
+    for (const method of Object.keys(finishes)) {
+      const example = studyExample(model, alg, method);
+      const tracks = engine.stickerTracks(model, example);
+      const initial = model.stickers(example.frames[0]).flat();
+      assert.equal(new Set(tracks.map(t => t.path[0])).size, 4);
+      assert.equal(tracks.filter(t => t.path.at(-1) >= 12).length, Number(method.startsWith("LS")));
+      for (const { path, color } of tracks) {
+        const start = path[0], slot = permutation.indexOf(Math.floor(start / 3));
+        assert.equal(initial[start], "U");
+        assert.equal(color, "U");
+        assert.equal(path.at(-1), 3 * slot + (start % 3 + orientationDelta[slot]) % 3, `${method} ${alg}`);
+      }
+    }
+  }
+});
+
+test("white groups require shared edges and preserve the order seen on the face", () => {
+  const { connectedWhites, grid } = engine;
+  for (const face of "URFDLB") {
+    const [a, b, c, d] = grid.filter(p => p.face === face);
+    for (const pins of [[a, d], [c, b], [d]]) assert.deepEqual(connectedWhites(pins), []);
+    for (const pins of [[a, b], [a, c], [b, d], [c, d]]) {
+      assert.deepEqual(connectedWhites(pins), [{ face, indices: [0, 1] }]);
+    }
+    assert.deepEqual(connectedWhites([d, a, b]), [{ face, indices: [1, 2, 0] }]);
+    assert.deepEqual(connectedWhites([d, c, b, a]), [{ face, indices: [3, 2, 1, 0] }]);
+  }
+  const tracks = engine.stickerTracks(model, studyExample(model, "R U R'", "CLL"));
+  const lines = engine.routes(tracks);
+  assert.deepEqual(connectedWhites(lines.map(l => l.from)), []);
+  assert.deepEqual(connectedWhites(lines.map(l => l.to)), [{ face: "F", indices: [3, 0] }, { face: "B", indices: [1, 2] }]);
 });
 
 test("position, twist and wrong slot are distinct, and a slot cannot contain two corners", () => {
@@ -157,6 +192,6 @@ test("real solver samples use the original grip, exact base length, color and fa
     assert.ok(example.frames.slice(0, -1).every(frame => !matchesStructure(example.method, describe(model, frame, color))));
     assert.equal(pickExample(model, scramble, solutions, { ...options, colors: [] }), null);
     assert.equal(pickExample(model, scramble, solutions.map(s => ({ ...s, original: "U" })), options), null);
-    for (const mode of ["position", "oll", "side"]) for (const count of [1, 2, 3]) verifyTracks(example, mode, count);
+    for (const mode of ["position", "oll", "side"]) for (const count of [3, 4]) verifyTracks(example, mode, count);
   }
 });

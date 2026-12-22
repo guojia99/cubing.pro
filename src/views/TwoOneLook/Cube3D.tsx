@@ -4,7 +4,7 @@ import { useCubeCamera } from "@/components/puzzles/CubeCamera";
 import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import { useI18n } from "@/contexts/I18nProvider";
 import { FACES, isRotation } from "../TwoSolver/engine/state";
-import { markIndex, palette } from "./CubeNet";
+import { markIndex, palette, trackColors } from "./CubeNet";
 import type { Mode, Picks } from "./training";
 import styles from "./Cube3D.module.css";
 
@@ -58,7 +58,7 @@ function useTurn(moves: string[], step: number | null) {
 function badge(matrix: DOMMatrix, label: string | number) {
   const guide = typeof label === "string";
   return <g className={guide ? styles.guide : styles.mark} transform={`scale(${Math.min(1, Math.max(0, matrix.m33) * 2.3)})`}>
-    <circle r={guide ? 13 : 19} />
+    <circle r={guide ? 13 : 19} fill={guide ? "#142c40" : trackColors[label - 1]} />
     <text y=".35em" textAnchor="middle">{label}</text>
   </g>;
 }

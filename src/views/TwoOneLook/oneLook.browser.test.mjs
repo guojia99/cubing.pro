@@ -140,6 +140,59 @@ async function checkPlayback() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
 }
 
+async function checkRoutes(alg, ls = false) {
+  const { permutation, orientationDelta } = kp.algToTransformation(alg).transformationData.CORNERS;
+  const routes = await table.locator("[data-route]").evaluateAll(groups => groups.map(group => {
+    const path = group.querySelector("[data-curve]");
+    const arrow = group.querySelector("[data-arrow]");
+    const pins = [...group.parentElement.querySelectorAll("[data-pin]")].map(el => el.getBBox());
+    const atPin = (distance, index) => {
+      const p = path.getPointAtLength(distance), r = pins[index];
+      return Math.abs(p.x - r.x - r.width / 2) < .1 && Math.abs(p.y - r.y - r.height / 2) < .1;
+    };
+    const { route, from, to } = group.dataset;
+    const i = Number(route) * 2 - 2;
+    const tip = arrow.transform.baseVal.getItem(0).matrix, target = pins[i + 1];
+    const dx = target.x + target.width / 2 - tip.e, dy = target.y + target.height / 2 - tip.f;
+    const angle = arrow.transform.baseVal.getItem(1).matrix;
+    const pointsAtTarget = Math.abs(Math.max(Math.abs(dx), Math.abs(dy)) - 18) < 1 && dx * angle.a + dy * angle.b > 0;
+    const others = pins.filter((_, j) => j !== i && j !== i + 1);
+    const length = path.getTotalLength();
+    let clear = true;
+    for (let d = 0; d < length; d += 2) {
+      const { x, y } = path.getPointAtLength(d);
+      if (others.some(r => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height)) clear = false;
+    }
+    return { route, from: Number(from), to: Number(to), clear, start: atPin(0, i), end: atPin(length, i + 1) && pointsAtTarget,
+      dashed: path.hasAttribute("stroke-dasharray"), color: getComputedStyle(path).stroke };
+  }));
+  assert.equal(routes.length, 4);
+  assert.equal(new Set(routes.map(r => r.color)).size, 4);
+  assert.equal(routes.filter(r => r.to >= 12).length, Number(ls));
+  for (const { route, from, to, clear, start, end, dashed, color } of routes) {
+    assert.ok(clear, `Arrow ${route} in ${alg} must avoid other white stickers`);
+    const slot = permutation.indexOf(Math.floor(from / 3));
+    assert.equal(to, slot * 3 + (from % 3 + orientationDelta[slot]) % 3);
+    assert.ok(start && end, "The visible arrow reaches the corresponding white sticker on both nets");
+    assert.equal(dashed, from === to);
+    const mark = table.locator(`[data-color="U"][data-cell="${from}"] b`);
+    assert.equal(await mark.textContent(), route);
+    assert.equal(await mark.evaluate(b => getComputedStyle(b).backgroundColor), color);
+    assert.equal(await table.locator(`[data-cube-cell="${from}"] circle`).evaluate(c => getComputedStyle(c).fill), color);
+  }
+  const fourth = table.locator('[data-track="4"]');
+  await fourth.click();
+  await checkCube(table, 0, 1);
+  assert.equal(await table.locator('[data-route][opacity="1"]').count(), 1);
+  await steps(table).last().click();
+  await checkCube(table, alg.split(" ").length, 1);
+  assert.equal(await table.locator(`[data-color="U"][data-cell="${routes[3].to}"] b`).textContent(), "4");
+  await fourth.click();
+  assert.equal(await table.locator('[data-route][opacity="1"]').count(), 4);
+  await steps(table).first().click();
+  await checkCube(table, 0, 4);
+}
+
 async function answer(method, lengths, count, mode) {
   await ready();
   assert.match(await round.getAttribute("data-round"), method);
@@ -150,17 +203,22 @@ async function answer(method, lengths, count, mode) {
   const markCount = count * (mode === "position" ? 3 : 1);
   await checkCube(round, 0, markCount);
   assert.equal(await round.locator("[data-play]").count(), 0);
+  assert.equal(await main.locator("[data-route]:visible").count(), 0);
   const { permutation, orientationDelta } = kp.algToTransformation(base).transformationData.CORNERS;
-  assert.equal(await round.locator("button[data-cell]").count(), mode === "position" ? 4 : 12);
+  const lower = count === 4 && (await round.getAttribute("data-round")).startsWith("LS");
+  assert.equal(await round.locator("button[data-cell]").count(), (lower ? 8 : 4) * (mode === "position" ? 1 : 3));
   assert.equal(await round.locator("[data-check]").isDisabled(), true);
+  let bottom = 0;
   for (let i = 1; i <= count; i++) {
     const marker = round.locator("[data-color] b").filter({ hasText: String(i) }).first();
     const source = Number(await marker.locator("..").getAttribute("data-cell"));
     const slot = permutation.indexOf(Math.floor(source / 3));
-    assert.ok(slot >= 0 && slot < 4);
+    assert.ok(slot >= 0 && slot < (lower ? 8 : 4));
+    if (slot >= 4) bottom++;
     const destination = slot * 3 + (mode === "position" ? 0 : (source % 3 + orientationDelta[slot]) % 3);
     await round.locator(`button[data-cell="${destination}"]`).click();
   }
+  assert.equal(bottom, Number(lower));
   await checkCube(round, 0, markCount);
   await round.locator("[data-check]").click();
   await checkCube(round, base.split(" ").length, markCount);
@@ -183,22 +241,48 @@ try {
   await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await ready();
+  assert.deepEqual(await main.locator("[data-count] option").allTextContents(), ["3", "4"]);
+  assert.equal(await main.locator("[data-count]").inputValue(), "3");
+  assert.equal(await round.locator('[data-color="U"] b').count(), 3);
   await camera(round);
-  await answer(/^(CLL|EG1|EG2|LEG1)$/, [3], 1, "position");
+  await answer(/^(CLL|EG1|EG2|LEG1)$/, [3], 3, "position");
   await select("length", "4");
   await select("family", "TCLL");
   await select("color-filter", "D");
-  await answer(/^TCLL[+-]$/, [4], 2, "oll");
+  await answer(/^TCLL[+-]$/, [4], 4, "oll");
   assert.ok((await round.innerText()).includes("黄色底"));
   await select("length", "5");
   await select("family", "LS");
   await select("color-filter", "");
   await page.setViewportSize({ width: 390, height: 844 });
   await answer(/^LS[1-9]$/, [5], 3, "side");
+  await answer(/^LS[1-9]$/, [5], 4, "side");
   await select("length", "5+");
-  await answer(/^LS[1-9]$/, [5, 6], 1, "position");
+  await answer(/^LS[1-9]$/, [5, 6], 4, "position");
   await click("定式表");
   assert.ok((await table.innerText()).includes("430 条定式"));
+  await checkRoutes("R U R'");
+  assert.match(await table.locator('[data-track="2"]').innerText(), /回原位/);
+  const groups = side => table.locator(`[data-connected="${side}"] [data-face]`).allTextContents();
+  assert.deepEqual(await groups("from"), []);
+  assert.deepEqual(await groups("to"), ["F41", "B23"]);
+  const front = table.locator('[data-connected="to"] [data-face="F"] button').first();
+  await front.click();
+  assert.equal(await table.locator('[data-track="4"]').getAttribute("aria-pressed"), "true");
+  await front.click();
+  await select("study-method", "LS1");
+  assert.deepEqual(await groups("from"), [], "Diagonal U stickers must stay separate");
+  assert.deepEqual(await groups("to"), ["U213"]);
+  // Closely spaced white bars and three-sticker groups leave little room to turn.
+  const search = table.locator('input[type="search"]');
+  for (const [method, alg] of [["LS1", "F U' L U L"], ["LS3", "U2 R' U' R'"], ["LS5", "R2 U R2 U' R2"]]) {
+    await select("study-method", method);
+    await search.fill(alg);
+    await table.locator(`[data-pattern="${alg}"]`).click();
+    await checkRoutes(alg, true);
+  }
+  await search.fill("");
+  await select("study-method", "CLL");
   await checkPlayback();
   const lastRow = table.locator("[data-pattern]").last();
   await lastRow.click();
@@ -219,22 +303,23 @@ try {
   await table.locator('input[type="search"]').fill("FL’UL");
   assert.equal(await table.locator("[data-pattern]").count(), 1);
   assert.equal(await overflow(), 0);
+  await checkRoutes("F L' U L", true);
   await checkTurn(1, "F");
   await checkTurn(2, "L'");
   await steps(table).nth(3).click();
   await checkCube(table, 3, 4);
   await table.locator("[data-train]").click();
-  await answer(/^LS7$/, [4], 3, "oll");
+  await answer(/^LS7$/, [4], 4, "oll");
   assert.equal(await round.locator("[data-base]").textContent(), "F L' U L");
   await round.locator("[data-next]").click();
   await ready();
   assert.equal(await round.locator("[data-base]").textContent(), "F L' U L");
-  await checkCube(round, 0, 3);
+  await checkCube(round, 0, 4);
   await click("返回随机练习");
   await ready();
   assert.equal(await main.locator("[data-family]").inputValue(), "LS");
   assert.deepEqual(errors, []);
-  console.log("Verified worker, three prediction modes, exact answers, 3D stickers, camera, replay, pattern filters and mobile layout.");
+  console.log("Verified 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay, filters and mobile layout.");
 } finally {
   await browser.close();
 }

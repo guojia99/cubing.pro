@@ -3,7 +3,7 @@ import { FiArrowRight, FiCheck, FiPause, FiPlay, FiRotateCcw } from "react-icons
 import { useI18n } from "@/contexts/I18nProvider";
 import { moveCount, type CubeModel } from "../TwoSolver/engine/state";
 import Cube3D from "./Cube3D";
-import CubeNet, { palette } from "./CubeNet";
+import CubeNet, { palette, trackColors } from "./CubeNet";
 import { address, place, question, verdict, type Example, type Picks, type Settings } from "./training";
 import styles from "./TwoOneLook.module.css";
 
@@ -51,6 +51,7 @@ export default function Practice({ model, example, settings, visible, onNext }: 
   const current = model.stickers(frames[step ?? 0]);
   const marks = targets.map(target => target.path[step ?? 0]);
   const actual = targets.map(target => target.path.at(-1)!);
+  const allowBottom = actual.some(cell => cell >= 12);
 
   function choose(cell: number) {
     const next = place(picks, active, cell);
@@ -84,7 +85,7 @@ export default function Practice({ model, example, settings, visible, onNext }: 
       <div>
         {step === null ? <>
           <h2>{t("look.predict")}</h2>
-          <CubeNet marks={picks} mode={mode} onPlace={choose} label={t("look.predict")} />
+          <CubeNet marks={picks} mode={mode} allowBottom={allowBottom} onPlace={choose} label={t("look.predict")} />
         </> : <>
           <h2>{t("look.replay")} · {step} / {base.length}</h2>
           <CubeNet stickers={current} marks={marks} mode={mode} label={t("look.replay")} />
@@ -96,7 +97,7 @@ export default function Practice({ model, example, settings, visible, onNext }: 
       <div role="status" className={styles.feedback}>
         <strong>{t("look.correct")} {results.filter(result => result === "correct").length} / {targets.length}</strong>
         {results.map((result, index) => <div key={index} data-result={result}>
-          <b className={styles.number}>{index + 1}</b>
+          <b className={styles.number} style={{ backgroundColor: trackColors[index] }}>{index + 1}</b>
           <span>{t(`look.${result}`)}</span>
           <code>{address(picks[index]!, mode)}</code>
           <FiArrowRight aria-label={t("look.actual")} /> <code>{address(actual[index], mode)}</code>
@@ -104,10 +105,12 @@ export default function Practice({ model, example, settings, visible, onNext }: 
       </div>
       <p className={styles.hint}>{t("two.score.referenceTitle")} · {round.method} <code>{round.finish}</code></p>
     </div> : <div className={styles.answers}>
-      <p className={styles.hint}>{t(mode === "position" ? "look.positionHint" : "look.stickerHint")}</p>
+      <p className={styles.hint}>{allowBottom
+        ? t(mode === "position" ? "look.lsPositionHint" : "look.lsStickerHint")
+        : t(mode === "position" ? "look.positionHint" : "look.stickerHint")}</p>
       <div className={styles.targets} role="group" aria-label={t("look.count")}>
         {targets.map(({ color }, i) => <button type="button" key={i} aria-pressed={i === active} data-target={i + 1} onClick={() => setActive(i)}>
-          <b className={styles.number}>{i + 1}</b>
+          <b className={styles.number} style={{ backgroundColor: trackColors[i] }}>{i + 1}</b>
           {mode !== "position" && <i style={{ backgroundColor: palette[color] }} />}
           <code>{address(start[i], mode)}</code> <FiArrowRight /> <code>{picks[i] === null ? "?" : address(picks[i], mode)}</code>
         </button>)}

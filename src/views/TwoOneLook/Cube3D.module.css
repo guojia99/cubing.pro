@@ -10,7 +10,6 @@
   background: radial-gradient(ellipse, #10253426, transparent 68%);
 }
 .stage svg { position: relative; display: block; width: 100%; pointer-events: none; }
-.stage circle { fill: #142c40; }
 .stage text { fill: white; font: 700 24px/1 system-ui; }
 .guide text { font: 600 17px/1 monospace; }
 .mark circle { stroke: white; stroke-width: 2.5; }

@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
-import { FiArrowRight, FiChevronLeft, FiChevronRight, FiPlay } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiPlay } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { CubeModel } from "../TwoSolver/engine/state";
 import Cube3D from "./Cube3D";
-import CubeNet, { Thumbnail, palette } from "./CubeNet";
+import CubeNet, { Thumbnail } from "./CubeNet";
+import StickerRoutes from "./StickerRoutes";
 import { Method, Steps } from "./Practice";
 import { patterns, type Group, type Pattern } from "./patterns";
-import { address, finishes, follow, studyExample, type Finish } from "./training";
+import { finishes, stickerTracks, studyExample, type Finish } from "./training";
 import styles from "./TwoOneLook.module.css";
 
 const all = patterns();
@@ -20,16 +21,16 @@ type Props = { model: CubeModel; visible: boolean; train: (drill: Drill) => void
 function Detail({ model, pattern, method, train, visible }: Props & { pattern: Pattern; method: Finish }) {
   const { t } = useI18n();
   const [example] = useState(() => studyExample(model, pattern.alg, method));
+  const [tracks] = useState(() => stickerTracks(model, example));
+  const [focus, setFocus] = useState<number | null>(null);
   const { frames, base } = example;
   const [step, setStep] = useState(0);
-  const top = model.stickers(frames.at(-1)!).slice(0, 4);
-  // Follow all four U-layer corners, including the incoming yellow LS piece.
-  const tracks = top.map((colors, slot) => follow(frames, 3 * slot + colors.indexOf(colors.includes("U") ? "U" : "D")));
   const current = model.stickers(frames[step]);
-  const marks = tracks.map(({ path }) => path[step]);
+  const marks = tracks.map(({ path }, i) => focus === null || focus === i ? path[step] : null);
   return <section className={styles.detail}>
     <div className={styles.base}><code>{pattern.alg}</code><Method example={example} /></div>
     <p className={styles.hint}>{t(`two.main.methodDescription.${method}`)}</p>
+    <StickerRoutes tracks={tracks} focus={focus} onFocus={setFocus} />
     <div className={styles.diagrams}>
       <Cube3D stickers={current} marks={marks} mode="oll" moves={base} step={step} />
       <div>
@@ -38,12 +39,6 @@ function Detail({ model, pattern, method, train, visible }: Props & { pattern: P
       </div>
     </div>
     {visible && <Steps moves={base} step={step} change={setStep} />}
-    <div className={styles.paths}>
-      {tracks.map(({ path, color }, i) => <div key={i}>
-        <b className={styles.number}>{i + 1}</b><i style={{ backgroundColor: palette[color] }} />
-        <code>{address(path[0], "oll")}</code> <FiArrowRight /> <code>{address(path[step], "oll")}</code>
-      </div>)}
-    </div>
     <p className={styles.hint}>{t("two.score.referenceTitle")} · {method} <code>{example.finish}</code></p>
     <button type="button" className={styles.primary} data-train="" onClick={() => train({ alg: pattern.alg, method })}>
       <FiPlay />{t("look.train")}

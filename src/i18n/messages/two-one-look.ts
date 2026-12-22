@@ -2,7 +2,7 @@ import { SUPPORTED_LOCALES, type Locale } from "../locales";
 
 // Columns: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
-  "look.intro": ["跟踪角块，预判 EG、TCLL 和 LS 做底后的顶层。", "Track corners through EG, TCLL and LS setups.", "EG・TCLL・LS の手順でコーナーを追います。", "追蹤角塊，預判 EG、TCLL 同 LS 做底後嘅頂層。", "EG, TCLL, LS 밑면 완성 후 윗층 코너를 예측하세요.", "Suivez les coins pendant les préparations EG, TCLL et LS.", "Sigue las esquinas al preparar EG, TCLL y LS."],
+  "look.intro": ["跟踪 3～4 个角块，预判 EG、TCLL 和 LS 做底后的落点。", "Track 3 or 4 corners and predict where they land after an EG, TCLL or LS setup.", "EG・TCLL・LS の手順で3～4個のコーナーを追い、移動先を予測します。", "追蹤 3 至 4 個角塊，預判 EG、TCLL 同 LS 做底後嘅落點。", "코너 3~4개를 추적해 EG, TCLL, LS 밑면 수순 후의 위치를 예측하세요.", "Suivez 3 ou 4 coins et prévoyez leur position après une préparation EG, TCLL ou LS.", "Sigue 3 o 4 esquinas y predice dónde acabarán tras preparar EG, TCLL o LS."],
   "look.practice": ["预判练习", "Practice", "先読み練習", "預判練習", "예측 연습", "Exercices", "Práctica"],
   "look.study": ["定式表", "Pattern library", "手順一覧", "定式表", "공식 목록", "Fiches de cas", "Tabla de casos"],
   "look.length": ["做底步数", "Base moves", "手数", "做底步數", "밑면 수순", "Coups de base", "Giros de base"],
@@ -21,6 +21,8 @@ const messages = {
   "look.predict": ["预判落点", "Your prediction", "予測位置", "預判落點", "예상 위치", "Votre prévision", "Tu predicción"],
   "look.positionHint": ["按编号追踪角块，点击空白 U 面标出做底后的角位。", "Follow each numbered corner. Mark where it lands on the blank U face.", "番号のコーナーを追い、手順後の位置を空白の U 面で選びます。", "跟住編號追蹤角塊，喺空白 U 面揀做底後嘅角位。", "번호가 있는 코너를 따라가 빈 U 면에 최종 위치를 표시하세요.", "Suivez chaque coin numéroté et indiquez sa position finale sur la face U vide.", "Sigue cada esquina numerada y marca dónde queda en la cara U en blanco."],
   "look.stickerHint": ["跟踪带编号的贴纸，点击空白图顶层的对应贴纸位置。", "Follow each numbered sticker and mark its exact place in the top layer.", "番号のシールを追い、最上層のどの面に来るか選びます。", "追蹤有編號嘅貼紙，喺空白圖頂層揀返貼紙位置。", "번호가 있는 스티커가 윗층의 어느 면에 오는지 표시하세요.", "Suivez chaque autocollant numéroté et marquez sa position exacte au dernier étage.", "Sigue cada pegatina numerada y marca su lugar exacto en la capa superior."],
+  "look.lsPositionHint": ["LS 有一个目标角落在底层。在 U 面和 D 面点出四个角位。", "One LS target ends in the bottom layer. Mark the four corners on U and D.", "LS では1個が下段に入ります。U 面と D 面で4個の位置を選びます。", "LS 有一個目標角會落到底層。喺 U 面同 D 面揀出四個角位。", "LS에서는 한 코너가 아래층에 남습니다. U면과 D면에 네 코너의 위치를 표시하세요.", "En LS, un coin finit en bas. Placez les quatre coins sur U et D.", "En LS, una esquina termina abajo. Marca las cuatro esquinas en U y D."],
+  "look.lsStickerHint": ["LS 有一个目标角落在底层。请在上下两层点出四张贴纸的落点。", "One LS target ends in the bottom layer. Use both layers to mark all four stickers.", "LS では1個が下段に入ります。上下段で4枚のシールの位置を選びます。", "LS 有一個目標角會落到底層。喺上下兩層揀出四張貼紙嘅落點。", "LS에서는 한 코너가 아래층에 남습니다. 위아래 두 층에 스티커 네 장의 위치를 표시하세요.", "En LS, un coin finit en bas. Placez les quatre autocollants sur les deux étages.", "En LS, una esquina termina abajo. Marca las cuatro pegatinas en ambas capas."],
   "look.check": ["核对答案", "Check answer", "答え合わせ", "核對答案", "정답 확인", "Vérifier", "Comprobar"],
   "look.correct": ["正确", "Correct", "正解", "啱", "정답", "Correct", "Correcto"],
   "look.twist": ["朝向有误", "Wrong twist", "向き違い", "朝向錯咗", "방향 오류", "Orientation incorrecte", "Orientación incorrecta"],
@@ -34,7 +36,13 @@ const messages = {
   "look.mirror": ["含镜像", "Include mirrors", "ミラーを含む", "包括鏡像", "좌우 반전 포함", "Inclure les symétries", "Incluir espejos"],
   "look.mirrored": ["镜像", "Mirror", "ミラー", "鏡像", "좌우 반전", "Symétrie", "Espejo"],
   "look.results": ["{count} 条定式", "{count} patterns", "{count} 件の手順", "{count} 條定式", "공식 {count}개", "{count} cas", "{count} casos"],
-  "look.studyHint": ["小图标出黄贴的起手位置。切换目标方法可查看同一串动作在不同起手下的落点。", "The thumbnails show yellow stickers at the start. Change the method to see the same moves from a different setup.", "小図は開始時の黄色の位置です。目標を切り替えると同じ手順を別の配置で確認できます。", "小圖標出黃貼嘅起手位置。轉換目標方法可以睇同一串動作喺唔同起手下嘅落點。", "작은 그림은 시작할 때 노란 스티커의 위치입니다. 방법을 바꾸면 같은 수순을 다른 시작 상태로 볼 수 있습니다.", "Les vignettes indiquent les stickers jaunes au départ. Changez de méthode pour voir les mêmes gestes depuis un autre départ.", "Las miniaturas muestran las pegatinas amarillas al inicio. Cambia de método para ver los mismos giros desde otra posición."],
+  "look.studyHint": ["同面连白用白框标出。实线指向新落点，虚线表示起终点相同。点编号单看，再点恢复。", "White stickers sharing an edge on one face are outlined together. Solid arrows show new positions, dashed arrows end on the original square. Tap a number to isolate its path and tap again to show all.", "同じ面で辺を共有する白をまとめて囲んでいます。実線は別の位置、破線は元の位置を示します。番号を押すと1本だけ表示し、もう一度押すと全て表示します。", "同一面連埋嘅白貼會框埋一組。實線指向新落點，虛線代表起終點相同。撳編號單獨睇，再撳一次睇全部。", "한 면에서 맞닿은 흰색 스티커는 한데 묶었습니다. 실선은 새 위치, 점선은 원래 칸을 나타냅니다. 번호를 누르면 해당 경로만 보이고 다시 누르면 모두 보입니다.", "Les blancs voisins d’une même face sont regroupés. Les flèches pleines indiquent une nouvelle case, les pointillés la case de départ. Touchez un numéro pour isoler un trajet, puis à nouveau pour tout voir.", "Las pegatinas blancas contiguas de una cara se agrupan. Las flechas continuas indican una casilla nueva y las discontinuas la inicial. Toca un número para aislar un recorrido y vuelve a tocarlo para verlos todos."],
+  "look.connected": ["连白", "Joined", "隣接", "連白", "연결", "Groupés", "Juntas"],
+  "look.separate": ["无连白", "All separate", "隣接なし", "冇連白", "모두 분리", "Tous séparés", "Todas separadas"],
+  "look.whiteStart": ["起手白贴", "White stickers at start", "開始時の白", "起手白貼", "시작할 때 흰색", "Blancs au départ", "Blancas al inicio"],
+  "look.whiteEnd": ["做底后白贴", "After the base", "手順後の白", "做底後白貼", "밑면 완성 후 흰색", "Blancs à l’arrivée", "Blancas al terminar"],
+  "look.fixed": ["不动", "Fixed", "動かない", "不動", "고정", "Fixe", "Fija"],
+  "look.returns": ["回原位", "Returns", "元に戻る", "返原位", "제자리로", "Retour", "Vuelve"],
   "look.group.insert": ["基础插入", "Basic inserts", "基本の挿入", "基礎插入", "기본 삽입", "Insertions de base", "Inserciones básicas"],
   "look.group.variation": ["插入变式", "Variations", "挿入の応用", "插入變式", "삽입 변형", "Variantes", "Variantes"],
   "look.group.slot": ["棒与末槽", "Bars and last slot", "バーと最終スロット", "棒同末槽", "바와 마지막 슬롯", "Barres et dernier slot", "Barras y último hueco"],
