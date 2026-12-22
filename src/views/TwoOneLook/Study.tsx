@@ -1,13 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FiChevronDown, FiChevronLeft, FiChevronRight, FiPlay } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { CubeModel } from "../TwoSolver/engine/state";
+import type { MethodData, MethodId } from "../TwoSolver/engine/types";
 import Cube3D from "./Cube3D";
 import CubeNet, { Thumbnail } from "./CubeNet";
 import StickerRoutes from "./StickerRoutes";
 import { Method, Steps } from "./Practice";
 import { patterns } from "./patterns";
-import { finishes, stickerTracks, studyExample, type Finish } from "./training";
+import { stickerTracks, studyExample, type Example } from "./training";
+import { studyMethods, studySubsets, type StudyCase, type Subset } from "./studyCases";
 import styles from "./TwoOneLook.module.css";
 
 const all = patterns();
@@ -15,25 +17,52 @@ const groups = [...new Set(all.map(p => p.group))];
 const lengths = [...new Set(all.map(p => p.moves))].sort((a, b) => a - b);
 const initialFilters = { group: "", length: "", query: "", mirrors: true };
 const normalize = (alg: string) => alg.replace(/[’′‘]/g, "'").replace(/\s/g, "").toUpperCase();
-export type Drill = { alg: string; method: Finish };
-type Props = { model: CubeModel; visible: boolean; train: (drill: Drill) => void };
+type Props = { model: CubeModel; visible: boolean; train: (example: Example) => void };
+type Goal = MethodId | "solved";
 
-function Detail({ model, alg, method, train, visible }: Props & Drill) {
+function useSubsets(model: CubeModel, method: Goal) {
+  const [catalog, setCatalog] = useState<Partial<Record<MethodId, Subset[] | null>>>({});
+  const subsets = method === "solved" ? undefined : catalog[method];
+  useEffect(() => {
+    if (method === "solved" || subsets !== undefined) return;
+    const controller = new AbortController();
+    async function load(id: MethodId) {
+      const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      const response = await fetch(`${base}/two-solver/data/${encodeURIComponent(id)}.json`, { signal: controller.signal });
+      if (!response.ok) throw new Error(String(response.status));
+      const data: MethodData = await response.json();
+      if (data.method !== id || !Array.isArray(data.records)) throw new Error(id);
+      const groups = studySubsets(model, data);
+      if (!groups.length) throw new Error(id);
+      return groups;
+    }
+    load(method).catch(() => null).then(groups => {
+      if (!controller.signal.aborted) setCatalog(current => ({ ...current, [method]: groups }));
+    });
+    return () => controller.abort();
+  }, [model, method, subsets]);
+  return { subsets, retry: () => setCatalog(current => ({ ...current, [method]: undefined })) };
+}
+
+function Detail({ model, alg, target, train, visible }: Props & { alg: string; target: StudyCase | null }) {
   const { t } = useI18n();
-  const [example] = useState(() => studyExample(model, alg, method));
+  const [example] = useState(() => studyExample(model, alg, target));
   const [tracks] = useState(() => stickerTracks(model, example));
   const [focus, setFocus] = useState<number | null>(null);
   const { frames, base } = example;
   const [step, setStep] = useState(0);
   const current = model.stickers(frames[step]);
   const marks = tracks.map(({ path }, i) => focus === null || focus === i ? path[step] : null);
-  return <section className={`${styles.panel} ${styles.detail}`} data-study-detail={alg}>
+  return <section className={`${styles.panel} ${styles.detail}`} data-study-detail={alg} data-goal={target?.name ?? "solved"}>
     <div>
-      <StickerRoutes tracks={tracks} focus={focus} onFocus={setFocus} />
+      <StickerRoutes tracks={tracks} focus={focus} onFocus={setFocus}
+        start={model.stickers(frames[0])} end={model.stickers(frames.at(-1)!)} />
       <p className={styles.hint}>{t("look.studyHint")}</p>
     </div>
     <div className={styles.replay}>
-      <div className={styles.base}><Method example={example} />{t(`two.main.methodDescription.${method}`)}</div>
+      <div className={styles.base}>
+        <Method example={example} />{target ? t(`two.main.methodDescription.${target.method}`) : t("look.solvedHint")}
+      </div>
       <div className={styles.diagrams}>
         <Cube3D stickers={current} marks={marks} mode="oll" moves={base} step={step} />
         <div>
@@ -42,8 +71,8 @@ function Detail({ model, alg, method, train, visible }: Props & Drill) {
         </div>
       </div>
       {visible && <Steps moves={base} step={step} change={setStep} />}
-      <p className={styles.hint}>{t("two.score.referenceTitle")} · {method} <code>{example.finish}</code></p>
-      <button type="button" className={styles.primary} data-train="" onClick={() => train({ alg, method })}>
+      {target && <p className={styles.hint} data-finish="">{t("two.score.referenceTitle")} · {target.name} <code>{example.finish}</code></p>}
+      <button type="button" className={styles.primary} data-train="" onClick={() => train(example)}>
         <FiPlay />{t("look.train")}
       </button>
     </div>
@@ -51,9 +80,9 @@ function Detail({ model, alg, method, train, visible }: Props & Drill) {
 }
 
 type Card = { alg: string; description: string };
-type NavigationProps = { model: CubeModel; method: Finish; cards: Card[]; selected: number; select: (index: number) => void };
+type NavigationProps = { model: CubeModel; target: StudyCase | null; cards: Card[]; selected: number; select: (index: number) => void };
 
-function PatternNavigation({ model, method, cards, selected, select }: NavigationProps) {
+function PatternNavigation({ model, target, cards, selected, select }: NavigationProps) {
   const { t, tf } = useI18n();
   const count = cards.length;
   const options = useMemo(() => cards.map(({ alg, description }, i) =>
@@ -61,7 +90,7 @@ function PatternNavigation({ model, method, cards, selected, select }: Navigatio
 
   function preview(index: number, title: string) {
     const { alg, description } = cards[index];
-    const start = studyExample(model, alg, method).frames[0];
+    const start = studyExample(model, alg, target).frames[0];
     return <>
       <Thumbnail stickers={model.stickers(start)} />
       <span className={styles.summary}>
@@ -103,7 +132,12 @@ function PatternNavigation({ model, method, cards, selected, select }: Navigatio
 export default function Study({ model, train, visible }: Props) {
   const { t, tf } = useI18n();
   const [filters, setFilters] = useState(initialFilters);
-  const [method, setMethod] = useState<Finish>("CLL");
+  const [method, setMethod] = useState<Goal>("solved");
+  const [subsetName, setSubsetName] = useState("");
+  const [caseNumber, setCaseNumber] = useState("");
+  const { subsets, retry } = useSubsets(model, method);
+  const subset = subsets?.find(group => group.name === subsetName) ?? subsets?.[0];
+  const target = subset?.cases.find(item => item.number === caseNumber) ?? subset?.cases[0] ?? null;
   const [selected, setSelected] = useState(0);
   const cards = useMemo(() => {
     const query = normalize(filters.query);
@@ -119,12 +153,29 @@ export default function Study({ model, train, visible }: Props) {
   }
   const current = cards[selected];
   return <section data-study="">
-    <div className={styles.filters}>
-      <label>{t("two.main.method")}<select value={method} data-study-method="" onChange={e => setMethod(e.target.value as Finish)}>
-        {Object.keys(finishes).map(id => <option key={id}>{id}</option>)}
-      </select></label>
-      <label>{t("two.main.group")}<select data-group="" value={filters.group} onChange={e => update({ group: e.target.value })}>
-        <option value="">{t("two.main.allGroups")}</option>
+    <div className={`${styles.filters} ${styles.studyFilters}`}>
+      <div className={styles.goalFields}>
+        <label>{t("look.afterBase")}<select value={method} data-study-method="" onChange={e => {
+          setMethod(e.target.value as Goal);
+          setSubsetName("");
+          setCaseNumber("");
+        }}>
+          <option value="solved">{t("look.solved")}</option>
+          {studyMethods.map(({ id }) => <option key={id}>{id}</option>)}
+        </select></label>
+        {method !== "solved" && <>
+          <label>{t("look.subset")}<select data-study-subset="" value={subset?.name ?? ""} disabled={!subset}
+            onChange={e => { setSubsetName(e.target.value); setCaseNumber(""); }}>
+            {subsets?.map(({ name }) => <option key={name}>{name}</option>)}
+          </select></label>
+          <label>{t("look.subCase")}<select data-study-case="" value={target?.number ?? ""} disabled={!target}
+            onChange={e => setCaseNumber(e.target.value)}>
+            {subset?.cases.map(({ number }) => <option key={number}>{number}</option>)}
+          </select></label>
+        </>}
+      </div>
+      <label>{t("look.patternGroup")}<select data-group="" value={filters.group} onChange={e => update({ group: e.target.value })}>
+        <option value="">{t("look.all")}</option>
         {groups.map(group => <option key={group} value={group}>{t(`look.group.${group}`)}</option>)}
       </select></label>
       <label>{t("look.length")}<select data-study-length="" value={filters.length} onChange={e => update({ length: e.target.value })}>
@@ -134,9 +185,12 @@ export default function Study({ model, train, visible }: Props) {
       <label>{t("two.main.search")}<input type="search" placeholder="R U R'" value={filters.query} onChange={e => update({ query: e.target.value })} /></label>
       <label className={styles.mirrors}><input type="checkbox" checked={filters.mirrors} onChange={e => update({ mirrors: e.target.checked })} />{t("look.mirror")}</label>
     </div>
-    {current ? <>
-      {visible && <PatternNavigation model={model} method={method} cards={cards} selected={selected} select={setSelected} />}
-      <Detail key={`${method}:${current.alg}`} alg={current.alg} model={model} method={method} train={train} visible={visible} />
+    {method !== "solved" && !target ? <div className={styles.loading} role="status">
+      {subsets === null ? <>{t("look.caseError")} <button type="button" className={styles.btn} onClick={retry}>{t("two.main.retry")}</button></>
+        : tf("two.engine.progress.loading", { method })}
+    </div> : current ? <>
+      {visible && <PatternNavigation model={model} target={target} cards={cards} selected={selected} select={setSelected} />}
+      <Detail key={`${target?.name}:${current.alg}`} alg={current.alg} model={model} target={target} train={train} visible={visible} />
     </> : <div className={styles.loading} role="status">
       {t("look.noMatches")}
       <button type="button" className={styles.btn} onClick={() => update(initialFilters)}>{t("puzzleExtra.resetFilters")}</button>

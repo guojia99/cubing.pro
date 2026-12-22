@@ -1,14 +1,14 @@
 import { useMemo } from "react";
 import { FiArrowRight, FiCornerUpLeft, FiMinus } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
-import { trackColors } from "./CubeNet";
+import { palette, trackColors } from "./CubeNet";
 import { connectedWhites, faceOrigins, grid, right, routes } from "./net";
 import { address, type Target } from "./training";
 import styles from "./TwoOneLook.module.css";
 
-type Props = { tracks: Target[]; focus: number | null; onFocus: (index: number | null) => void };
+type Props = { start: string[][]; end: string[][]; tracks: Target[]; focus: number | null; onFocus: (index: number | null) => void };
 
-export default function StickerRoutes({ tracks, focus, onFocus }: Props) {
+export default function StickerRoutes({ start, end, tracks, focus, onFocus }: Props) {
   const { t } = useI18n();
   const lines = useMemo(() => routes(tracks), [tracks]);
   const toggle = (i: number) => onFocus(focus === i ? null : i);
@@ -30,8 +30,9 @@ export default function StickerRoutes({ tracks, focus, onFocus }: Props) {
       {connected("from")}<span />{connected("to")}
     </div>
     <svg viewBox="0 -35 609 268" aria-hidden="true">
-      {[0, right].map(dx => <g key={dx} transform={`translate(${dx} 0)`}>
-        {grid.map(({ cell, x, y }) => <rect key={cell} x={x - 15} y={y - 15} width="30" height="30" rx="4" fill="#b8cbd4" />)}
+      {[start, end].map((stickers, side) => <g key={side} data-map={side ? "end" : "start"} transform={`translate(${side * right} 0)`}>
+        {grid.map(({ cell, slot, x, y }) => <rect key={cell} x={x - 15} y={y - 15} width="30" height="30" rx="4"
+          fill={palette[stickers[slot][cell % 3]]} fillOpacity=".55" />)}
         {faceOrigins.map(({ face, x, y }) =>
           <text key={face} x={x + 16} y={y + 21} textAnchor="middle" fontSize="14" fontWeight="bold" fill="#425d6e" stroke="#eef5f8" strokeWidth="4" paintOrder="stroke">{face}</text>)}
       </g>)}

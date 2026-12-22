@@ -63,7 +63,7 @@ export function routes(tracks: Target[]) {
   const ink: Point[] = [];
   return links.map(({ from, to }) => {
     const obstacles = pins.filter(p => p !== from && p !== to);
-    const offsets = [0, -52, 52, -64, 64, -95, 95, -104, 104, -160, 160, -200, 200];
+    const offsets = [0, -52, 52, -64, 64, -95, 95, -104, 104, -138, 138, -160, 160, -200, 200];
     let best = { score: Infinity, d: "", points: [] as Point[] };
     for (const side of [-10, 10, -26, 26]) for (const a of offsets) for (const b of offsets) {
       if (side !== -10 && best.score < 500) continue;

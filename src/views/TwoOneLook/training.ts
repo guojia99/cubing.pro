@@ -1,3 +1,4 @@
+import type { StudyCase } from "./studyCases";
 import { simplify } from "../TwoSolver/engine/cancellation";
 import { describe, matchesStructure } from "../TwoSolver/engine/structure";
 import { FACES, FACE_NAMES, SOLVED, invert, isRotation, moveCount, parseMoves, type CubeModel, type State } from "../TwoSolver/engine/state";
@@ -12,7 +13,7 @@ export const defaults: Settings = { family: "EG", length: 3, count: 3, mode: "ol
 export type Tracking = Pick<Settings, "mode" | "count">;
 export type Example = {
   scramble: string; grip: string; base: string[]; color: string; frames: State[];
-} & ({ method: MethodId; finish: string } | { method: null; finish: null });
+} & ({ method: MethodId; finish: string; caseName?: string } | { method: "solved"; finish: "" } | { method: null; finish: null });
 export type Target = { color: string; path: number[] };
 export type Round = Example & { targets: Target[]; mode: Mode };
 
@@ -151,41 +152,20 @@ export function verdict(round: Round, picks: Picks) {
   });
 }
 
-// Representative finishes from public/two-solver/data. With the last slot
-// at DFR and the incoming corner at URF these give repeatable study diagrams.
-export const finishes = {
-  "CLL": ["R2 U2 R U2 R2", "F R U R' U' F'", "R' F' U' F U R", "F U R U' R' F'"],
-  "EG1": ["F' R F2 U2 R F'", "F R' U2 F2 R' F", "R U' R2 F R2 U' R'", "F' U2 R U2 R' U2 F"],
-  "EG2": ["R2 U2 R U2 B2 R2", "R' U2 R' F2 R F2 R", "R2 F U2 F2 R2 F' R2", "F R2 F' R2 F' R U' R"],
-  "LEG1": ["R' F U2 R2 F R'", "R F' R2 U2 F' R", "R' U2 F R2 F' U2 R", "R U2 R U2 R U R2"],
-  "TCLL+": ["F2 R U R' U2 F", "R U' R2 F R F'", "R' F R F2 U' F", "R U' R' F' U' F"],
-  "TCLL-": ["F' U2 R U' R' F2", "F R' F' R2 U R'", "F' R' F2 R U' F", "R U R' U' R U R'"],
-  "LS1": ["R2 U R2 U' R2", "F' R' F2 R F", "R U2 R' U F' U2 F", "F R F2 R2 U2 R F'"],
-  "LS2": ["F' U F U' R U' R'", "R U2 R' U' R U R'", "R' U R F' U F U2 R'", "F' U F U2 R' F R F'"],
-  "LS3": ["R F R' F' U' R'", "R2 U R2 U R U2 R2", "R U' R' U F' U F", "R U' R' U2 F R' F' R"],
-  "LS4": ["R' U2 R' U2 R", "R' F R' F' U' F R' F'", "R' F' R U R' F2 R F2", "F' R U R U' R' F R'"],
-  "LS5": ["R' F2 R F2 R' F2 R", "F' R U' R' F2 R U' R'", "R' F' R U2 R U2 R' F", "R F' R U R' U2 R' F2"],
-  "LS6": ["R' F R F'", "R' U' R' U R", "y' R' U' R", "R' F R2 U R' U' F'"],
-  "LS7": ["R' U R2 U R2 U' R", "R2 F R F' U R U2 R2", "R U' R' F2 R U R' F", "R U R' F R U R' U' F'"],
-  "LS8": ["R U R'", "F R' F' R", "R U' R' U2 F' U' F", "R' F' U' F R U R"],
-  "LS9": ["R U' R' U' R U' R'", "F U2 R2 F R U' R", "R U' R' U2 R' F R F'", "R2 U' R' U R' F R2 F'"],
-} satisfies Partial<Record<MethodId, string[]>>;
-export type Finish = keyof typeof finishes;
-
-export function studyExample(model: CubeModel, alg: string, method: Finish, variant = 0, auf = ""): Example {
+/** Reverse the whole sequence from white up, green front. With no case
+ * selected the base alone restores the exact solved orientation. */
+export function studyExample(model: CubeModel, alg: string, target: StudyCase | null = null): Example {
   const base = alg.split(" ");
-  const finish = finishes[method][variant];
-  // Vary the solved U alignment *before* setup. This relabels upper pieces
-  // without changing the shape, incoming LS corner orientation or method.
-  const inverse = invert([...base, ...finish.split(" ")]);
-  let offset = auf ? [auf] : [];
-  let start = model.applySequence(SOLVED, [...offset, ...inverse]);
-  // Some LS finishes exactly undo the selected base. A different U alignment
-  // keeps the requested shape and avoids starting with a solved cube.
-  if (model.solved(start)) {
-    offset = auf ? [] : ["U"];
-    start = model.applySequence(SOLVED, [...offset, ...inverse]);
-  }
+  const finish = target?.finish ?? [];
+  const inverse = invert([...base, ...finish]);
+  let start = model.applySequence(SOLVED, inverse);
+  // A few LS cases undo the base exactly. A final AUF avoids starting
+  // solved while preserving the selected case and all four white paths.
+  const offset = target && model.solved(start) ? ["U"] : [];
+  if (offset.length) start = model.applySequence(SOLVED, [...offset, ...inverse]);
   const scramble = simplify(model, [...offset, ...inverse]).join(" ");
-  return { scramble, grip: "", base, finish: [finish, ...invert(offset)].join(" "), method, color: "D", frames: trace(model, start, base) };
+  const setup = { scramble, grip: "", base, color: "D", frames: trace(model, start, base) };
+  return target
+    ? { ...setup, method: target.method, caseName: target.name, finish: [...finish, ...invert(offset)].join(" ") }
+    : { ...setup, method: "solved", finish: "" };
 }

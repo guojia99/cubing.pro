@@ -36,12 +36,10 @@ export default function CubeNet({ stickers, mode, marks, label, onPlace, allowBo
   </div>;
 }
 
-const previewColors: Record<string, string> = { D: palette.D, U: "white" };
-
 export function Thumbnail({ stickers }: { stickers: string[][] }) {
   return <svg className={styles.thumbnail} viewBox="0 0 80 60" aria-hidden="true">
     {cells.map(({ slot, cell, x, y }) => <rect key={cell} x={x * 10} y={y * 10} width="9" height="9" rx="1.6"
-      fill={previewColors[stickers[slot][cell % 3]] ?? "currentColor"}
+      fill={palette[stickers[slot][cell % 3]]}
       stroke={stickers[slot][cell % 3] === "U" ? "#648695" : "none"} />)}
   </svg>;
 }

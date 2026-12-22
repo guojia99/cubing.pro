@@ -152,11 +152,90 @@ async function checkCards(before, current, after) {
   assert.equal(await overflow(), 0);
 }
 
+const thumbs = () => table.locator("nav svg:has(rect)").evaluateAll(list => list.map(svg => svg.innerHTML));
+const colors = root => root.locator("[data-color]").evaluateAll(list => list.map(s => s.dataset.color));
+const goal = () => table.locator("[data-study-detail]").getAttribute("data-goal");
+
+async function chooseCase(method, subset, number) {
+  await select("study-method", method);
+  if (method !== "solved") {
+    await table.locator("[data-study-subset]:enabled").waitFor();
+    await select("study-subset", subset);
+    await select("study-case", String(number));
+  }
+  await table.locator("[data-study-detail]").waitFor();
+}
+
+async function checkGoals() {
+  assert.equal(await goal(), "solved");
+  assert.equal(await table.locator("[data-study-method] option").count(), 16);
+  assert.equal(await table.locator("[data-study-subset], [data-study-case], [data-finish]").count(), 0);
+  for (const alg of ["L2 U2 L'", "L2 F U' L"]) {
+    await chooser.selectOption(alg);
+    await checkRoutes(alg);
+  }
+  await chooser.selectOption("R U R'");
+  await checkRoutes("R U R'");
+  const start = await colors(table);
+  await steps(table).last().click();
+  await checkCube(table, 3, 4);
+  assert.equal((await colors(table)).join(""), "UUUULLLLFFFFRRRRBBBBDDDD");
+  await table.locator("[data-train]").click();
+  await answer(/^solved$/, [3], 4, "oll");
+  assert.deepEqual(await colors(round), start);
+  await click("定式表");
+  await chooseCase("CLL", "H", 1);
+  assert.equal(await goal(), "CLL H 1");
+  assert.equal(await table.locator("[data-study-subset] option").count(), 7);
+  assert.deepEqual(await table.locator("[data-study-case] option").allTextContents(), ["1", "2", "3", "4"]);
+  assert.equal(await table.locator("[data-finish] code").textContent(), "R2 U2 R U2 R2");
+  const endMap = () => table.locator('[data-map="end"] rect').evaluateAll(list => list.map(cell => cell.getAttribute("fill")));
+  const paths = () => table.locator("[data-route]").evaluateAll(list => list.map(r => [r.dataset.from, r.dataset.to]));
+  const h1 = { start: await colors(table), map: await endMap(), paths: await paths(), previews: await thumbs() };
+  await steps(table).nth(2).click();
+  await select("study-case", "2");
+  assert.equal(await chooser.inputValue(), "R U R'");
+  assert.equal(await goal(), "CLL H 2");
+  await checkCube(table, 0, 4);
+  assert.deepEqual(await paths(), h1.paths);
+  assert.notDeepEqual(await endMap(), h1.map);
+  assert.notDeepEqual(await colors(table), h1.start);
+  (await thumbs()).forEach((svg, i) => assert.notEqual(svg, h1.previews[i]));
+  await next.click();
+  assert.equal(await goal(), "CLL H 2");
+  await previous.click();
+  assert.equal(await chooser.inputValue(), "R U R'");
+  await select("study-subset", "Sune");
+  assert.equal(await goal(), "CLL Sune 1");
+  assert.equal(await table.locator("[data-study-case] option").count(), 6);
+  await chooseCase("TCLL+", "Pinwheel", 3);
+  assert.equal(await table.locator("[data-study-case] option").count(), 3);
+  await select("study-subset", "Two-Face");
+  assert.equal(await goal(), "TCLL+ Two-Face 1");
+  assert.equal(await table.locator("[data-study-case] option").count(), 4);
+  // A failed or superseded catalog request must not show a stale card.
+  await page.route("**/two-solver/data/LS9.json", route => route.fulfill({ status: 503 }), { times: 1 });
+  await select("study-method", "LS9");
+  await table.getByRole("button", { name: "重试" }).waitFor();
+  assert.equal(await table.locator("[data-study-detail], nav").count(), 0);
+  await click("重试");
+  assert.equal(await goal(), "LS-9 Hammer-A 1");
+  const slow = "**/two-solver/data/LS8.json";
+  const intercepted = Promise.withResolvers();
+  await page.route(slow, route => intercepted.resolve(route), { times: 1 });
+  await select("study-method", "LS8");
+  const request = await intercepted.promise;
+  await chooseCase("solved");
+  await request.fulfill({ status: 503 });
+  assert.equal(await goal(), "solved");
+  assert.equal(await chooser.inputValue(), "R U R'");
+  assert.deepEqual(await colors(table), start);
+}
+
 async function checkNavigation() {
   const search = table.getByRole("searchbox");
   const mirrors = table.getByRole("checkbox");
   const options = () => chooser.locator("option").evaluateAll(list => list.map(o => o.value));
-  const thumbs = () => table.locator("nav svg:has(rect)").evaluateAll(list => list.map(svg => svg.innerHTML));
   await page.setViewportSize({ width: 1280, height: 920 });
   const all = await options();
   assert.equal(all.length, 430);
@@ -174,10 +253,10 @@ async function checkNavigation() {
   await checkCards("R'", "R", "R2");
   const original = await thumbs();
   assert.equal(original.length, 3);
-  await select("study-method", "LS1");
+  await chooseCase("LS1", "PBL", 4);
   await checkCards("R'", "R", "R2");
   (await thumbs()).forEach((svg, i) => assert.notEqual(svg, original[i]));
-  await select("study-method", "CLL");
+  await chooseCase("CLL", "H", 1);
   await chooser.selectOption("L'");
   await checkCards("L", "L'", "L2");
   await mirrors.uncheck();
@@ -475,6 +554,7 @@ try {
   await answer(/^LS[1-9]$/, [5, 6], 4, "position");
   await click("定式表");
   assert.ok((await table.innerText()).includes("430 条定式"));
+  await checkGoals();
   await checkNavigation();
   await checkRoutes("R U R'");
   assert.match(await table.locator('[data-track="2"]').innerText(), /回原位/);
@@ -485,19 +565,21 @@ try {
   await front.click();
   assert.equal(await table.locator('[data-track="4"]').getAttribute("aria-pressed"), "true");
   await front.click();
-  await select("study-method", "LS1");
+  await chooseCase("LS1", "PBL", 4);
   assert.deepEqual(await groups("from"), [], "Diagonal U stickers must stay separate");
   assert.deepEqual(await groups("to"), ["U213"]);
   // Closely spaced white bars and three-sticker groups leave little room to turn.
   const search = table.locator('input[type="search"]');
-  for (const [method, alg] of [["LS1", "F U' L U L"], ["LS3", "U2 R' U' R'"], ["LS5", "R2 U R2 U' R2"]]) {
-    await select("study-method", method);
+  for (const [method, subset, number, alg] of [
+    ["LS1", "PBL", 4, "F U' L U L"], ["LS3", "Stollery-C", 1, "U2 R' U' R'"], ["LS5", "Stollery", 2, "R2 U R2 U' R2"],
+  ]) {
+    await chooseCase(method, subset, number);
     await search.fill(alg);
     await chooser.selectOption(alg);
     await checkRoutes(alg, true);
   }
   await search.fill("");
-  await select("study-method", "CLL");
+  await chooseCase("CLL", "H", 1);
   await checkPlayback();
   await chooser.selectOption("R2 U' R'");
   await checkCube(table, 0, 4);
@@ -510,12 +592,14 @@ try {
   await select("study-length", "4");
   assert.ok((await table.innerText()).includes("158 条定式"));
   await select("group", "variation");
-  await select("study-method", "LS7");
+  await chooseCase("LS7", "Antisune-B", 5);
   await checkCube(table, 0, 4);
   await table.getByRole("checkbox").uncheck();
   await table.locator('input[type="search"]').fill("FL’UL");
   assert.equal(await chooser.locator("option").count(), 1);
   assert.equal(await overflow(), 0);
+  assert.equal(await goal(), "LS-7 Antisune-B 5");
+  const selectedStart = await colors(table);
   await checkRoutes("F L' U L", true);
   await checkTurn(1, "F");
   await checkTurn(2, "L'");
@@ -523,9 +607,13 @@ try {
   await checkCube(table, 3, 4);
   await table.locator("[data-train]").click();
   await answer(/^LS7$/, [4], 4, "oll");
+  assert.ok((await round.innerText()).includes("LS-7 Antisune-B 5"));
+  assert.deepEqual(await colors(round), selectedStart);
   assert.equal(await round.locator("[data-base]").textContent(), "F L' U L");
   await round.locator("[data-next]").click();
   await ready();
+  assert.ok((await round.innerText()).includes("LS-7 Antisune-B 5"));
+  assert.deepEqual(await colors(round), selectedStart);
   assert.equal(await round.locator("[data-base]").textContent(), "F L' U L");
   await checkCube(round, 0, 4);
   await click("返回随机练习");
@@ -534,7 +622,7 @@ try {
   await freeTimer();
   await switchTrainers();
   assert.deepEqual(errors, []);
-  console.log("Verified trainer navigation, free timing, six colors, manual moves, history, card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
+  console.log("Verified solved and numbered case targets, catalog retry, trainer navigation, free timing, six colors, manual moves, history, card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
 } finally {
   await browser.close();
 }

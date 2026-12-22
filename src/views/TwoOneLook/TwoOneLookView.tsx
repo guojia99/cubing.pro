@@ -9,13 +9,13 @@ import { getModel, type CubeModel } from "../TwoSolver/engine/state";
 import { COLORS } from "../TwoSolver/engine/types";
 import { useTwoSolver } from "../TwoSolver/useTwoSolver";
 import TrainingSwitch, { oneLookTab, type OneLookTab } from "../TwoSolver/TrainingSwitch";
-import { defaults, finishes, optionsFor, pickExample, studyExample, type Example, type Settings } from "./training";
+import { defaults, optionsFor, pickExample, type Example, type Settings } from "./training";
 import Practice, { TrackingFields } from "./Practice";
 import FreePractice from "./FreePractice";
-import Study, { type Drill } from "./Study";
+import Study from "./Study";
 import styles from "./TwoOneLook.module.css";
 
-type Request = { settings: Settings; drill?: Drill };
+type Request = { settings: Settings; drill?: Example };
 
 function useSample(request: Request) {
   const solver = useTwoSolver();
@@ -30,11 +30,7 @@ function useSample(request: Request) {
       if (!active) return null;
       setModel(cube);
       const { drill, settings } = request;
-      if (drill) {
-        const auf = ["", "U", "U2", "U'"][Math.floor(Math.random() * 4)];
-        const variant = Math.floor(Math.random() * finishes[drill.method].length);
-        return studyExample(cube, drill.alg, drill.method, variant, auf);
-      }
+      if (drill) return drill;
       const options = optionsFor(settings);
       // Only about one in five scrambles has a three-move EG base for a
       // specific color. Allow more fresh scrambles for this narrow filter.

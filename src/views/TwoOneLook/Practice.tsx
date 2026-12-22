@@ -44,10 +44,11 @@ export function TrackingFields({ mode, count, setMode, setCount }: Tracking & {
 
 export function Method({ example }: { example: Example }) {
   const { t, tf } = useI18n();
-  return <span className={styles.method} title={example.method ? t(`two.main.methodDescription.${example.method}`) : undefined}>
+  const label = example.method === "solved" ? t("look.solved") : example.method && (example.caseName ?? example.method);
+  return <span className={styles.method} title={example.method && example.method !== "solved" ? t(`two.main.methodDescription.${example.method}`) : undefined}>
     <i style={{ backgroundColor: palette[example.color] }} />
     {tf("two.detail.bottomColor", { color: t(`two.main.color.${example.color as "U" | "R" | "F" | "D" | "L" | "B"}`) })}
-    {example.method && <strong>{example.method}</strong>}
+    {label && <strong>{label}</strong>}
   </span>;
 }
 
@@ -126,7 +127,7 @@ export default function Practice({ model, example, settings, visible, onNext, ti
           <FiArrowRight aria-label={t("look.actual")} /> <code>{address(actual[index], mode)}</code>
         </div>)}
       </div>
-      {round.method && <p className={styles.hint}>{t("two.score.referenceTitle")} · {round.method} <code>{round.finish}</code></p>}
+      {round.method && round.method !== "solved" && <p className={styles.hint}>{t("two.score.referenceTitle")} · {round.caseName ?? round.method} <code>{round.finish}</code></p>}
     </div> : <div className={styles.answers}>
       <p className={styles.hint}>{timed
         ? t(mode === "position" ? "look.freePositionHint" : "look.freeStickerHint")
