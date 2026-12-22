@@ -14,6 +14,10 @@ const cells = net.flatMap(([face, x, y, slots]) => slots.map((slot, index) => ({
 })));
 export const palette = Object.fromEntries(COLORS.map(c => [c.id, c.hex]));
 
+export function markIndex(marks: Picks, mode: Mode, cell: number) {
+  return marks.findIndex(value => value !== null && (mode === "position" ? corner(value) === corner(cell) : value === cell));
+}
+
 type Props = {
   stickers?: string[][]; mode: Mode; marks: Picks; label: string; onPlace?: (cell: number) => void;
 };
@@ -24,7 +28,7 @@ export default function CubeNet({ stickers, mode, marks, label, onPlace }: Props
   return <div className={styles.net} role={onPlace ? "group" : "img"} aria-label={label}>
     {cells.map(({ face, slot, cell, x, y }) => {
       const color = stickers?.[slot][cell % 3];
-      const index = marks.findIndex(value => value !== null && (mode === "position" ? corner(value) === slot : value === cell));
+      const index = markIndex(marks, mode, cell);
       const mark = index >= 0 && <b>{index + 1}</b>;
       const style = { gridColumn: x + 1, gridRow: y + 1, backgroundColor: color && palette[color] };
       const name = address(cell, mode);

@@ -94,10 +94,10 @@ export default function TwoOneLookView() {
           {[1, 2, 3].map(n => <option key={n}>{n}</option>)}
         </select></label>
       </div>
-      {model && example && <Practice key={`${count}:${mode}`} model={model} example={example} settings={{ ...settings, mode, count }} onNext={next} />}
+      {model && example && <Practice visible={!study} key={`${count}:${mode}`} model={model} example={example} settings={{ ...settings, mode, count }} onNext={next} />}
     </div>
     {model && <div hidden={!study}>
-      <Study model={model} train={selected => {
+      <Study visible={study} model={model} train={selected => {
         setStudy(false);
         setRequest({ settings, drill: selected });
         window.scrollTo({ top: 0 });

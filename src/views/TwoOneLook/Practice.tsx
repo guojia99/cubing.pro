@@ -1,16 +1,30 @@
-import { useState } from "react";
-import { FiArrowRight, FiCheck, FiRotateCcw } from "react-icons/fi";
+import { useEffect, useState } from "react";
+import { FiArrowRight, FiCheck, FiPause, FiPlay, FiRotateCcw } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import { moveCount, type CubeModel } from "../TwoSolver/engine/state";
+import Cube3D from "./Cube3D";
 import CubeNet, { palette } from "./CubeNet";
 import { address, place, question, verdict, type Example, type Picks, type Settings } from "./training";
 import styles from "./TwoOneLook.module.css";
 
 export function Steps({ moves, step, change }: { moves: string[]; step: number; change: (step: number) => void }) {
   const { t } = useI18n();
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      change(step + 1);
+      if (step + 1 === moves.length) setPlaying(false);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [playing, step, moves.length, change]);
   return <div className={styles.steps} role="group" aria-label={t("look.replay")}>
+    <button type="button" data-play="" onClick={() => {
+      if (step === moves.length) change(0);
+      setPlaying(!playing);
+    }}>{playing ? <FiPause /> : <FiPlay />}{t(playing ? "look.pause" : "look.play")}</button>
     {[t("look.startStep"), ...moves].map((move, i) =>
-      <button key={i} type="button" aria-pressed={i === step} onClick={() => change(i)}>{move}</button>)}
+      <button key={i} type="button" aria-pressed={i === step} onClick={() => { setPlaying(false); change(i); }}>{move}</button>)}
   </div>;
 }
 
@@ -23,9 +37,9 @@ export function Method({ example }: { example: Example }) {
   </span>;
 }
 
-type Props = { model: CubeModel; example: Example; settings: Settings; onNext: () => void };
+type Props = { model: CubeModel; example: Example; settings: Settings; visible: boolean; onNext: () => void };
 
-export default function Practice({ model, example, settings, onNext }: Props) {
+export default function Practice({ model, example, settings, visible, onNext }: Props) {
   const { t, tf } = useI18n();
   const [round] = useState(() => question(model, example, settings));
   const { base, mode, targets, frames } = round;
@@ -34,6 +48,8 @@ export default function Practice({ model, example, settings, onNext }: Props) {
   const [step, setStep] = useState<number | null>(null);
   const results = step === null ? null : verdict(round, picks);
   const start = targets.map(target => target.path[0]);
+  const current = model.stickers(frames[step ?? 0]);
+  const marks = targets.map(target => target.path[step ?? 0]);
   const actual = targets.map(target => target.path.at(-1)!);
 
   function choose(cell: number) {
@@ -60,6 +76,7 @@ export default function Practice({ model, example, settings, onNext }: Props) {
       </div>
     </div>
     <div className={styles.diagrams}>
+      <Cube3D stickers={current} marks={marks} mode={mode} moves={base} step={step} />
       <div>
         <h2>{t("look.start")}</h2>
         <CubeNet stickers={model.stickers(frames[0])} marks={start} mode={mode} label={t("look.start")} />
@@ -70,12 +87,12 @@ export default function Practice({ model, example, settings, onNext }: Props) {
           <CubeNet marks={picks} mode={mode} onPlace={choose} label={t("look.predict")} />
         </> : <>
           <h2>{t("look.replay")} · {step} / {base.length}</h2>
-          <CubeNet stickers={model.stickers(frames[step])} marks={targets.map(target => target.path[step])} mode={mode} label={t("look.replay")} />
+          <CubeNet stickers={current} marks={marks} mode={mode} label={t("look.replay")} />
         </>}
       </div>
     </div>
     {results && step !== null ? <div className={styles.answers}>
-      <Steps moves={base} step={step} change={setStep} />
+      {visible && <Steps moves={base} step={step} change={setStep} />}
       <div role="status" className={styles.feedback}>
         <strong>{t("look.correct")} {results.filter(result => result === "correct").length} / {targets.length}</strong>
         {results.map((result, index) => <div key={index} data-result={result}>

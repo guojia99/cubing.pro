@@ -47,10 +47,13 @@
 .method { margin-left: auto; font-size: 14px; }
 .method strong { background: var(--accent-soft); color: var(--ink); padding: 4px 10px; border-radius: 6px; }
 .page i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border-strong); }
-.diagrams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); text-align: center; margin: 20px 0; }
+.diagrams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; margin: 18px 0; }
+.detail .diagrams { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.diagrams > div:has(.net) { display: flex; flex-direction: column; }
+.diagrams h2 { margin-bottom: 6px; }
 .diagrams > div + div { border-left: var(--line); }
 .net {
-  width: min(88%, 344px); margin: 14px auto 0; aspect-ratio: 4 / 3;
+  width: min(92%, 316px); margin: auto; aspect-ratio: 4 / 3;
   display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr));
   gap: 3px; container-type: inline-size; user-select: none;
 }
@@ -82,6 +85,7 @@
 .btn:hover:not(:disabled), .targets button:hover, .row:hover, .steps button:hover { background: var(--muted); }
 .targets [aria-pressed="true"], .steps [aria-pressed="true"], .list .row[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
 .steps { gap: 6px; }
+.steps [data-play] { font-family: inherit; background: var(--accent-soft); color: var(--ink); border-color: transparent; }
 .steps button { padding: 5px 10px; min-width: 36px; min-height: 34px; font-weight: 600; }
 .feedback > div { border-radius: 8px; padding: 6px 10px; background: color-mix(in srgb, var(--destructive) 10%, transparent); }
 .feedback [data-result="correct"] { background: color-mix(in srgb, var(--signal-success) 13%, transparent); }
@@ -99,6 +103,9 @@
 .detail { border-left: var(--line); padding: 8px 0 12px 24px; text-align: center; }
 .detail > .hint { margin: 10px 0 16px; }
 .detail .net { width: min(94%, 280px); gap: 2px; }
+.detail .diagrams > div[data-expanded="false"] { max-width: 248px; }
+.diagrams > div[data-expanded="true"] { grid-column: span 2; width: min(100%, 416px); max-width: none; }
+.diagrams > div[data-expanded="true"] + div { display: none; }
 .detail .base { justify-content: center; }
 .detail .method { margin-left: 0; }
 .paths { display: grid; grid-template-columns: 1fr 1fr; padding: 16px 0; gap: 12px; margin: 18px auto 0; border-block: var(--line); }
@@ -110,6 +117,10 @@
   .filters label { flex-basis: 25%; }
   .page { padding: 20px 14px 36px; }
   .panel { padding: 16px; }
+}
+@media (max-width: 760px) {
+  .diagrams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 4px; }
+  .diagrams > div:nth-child(3) { grid-column: 1 / -1; border-left: 0; }
 }
 @media (max-width: 610px) {
   .page { padding: 14px 10px 32px; }
@@ -127,9 +138,9 @@
   .method { font-size: 12px; }
   .method strong { padding: 3px 6px; }
   .problem { padding-bottom: 10px; }
-  .diagrams { grid-template-columns: 1fr; gap: 12px; margin: 12px 0; }
+  .diagrams { margin: 12px 0; }
   .diagrams > div + div { border-left: 0; }
-  .net { width: min(100%, 272px); gap: 2px; margin-top: 6px; }
+  .net { width: min(100%, 272px); gap: 2px; }
   .diagrams h2 { font-size: 13px; }
   .actions, .targets, .answers { gap: 6px; }
   .answers { padding: 10px 0; }
@@ -139,9 +150,7 @@
   .targets button { padding: 4px 8px; gap: 4px; }
   .targets code { font-size: 13px; }
   .list { grid-template-columns: 1fr; }
-  .detail .diagrams { grid-template-columns: 1fr 1fr; gap: 4px; }
-  .detail .net { width: 100%; }
-  .detail .net b { box-shadow: 0 0 0 1px #fff; font-size: 5.6cqw; width: 8cqw; height: 8cqw; }
+  .diagrams > div:nth-child(2) .net b { box-shadow: 0 0 0 1px #fff; font-size: 5.6cqw; width: 8cqw; height: 8cqw; }
   .paths { gap: 8px; font-size: 12px; }
   .paths > div { gap: 4px; flex-wrap: wrap; }
 }

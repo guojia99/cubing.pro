@@ -1,0 +1,23 @@
+.viewer { min-width: 0; width: min(100%, 280px); justify-self: center; container-type: inline-size; }
+.viewer h2 { position: relative; padding-inline: 24px; width: fit-content; margin-inline: auto; }
+.viewer .zoom { position: absolute; inset-block-start: 50%; inset-inline-end: 0; transform: translateY(-50%); width: 26px; height: 30px; color: var(--ink); }
+.viewer .zoom:hover { background: var(--accent-soft); }
+.stage { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: 10px; }
+.stage:active { cursor: grabbing; }
+.stage:focus-visible { outline: 3px solid var(--ring); outline-offset: -2px; }
+.stage::before {
+  content: ""; position: absolute; inset: 87% 12% 0; border-radius: 50%;
+  background: radial-gradient(ellipse, #10253426, transparent 68%);
+}
+.stage svg { position: relative; display: block; width: 100%; pointer-events: none; }
+.stage circle { fill: #142c40; }
+.stage text { fill: white; font: 700 24px/1 system-ui; }
+.guide text { font: 600 17px/1 monospace; }
+.mark circle { stroke: white; stroke-width: 2.5; }
+.controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0 10px; color: var(--muted-foreground); font-size: 12px; }
+.controls button { color: var(--ink); padding: 4px 2px; }
+.controls button:hover { text-decoration: underline; }
+@container (max-width: 220px) {
+  .controls span { display: none; }
+  .mark text { font-size: 27px; }
+}
