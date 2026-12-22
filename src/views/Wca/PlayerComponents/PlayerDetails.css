@@ -17,11 +17,6 @@
   border-radius: inherit;
 }
 
-.wca-player-container .header-section {
-  text-align: center;
-  padding: 8px 0;
-}
-
 .wca-player-container .ant-table {
   font-size: 16px;
 }
@@ -55,13 +50,5 @@
   }
   .wca-player-container .ant-table {
     font-size: 13px;
-  }
-  .wca-player-container .header-section .ant-avatar {
-    width: 72px !important;
-    height: 72px !important;
-    line-height: 72px !important;
-  }
-  .wca-player-container .header-section .ant-typography {
-    font-size: 18px !important;
   }
 }

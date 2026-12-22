@@ -409,6 +409,7 @@ interface PersonalRecord {
   event_id: string;
   best: number;
   world_rank: number;
+  world_count?: number;
   continent_rank: number;
   country_rank: number;
 }

@@ -6,16 +6,18 @@ import { useIntl } from '@/hooks/useIntlMessage';
 import './PlayerDetails.css';
 import { getCountryDisplayName } from '@/views/Wca/PlayerComponents/region/all_contiry';
 import { translateWcaPuzzleExtra as extra } from '@/i18n/messages/wca-puzzle-extra';
-import { WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
+import PlayerRating from './PlayerRating';
+import type { WCACompetition, WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
 
 interface WCAPlayerDetailsProps {
   wcaProfile: WcaProfile;
   wcaResults: WCAResult[];
+  comps: WCACompetition[];
 }
 
 const { Text } = Typography;
 
-const WCAPlayerDetails: React.FC<WCAPlayerDetailsProps> = ({ wcaProfile, wcaResults }) => {
+const WCAPlayerDetails: React.FC<WCAPlayerDetailsProps> = ({ wcaProfile, wcaResults, comps }) => {
   const intl = useIntl();
 
   // 计算总复原次数（有 single 或 average 都计数一次）
@@ -167,14 +169,18 @@ const WCAPlayerDetails: React.FC<WCAPlayerDetailsProps> = ({ wcaProfile, wcaResu
         style={{ width: '100%', margin: '0 auto', borderRadius: 'var(--radius-card)' }}
         variant="borderless"
       >
-        {/* 头像与姓名 */}
-        <div className="header-section">
-          <Avatar
-            src={wcaProfile.thumb_url}
-            alt={intl.formatMessage({ id: 'wca.playerDetails.avatarAlt' }, { name: wcaProfile.name })}
-            size={100}
-          />
-          <PageHeader eyebrow={wcaProfile.wcaId} title={displayName} />
+        <div className="player-rating-layout">
+          <div className="player-rating-identity">
+            <Avatar
+              src={wcaProfile.thumb_url}
+              alt={intl.formatMessage({ id: 'wca.playerDetails.avatarAlt' }, { name: wcaProfile.name })}
+              size={124}
+            >
+              {displayName.slice(0, 1)}
+            </Avatar>
+            <PageHeader eyebrow={wcaProfile.wcaId} title={displayName} />
+          </div>
+          <PlayerRating profile={wcaProfile} results={wcaResults} competitions={comps} />
         </div>
 
         <Divider style={{ margin: '16px 0' }} />

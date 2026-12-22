@@ -19,6 +19,16 @@ const contentTypes = {
   ".css": "text/css", ".svg": "image/svg+xml",
 };
 
+async function serveAsset(route, path) {
+  // Mirror the production HTML fallback. A missing .txt stays missing.
+  const asset = path === playerPath ? "/wca/player/__dynamic__/index.html" : path;
+  const file = resolve(dist, "." + (asset.endsWith("/") ? `${asset}index.html` : asset));
+  if (!file.startsWith(dist + sep)) return route.fulfill({ status: 404 });
+  const body = await readFile(file).catch(() => null);
+  if (!body) return route.fulfill({ status: 404 });
+  return route.fulfill({ contentType: contentTypes[extname(file)], body });
+}
+
 test("static WCA player links and tabs never request per-player route data", { timeout: 45_000 }, async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.WCA_PLAYER_CHROMIUM_EXECUTABLE });
   t.after(() => browser.close());
@@ -53,13 +63,7 @@ test("static WCA player links and tabs never request per-player route data", { t
     if (path.startsWith("/wca/player/") && path.endsWith(".txt")) routeDataRequests.push(path);
     const isPlayerPage = path === playerPath;
     if (isPlayerPage) playerDocuments++;
-    // Mirror the production HTML fallback. A missing .txt stays missing.
-    const asset = isPlayerPage ? "/wca/player/__dynamic__/index.html" : path;
-    const file = resolve(dist, "." + (asset.endsWith("/") ? `${asset}index.html` : asset));
-    if (!file.startsWith(dist + sep)) return route.fulfill({ status: 404 });
-    const body = await readFile(file).catch(() => null);
-    if (!body) return route.fulfill({ status: 404 });
-    return route.fulfill({ contentType: contentTypes[extname(file)], body });
+    return serveAsset(route, path);
   });
 
   const page = await context.newPage();
@@ -88,6 +92,7 @@ test("static WCA player links and tabs never request per-player route data", { t
   assert.equal(playerDocuments, 1, "opening a player loads one document");
   assert.equal(profileRequests, 1, "the HTML fallback loads the real player's profile once");
 
+  assert.deepEqual(await page.locator(".rating-row .rating-grade").allTextContents(), Array(8).fill("—"));
   await competitions.click();
   await page.waitForURL(`${origin}${playerPath}?tab=competitions`);
   assert.equal(await competitions.getAttribute("aria-selected"), "true");
@@ -110,5 +115,136 @@ test("static WCA player links and tabs never request per-player route data", { t
   assert.equal(await thanksLink.getAttribute("href"), playerPath);
   await page.waitForLoadState("networkidle");
   assert.deepEqual(routeDataRequests, [], "the home page acknowledgment link does not prefetch player route data");
+  assert.deepEqual(errors, []);
+});
+
+function ratingFixture() {
+  const pb = (best, world_rank, world_count = 10000) => ({ best, world_rank, world_count, country_rank: 3, continent_rank: 8 });
+  const personal_records = {
+    333: { single: pb(582, 15, 220000), average: pb(827, 3000, 180000) },
+    222: { single: pb(155, 720), average: pb(310, 440) },
+    444: { single: pb(2300, 1) }, 555: { single: pb(5430, 20) }, 666: { single: pb(15100, 750) },
+    '333oh': { single: pb(1320, 1120), average: pb(1820, 2130) },
+    '333bf': { single: pb(5560, 840), average: null }, '333fm': { single: pb(29, 500), average: pb(3067, 425) },
+    clock: { single: pb(930, 5000) }, minx: { single: pb(6700, 950) }, pyram: { single: pb(320, 980) },
+  };
+  const player = { ...profile, name: 'Xiaochuan Lin (林晓川)', personal_records, competition_count: 16 };
+  const competitions = Array.from({ length: 16 }, (_, i) => {
+    const date = new Date(Date.now() - (16 - i) * 38 * 86400000).toISOString().slice(0, 10);
+    return { id: `Example${i}`, name: `Example ${i}`, start_date: date, end_date: date, country_iso2: 'CN', event_ids: ['333'] };
+  });
+  const results = competitions.map((competition, i) => ({
+    id: i, competition_id: competition.id, competition_name: competition.name, event_id: '333', round_type_id: 'f',
+    best: 720, average: [908, 899, 890, 902, 867, 870][i % 6], attempts: [720, 860, 902, 910, i % 4 ? 965 : -1],
+    pos: i % 5 === 0 ? 1 : 4, format_id: 'a', regional_single_record: '', regional_average_record: '',
+  }));
+  return { player, competitions, results };
+}
+
+test('player radar switches locally, shows rating evidence and fits mobile screens', { timeout: 45_000 }, async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.WCA_PLAYER_CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
+  const { player, competitions, results } = ratingFixture();
+  const apiRequests = [];
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    const api = url.pathname.split('/v3/cube-api/')[1];
+    if (api) {
+      let json = { data: [] };
+      if (api.startsWith(`wca/player/${id}`)) apiRequests.push(api);
+      if (api === `wca/player/${id}`) json = player;
+      if (api === `wca/player/${id}/competitions`) json = competitions;
+      if (api === `wca/player/${id}/results`) json = results;
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json });
+    }
+    if (url.hostname === 'www.worldcubeassociation.org') return route.fulfill({ json: { person: {} } });
+    if (url.origin !== origin) return route.abort();
+    return serveAsset(route, decodeURIComponent(url.pathname));
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const url = `${origin}${playerPath}?from=ranking#wca`;
+  const card = page.locator('.wca-player-container');
+  const modal = page.getByRole('dialog');
+  const rows = page.locator('.rating-row');
+  const axes = page.locator('.rating-axis');
+  const switcher = page.locator('.rating-toolbar .toggle-option');
+  await page.addInitScript(() => {
+    localStorage.setItem('cubing_pro_locale', 'zh-CN');
+    localStorage.setItem('cubing-pro-theme', window.innerWidth < 600 ? 'dark' : 'light');
+  });
+  await page.goto(url);
+  await card.waitFor();
+  assert.equal(await axes.count(), 8);
+  assert.equal(await rows.count(), 8);
+  assert.equal(await rows.first().locator('.rating-grade').textContent(), 'SSS+');
+  const initialRequests = [...apiRequests];
+  await rows.nth(1).hover();
+  await page.getByRole('tooltip').filter({ hasText: '1.6667%' }).waitFor();
+  await rows.nth(1).click();
+  assert.match(await modal.innerText(), /1,800/);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await switcher.last().click();
+  assert.equal(await axes.count(), 7);
+  assert.equal(await rows.count(), 7);
+  assert.equal(await rows.nth(2).locator('.rating-grade').textContent(), 'A-');
+  await axes.nth(2).click();
+  assert.equal(await modal.locator('.rating-member').count(), 4);
+  const details = await modal.innerText();
+  assert.match(details, /16.75/);
+  assert.match(details, /3\/4/);
+  assert.match(details, /0.25/);
+  assert.match(details, /7.5%/);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await page.locator('.rating-help').click();
+  await modal.getByText(/Cubing Pro 自定义评级/).waitFor();
+  assert.equal(await modal.locator('td').count(), 27);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await switcher.first().click();
+  assert.equal(page.url(), url);
+  assert.deepEqual(apiRequests, initialRequests);
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.reload();
+  await card.waitFor();
+  await page.locator('html.dark').waitFor();
+  for (const view of [0, 1]) {
+    await switcher.nth(view).click();
+    const { chart, bars, viewport, width } = await page.evaluate(() => ({
+      chart: document.querySelector('.rating-chart').getBoundingClientRect().bottom,
+      bars: document.querySelector('.rating-bars').getBoundingClientRect().top,
+      viewport: window.innerWidth, width: document.documentElement.scrollWidth,
+    }));
+    assert.ok(chart <= bars);
+    assert.equal(width, viewport);
+  }
+  await rows.nth(5).click();
+  assert.match(await modal.innerText(), /30\.67/);
+
+  // Older snapshots may omit counts, and a new competitor may have no attempt data yet.
+  player.personal_records = { 333: { single: { best: 582, world_rank: 1 }, average: { best: 827, world_rank: 2 } } };
+  player.competition_count = 1;
+  competitions.splice(1);
+  results.splice(1);
+  results[0].attempts = null;
+  await page.reload();
+  await card.waitFor();
+  assert.deepEqual((await rows.locator('.rating-grade').allTextContents()).slice(0, 5), ['SSS+', '—', 'F', '—', '—']);
+  await rows.first().click();
+  await modal.getByText('已达最高等级').waitFor();
+  assert.equal(await modal.locator('.rating-cutoff').count(), 0);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await rows.nth(1).click();
+  await modal.getByText('榜单数据不足，暂不评级').waitFor();
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await rows.nth(2).click();
+  await modal.getByText('升至 E- 还需 1 个项目').waitFor();
   assert.deepEqual(errors, []);
 });

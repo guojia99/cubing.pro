@@ -77,9 +77,9 @@ export function WcaPlayerView() {
         }
 
         setWcaProfile(profileRes);
-        setComps(compsRes);
-        setWcaResults(resultsRes);
-        setWcaRankTimer(rankTimers);
+        setComps(compsRes ?? []);
+        setWcaResults((resultsRes ?? []).map(row => row.attempts ? row : { ...row, attempts: [] }));
+        setWcaRankTimer(rankTimers ?? []);
         setIs404(false);
 
         void apiGetWCAPersonProfile(wcaId)
@@ -144,7 +144,7 @@ export function WcaPlayerView() {
     >
       <Row gutter={[0, 24]}>
         <Col xs={24} sm={24} md={24} lg={24}>
-          <WCAPlayerDetails wcaProfile={wcaProfile} wcaResults={wcaResults} />
+          <WCAPlayerDetails wcaProfile={wcaProfile} wcaResults={wcaResults} comps={comps} />
         </Col>
         <Col xs={24} sm={24} md={24} lg={24}>
           <WCAPlayerResultTable wcaProfile={wcaProfile} wcaResults={wcaResults} />
