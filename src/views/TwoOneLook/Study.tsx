@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { FiChevronDown, FiChevronLeft, FiChevronRight, FiPlay } from "react-icons/fi";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FiChevronDown, FiChevronLeft, FiChevronRight, FiColumns, FiGrid, FiPlay } from "react-icons/fi";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { CubeModel } from "../TwoSolver/engine/state";
 import type { MethodData, MethodId } from "../TwoSolver/engine/types";
@@ -82,17 +82,57 @@ function Detail({ model, alg, target, train, visible }: Props & { alg: string; t
 type Card = { alg: string; description: string };
 type NavigationProps = { model: CubeModel; target: StudyCase | null; cards: Card[]; selected: number; select: (index: number) => void };
 
-function PatternNavigation({ model, target, cards, selected, select }: NavigationProps) {
+const PatternThumbnail = memo(function PatternThumbnail({ model, target, alg }: Pick<NavigationProps, "model" | "target"> & { alg: string }) {
+  const start = studyExample(model, alg, target).frames[0];
+  return <Thumbnail stickers={model.stickers(start)} />;
+});
+
+const PatternGrid = memo(function PatternGrid({ model, target, cards, selected, select }: NavigationProps) {
+  const { t } = useI18n();
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = grid.current!;
+    const item = list.children[selected] as HTMLElement;
+    // Keep the focus ring in view on jumps and column changes without scrolling the page.
+    function reveal() {
+      const padding = parseFloat(getComputedStyle(list).paddingTop);
+      const top = item.offsetTop - padding;
+      const bottom = item.offsetTop + item.offsetHeight + padding;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    }
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [cards, selected]);
+
+  return <div ref={grid} className={styles.patternGrid} role="radiogroup" aria-label={t("look.choose")}>
+    {cards.map(({ alg, description }, index) =>
+      <label className={styles.tile} key={alg}>
+        <input type="radio" name="study-pattern" value={alg} checked={index === selected} onChange={() => select(index)} />
+        <PatternThumbnail model={model} target={target} alg={alg} />
+        <small><b>{index + 1}</b> {description}</small>
+        <code>{alg}</code>
+      </label>)}
+  </div>;
+});
+
+function PatternNavigation({ model, target, cards, selected, select, showAll, setShowAll }: NavigationProps & {
+  showAll: boolean; setShowAll: (show: boolean) => void;
+}) {
   const { t, tf } = useI18n();
   const count = cards.length;
   const options = useMemo(() => cards.map(({ alg, description }, i) =>
     <option key={alg} value={alg}>{`${i + 1}. ${alg} · ${description}`}</option>), [cards]);
+  const chooser = <select aria-label={t("look.choose")} data-pattern-select="" value={cards[selected].alg}
+    onChange={e => select(e.currentTarget.selectedIndex)}>{options}</select>;
+  const position = `${selected + 1} / ${tf("look.results", { count })}`;
 
   function preview(index: number, title: string) {
     const { alg, description } = cards[index];
-    const start = studyExample(model, alg, target).frames[0];
     return <>
-      <Thumbnail stickers={model.stickers(start)} />
+      <PatternThumbnail model={model} target={target} alg={alg} />
       <span className={styles.summary}>
         <span>
           {title}
@@ -116,17 +156,27 @@ function PatternNavigation({ model, target, cards, selected, select }: Navigatio
     </button>;
   }
 
-  return <nav className={styles.deck} aria-label={t("look.study")}>
-    {neighbor("previous")}
-    <label className={styles.current}>
-      <span className={styles.selection} aria-live="polite" aria-atomic="true">
-        {preview(selected, `${selected + 1} / ${tf("look.results", { count })}`)}
-      </span>
-      <select aria-label={t("look.choose")} data-pattern-select="" value={cards[selected].alg}
-        onChange={e => select(e.currentTarget.selectedIndex)}>{options}</select>
-    </label>
-    {neighbor("next")}
-  </nav>;
+  return <>
+    <div className={styles.patternBar}>
+      <div className={styles.tabs}>
+        <button type="button" aria-pressed={showAll} onClick={() => setShowAll(true)}><FiGrid />{t("look.allPatterns")}</button>
+        <button type="button" aria-pressed={!showAll} onClick={() => setShowAll(false)}><FiColumns />{t("look.nearbyPatterns")}</button>
+      </div>
+      {showAll && <label className={styles.jump}>
+        <span aria-live="polite" aria-atomic="true">{position} <code>{cards[selected].alg}</code></span>
+        <FiChevronDown />{chooser}
+      </label>}
+    </div>
+    {showAll ? <PatternGrid model={model} target={target} cards={cards} selected={selected} select={select} /> :
+      <nav className={styles.deck} aria-label={t("look.study")}>
+        {neighbor("previous")}
+        <label className={styles.current}>
+          <span className={styles.selection} aria-live="polite" aria-atomic="true">{preview(selected, position)}</span>
+          {chooser}
+        </label>
+        {neighbor("next")}
+      </nav>}
+  </>;
 }
 
 export default function Study({ model, train, visible }: Props) {
@@ -139,6 +189,7 @@ export default function Study({ model, train, visible }: Props) {
   const subset = subsets?.find(group => group.name === subsetName) ?? subsets?.[0];
   const target = subset?.cases.find(item => item.number === caseNumber) ?? subset?.cases[0] ?? null;
   const [selected, setSelected] = useState(0);
+  const [showAll, setShowAll] = useState(true);
   const cards = useMemo(() => {
     const query = normalize(filters.query);
     return all.filter(p => (!filters.group || p.group === filters.group) && (!filters.length || String(p.moves) === filters.length)
@@ -189,7 +240,8 @@ export default function Study({ model, train, visible }: Props) {
       {subsets === null ? <>{t("look.caseError")} <button type="button" className={styles.btn} onClick={retry}>{t("two.main.retry")}</button></>
         : tf("two.engine.progress.loading", { method })}
     </div> : current ? <>
-      {visible && <PatternNavigation model={model} target={target} cards={cards} selected={selected} select={setSelected} />}
+      {visible && <PatternNavigation model={model} target={target} cards={cards} selected={selected} select={setSelected}
+        showAll={showAll} setShowAll={setShowAll} />}
       <Detail key={`${target?.name}:${current.alg}`} alg={current.alg} model={model} target={target} train={train} visible={visible} />
     </> : <div className={styles.loading} role="status">
       {t("look.noMatches")}

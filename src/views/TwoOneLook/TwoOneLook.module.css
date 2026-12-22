@@ -135,6 +135,32 @@
 .goalFields:has([data-study-subset]) { flex: 3 1 394px; grid-template-columns: 1.25fr 2fr 1fr; }
 .studyFilters label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .studyFilters .mirrors { flex: 0 0 auto; }
+.patternBar, .jump, .jump > span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.patternBar { justify-content: space-between; margin-bottom: 10px; }
+.patternBar .tabs { width: auto; order: 0; gap: 2px; padding: 3px; }
+.patternBar .tabs button { font-size: 13px; padding: 6px 12px; }
+.jump {
+  position: relative; flex-wrap: nowrap; color: var(--ink); font-size: 13px; padding: 6px 8px;
+  border-radius: 8px; font-variant-numeric: tabular-nums;
+}
+.jump:hover { background: var(--accent-soft); }
+.jump code { font-weight: 650; font-size: 15px; }
+.patternGrid {
+  position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  max-height: clamp(210px, 32vh, 294px); overflow-y: auto; padding: 4px; margin: -4px -4px 10px;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.tile {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; align-items: center; align-content: center;
+  position: relative; border: var(--line); border-radius: 10px; background: var(--card); padding: 10px 12px;
+}
+.tile:hover { border-color: var(--accent); }
+.tile:has(:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.tile .thumbnail { grid-row: span 2; width: 54px; }
+.tile small { color: var(--muted-foreground); font-size: 12px; line-height: 1.35; }
+.tile b { font-variant-numeric: tabular-nums; color: var(--ink); margin-right: 6px; }
+.tile code { font-size: 16px; font-weight: 650; line-height: 1.3; }
+.tile:has(:checked) code { color: var(--ink); }
 .deck {
   display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 12px; padding-block: 8px 14px; margin-top: -8px;
   background: var(--background); position: sticky; top: var(--header-height); z-index: 3;
@@ -149,8 +175,8 @@
 .neighbor > svg:not(.thumbnail) { font-size: 20px; }
 .current { position: relative; background: var(--accent-soft); border-color: var(--accent); padding-inline: 16px; }
 .selection { width: 100%; }
-.current select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
-.current:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+.current select, .jump select, .tile input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+:is(.current, .jump, .tile):has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
 .dropLabel { gap: 3px; flex-shrink: 0; font-size: 13px; }
 .current:hover .dropLabel { text-decoration: underline; }
 .summary {
@@ -199,6 +225,7 @@
 }
 @media (max-width: 940px) {
   .goalFields:has([data-study-subset]) { flex-basis: 100%; }
+  .patternGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 855px) {
   .filters label { flex-basis: 25%; }
@@ -262,6 +289,17 @@
   .actions svg { display: none; }
   .targets button { padding: 4px 8px; gap: 4px; }
   .targets code { font-size: 13px; }
+  .patternBar { gap: 4px; margin-bottom: 8px; }
+  .patternBar .tabs { width: 100%; }
+  .patternBar .tabs button { padding: 6px 8px; }
+  .jump { width: 100%; padding: 4px; font-size: 12px; }
+  .jump > span { flex: 1; justify-content: space-between; }
+  .jump code, .tile code { font-size: 13px; }
+  .patternGrid { gap: 6px; max-height: clamp(188px, 34vh, 264px); }
+  .tile { padding: 7px; gap: 4px 6px; }
+  .tile .thumbnail { grid-row: 1; width: 38px; }
+  .tile small { grid-column: 1 / -1; grid-row: 2; font-size: 11px; }
+  .tile b { margin-right: 3px; }
   .deck { gap: 6px; }
   .deck .neighbor { gap: 4px; padding: 6px; min-height: 56px; }
   .neighbor .thumbnail { display: none; }
@@ -284,5 +322,7 @@
 }
 @media (max-width: 360px) {
   .header h1 { font-size: 20px; }
+  .jump { gap: 4px; padding-inline: 0; }
+  .jump > span { gap: 4px; }
   .current .thumbnail { display: none; }
 }

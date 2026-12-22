@@ -18,6 +18,8 @@ const messages = {
   "look.recent": ["最近练习", "Recent attempts", "直近の練習", "最近練習", "최근 연습", "Essais récents", "Intentos recientes"],
   "look.study": ["定式表", "Pattern library", "手順一覧", "定式表", "공식 목록", "Fiches de cas", "Tabla de casos"],
   "look.choose": ["选择定式", "Select pattern", "手順を選択", "選擇定式", "공식 선택", "Choisir un cas", "Elegir caso"],
+  "look.allPatterns": ["全部定式", "All patterns", "全手順", "全部定式", "전체 공식", "Tous les cas", "Todos los casos"],
+  "look.nearbyPatterns": ["相邻定式", "Nearby patterns", "前後の手順", "相鄰定式", "인접 공식", "Cas voisins", "Casos cercanos"],
   "look.noMatches": ["没有符合条件的定式", "No matching patterns", "該当する手順はありません", "搵唔到符合條件嘅定式", "조건에 맞는 공식이 없습니다", "Aucun cas correspondant", "No hay casos que coincidan"],
   "look.length": ["做底步数", "Base moves", "手数", "做底步數", "밑면 수순", "Coups de base", "Giros de base"],
   "look.mode": ["预判内容", "Predict", "予測対象", "預判內容", "예측 대상", "À prévoir", "Predicción"],

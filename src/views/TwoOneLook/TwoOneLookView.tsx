@@ -77,7 +77,7 @@ export default function TwoOneLookView() {
   function update(patch: Partial<Settings>) {
     setRequest({ settings: { ...settings, ...patch } });
   }
-  return <main className={styles.page}>
+  return <main className={styles.page} data-two-one-look="">
     <header className={styles.header}>
       <h1>{t("shell.route.tool-two-one-look")}</h1>
       <div className={styles.tabs}>

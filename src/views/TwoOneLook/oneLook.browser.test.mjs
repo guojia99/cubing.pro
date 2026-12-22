@@ -10,10 +10,11 @@ const browser = await engine.launch();
 const page = await browser.newPage({ hasTouch: true, viewport: { width: 1280, height: 920 } });
 const errors = [];
 page.on("pageerror", err => errors.push(err.message));
-const main = page.locator("main").filter({ has: page.locator("[data-mode]") }).last();
+const main = page.locator("[data-two-one-look]");
 const round = main.locator("[data-round]");
 const table = main.locator("[data-study]");
 const chooser = table.getByRole("combobox", { name: "选择定式" });
+const options = () => chooser.locator("option").evaluateAll(list => list.map(o => o.value));
 const previous = table.locator('[data-direction="previous"]');
 const next = table.locator('[data-direction="next"]');
 async function ready() {
@@ -166,6 +167,75 @@ async function chooseCase(method, subset, number) {
   await table.locator("[data-study-detail]").waitFor();
 }
 
+async function checkPatternGrid() {
+  const grid = table.getByRole("radiogroup", { name: "选择定式" });
+  const tiles = grid.locator('input[type="radio"]');
+  const detail = table.locator("[data-study-detail]");
+  async function checkSelection(alg) {
+    assert.equal(await chooser.inputValue(), alg);
+    assert.equal(await detail.getAttribute("data-study-detail"), alg);
+    assert.equal(await grid.locator(":checked").inputValue(), alg);
+    assert.ok(await grid.evaluate(list => {
+      const tile = list.querySelector(":checked").parentElement.getBoundingClientRect();
+      const bounds = list.getBoundingClientRect();
+      return tile.top >= bounds.top - 1 && tile.bottom <= bounds.bottom + 1;
+    }), "Selected pattern is visible within the list");
+    assert.equal(await overflow(), 0);
+  }
+  assert.ok(await table.getByRole("button", { name: "全部定式", pressed: true }).isVisible());
+  const all = await options();
+  assert.equal(all.length, 430);
+  assert.deepEqual(await grid.locator("code").allTextContents(), all);
+  await checkSelection(all[0]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await chooser.selectOption(all.at(-1));
+  await checkSelection(all.at(-1));
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await checkSelection(all.at(-1));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkSelection(all.at(-1));
+  await select("group", "twisted");
+  await chooseCase("CLL", "Anti-Sune", 1);
+  const filtered = await options();
+  assert.equal(filtered.length, 6);
+  assert.deepEqual(await grid.locator("code").allTextContents(), filtered);
+  await checkSelection(filtered[0]);
+  assert.ok(await grid.evaluate(list => list.scrollHeight <= list.clientHeight));
+  await page.setViewportSize({ width: 1280, height: 920 });
+  assert.ok(await grid.evaluate(list => list.scrollHeight <= list.clientHeight));
+  await tiles.nth(2).check();
+  await checkSelection(filtered[2]);
+  await tiles.nth(2).press("ArrowRight");
+  await checkSelection(filtered[3]);
+  assert.equal(await goal(), "CLL Anti-Sune 1");
+  await checkCube(table, 0, 4);
+  await steps(table).nth(1).click();
+  await click("相邻定式");
+  await checkCards(filtered[2], filtered[3], filtered[4]);
+  await checkCube(table, 1, 4);
+  await next.click();
+  await click("全部定式");
+  await checkSelection(filtered[4]);
+  await checkCube(table, 0, 4);
+  const preview = grid.locator("svg").nth(4);
+  const original = await preview.innerHTML();
+  await select("study-case", "2");
+  await checkSelection(filtered[4]);
+  assert.notEqual(await preview.innerHTML(), original);
+  await table.getByRole("checkbox").uncheck();
+  assert.equal(await tiles.count(), 4);
+  await table.getByRole("searchbox").fill(filtered[0]);
+  assert.equal(await tiles.count(), 1);
+  await checkSelection(filtered[0]);
+  await table.getByRole("searchbox").fill("ZZZ");
+  assert.equal(await grid.or(detail).count(), 0);
+  await click("重置筛选");
+  await chooseCase("solved");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkSelection(all[0]);
+  await click("相邻定式");
+}
+
 async function checkGoals() {
   assert.equal(await goal(), "solved");
   assert.equal(await table.locator("[data-study-method] option").count(), 16);
@@ -235,7 +305,6 @@ async function checkGoals() {
 async function checkNavigation() {
   const search = table.getByRole("searchbox");
   const mirrors = table.getByRole("checkbox");
-  const options = () => chooser.locator("option").evaluateAll(list => list.map(o => o.value));
   await page.setViewportSize({ width: 1280, height: 920 });
   const all = await options();
   assert.equal(all.length, 430);
@@ -554,6 +623,7 @@ try {
   await answer(/^LS[1-9]$/, [5, 6], 4, "position");
   await click("定式表");
   assert.ok((await table.innerText()).includes("430 条定式"));
+  await checkPatternGrid();
   await checkGoals();
   await checkNavigation();
   await checkRoutes("R U R'");
@@ -622,7 +692,7 @@ try {
   await freeTimer();
   await switchTrainers();
   assert.deepEqual(errors, []);
-  console.log("Verified solved and numbered case targets, catalog retry, trainer navigation, free timing, six colors, manual moves, history, card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
+  console.log("Verified solved and numbered case targets, catalog retry, trainer navigation, free timing, six colors, manual moves, history, full grid, adjacent cards, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
 } finally {
   await browser.close();
 }

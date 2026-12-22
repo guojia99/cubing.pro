@@ -45,6 +45,17 @@ for (const segments of manifest.paths) {
 if (missing.length) throw new Error(`Algorithm export is incomplete: ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ` (and ${missing.length - 10} more)` : ""}`);
 console.log(`Verified ${manifest.paths.length} algorithm routes from ${manifest.apiBase}.`);
 
+// Direct visits use the HTML, while Next links load the route payload. Both
+// can return HTTP 200 for an unimplemented route, even with the right title.
+const oneLookPath = "/tools/one-look/222";
+for (const file of ["index.html", "index.txt"]) {
+  const content = readFileSync(path.join(distDir, oneLookPath, file), "utf8");
+  if (!content.includes(oneLookPath) || content.includes("PlaceholderPage") ||
+      (file === "index.html" && !content.includes("data-two-one-look"))) {
+    throw new Error(`Invalid one-look trainer export: ${oneLookPath}/${file}`);
+  }
+}
+
 const nginxLines = [
   "# cubing.pro 静态导出：动态 ID 路由回退到占位页（每种路由仅构建 __dynamic__ 一份 HTML）",
   "# 将本片段 include 到 server { } 内、通用 location / 之前",

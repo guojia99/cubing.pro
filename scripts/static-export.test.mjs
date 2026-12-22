@@ -31,6 +31,8 @@ function fixture(t) {
   const root = mkdtempSync(path.join(tmpdir(), "cubing-static-export-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   write(root, pagePath, originalPage);
+  write(root, "dist/tools/one-look/222/index.html", '<meta content="/tools/one-look/222"><main data-two-one-look=""></main>');
+  write(root, "dist/tools/one-look/222/index.txt", '{"content":"/tools/one-look/222"}');
   return root;
 }
 
@@ -115,6 +117,19 @@ test("post verifies every manifest route including LS1 before writing nginx fall
   }
   assert.equal(snippet.includes("/algs/"), false);
 });
+
+for (const file of ["index.html", "index.txt"]) {
+  test(`post rejects a placeholder exported for the one-look trainer in ${file}`, (t) => {
+    const root = fixture(t);
+    writeManifest(root);
+    routes.forEach((segments) => writeRoute(root, segments));
+    write(root, `dist/tools/one-look/222/${file}`, file === "index.html"
+      ? '<meta content="/tools/one-look/222"><h1>二阶做底预判器</h1>'
+      : '["PlaceholderPage",{"content":"/tools/one-look/222"}]');
+    assertFailure(run(root, "post-static-export.mjs"), /Invalid one-look trainer export/);
+    assert.equal(existsSync(path.join(root, snippetPath)), false);
+  });
+}
 
 test("post rejects a missing LS1 directory even when PLL is complete", (t) => {
   const root = fixture(t);

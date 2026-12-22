@@ -21,6 +21,7 @@ const DEDICATED_PATHS = new Set([
   "settings",
   "auth/callback",
   "user/profile",
+  "tools/one-look/222",
   "competition",
 ]);
 

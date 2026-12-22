@@ -70,6 +70,12 @@ afterEach(() => {
   }
 });
 
+test("the standalone one-look page is excluded from catch-all exports", () => {
+  const paths = getCatchAllStaticParams().map(({ path }) => path.join("/"));
+  assert.ok(paths.includes("tools/solver/222"));
+  assert.ok(!paths.includes("tools/one-look/222"));
+});
+
 test("each build fetches fresh paths with no-store and a 15 second deadline, including new LS1", async () => {
   const first = await getAllCatchAllStaticParams();
   assert.ok(first.some(({ path }) => path.join("/") === "algs/333/PLL"));

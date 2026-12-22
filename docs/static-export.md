@@ -32,6 +32,7 @@ npm run build:static
 ### 固定与可枚举路由
 
 - 构建时会为**无** `:param` 的路由生成 HTML（见 `src/lib/staticExportPaths.ts`）。
+- 二阶做底预判器 `/tools/one-look/222/` 由独立页面导出。构建后会检查直接访问使用的 `index.html` 和站内跳转使用的 `index.txt`，发现占位页时构建失败。
 - 以下路由在构建时**全量预生成**（数据来自构建时 API），**不需要** `__dynamic__` 占位：
   - `/algs/:cube/:class` — 每次构建使用 `cache: no-store` 请求最新 `/public/algorithm/`，不复用 Next 的持久请求缓存
 - 路径段使用**原始中文/明文**生成目录名（勿 `encodeURIComponent`），与浏览器地址栏一致。
