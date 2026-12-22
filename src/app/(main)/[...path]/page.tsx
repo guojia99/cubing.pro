@@ -42,6 +42,7 @@ import { SQ1DrawView } from "@/views/DrawTools/SQ1DrawView";
 import { FloppyReductionView } from "@/views/FloppyReduction/FloppyReductionView";
 import { CspPracticeView } from "@/views/CspPractice/CspPracticeView";
 import TwoSolverView from "@/views/TwoSolver/TwoSolverView";
+import TwoOneLookView from "@/views/TwoOneLook/TwoOneLookView";
 import F2LSolverView from "@/views/F2LSolver/F2LSolverView";
 import { TeamMatchView } from "@/views/TeamMatch/TeamMatchView";
 import { ChangelogPageView } from "@/views/Changelog/ChangelogPageView";
@@ -165,6 +166,8 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <CspPracticeView />;
     case "tool-two-solver":
       return <TwoSolverView />;
+    case "tool-two-one-look":
+      return <TwoOneLookView />;
     case "tool-f2l-solver":
       return <F2LSolverView />;
     case "tool-team-match":

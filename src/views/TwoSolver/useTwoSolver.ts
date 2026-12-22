@@ -52,6 +52,11 @@ export function useTwoSolver() {
         if (event.data.type === "error") p.reject(new Error(event.data.error)); else p.resolve(event.data.result);
       };
       instance.onerror = event => {
+        // A cancelled worker can report an aborted import after its replacement starts.
+        if (worker.current !== instance) {
+          event.preventDefault();
+          return;
+        }
         const p = pending.current;
         pending.current = null;
         worker.current?.terminate(); worker.current = null;

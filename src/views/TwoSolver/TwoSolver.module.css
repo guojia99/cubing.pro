@@ -223,7 +223,7 @@
   .chip span { padding: 8px 10px; }
   .focusTiming .practiceStage { min-height: 72dvh; }
   .workbench[data-scored-practice="true"] { padding: 8px 10px 24px; }
-  .workbench[data-scored-practice="true"] .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; min-height: 0; padding: 8px 0; margin-bottom: 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .workbench[data-scored-practice="true"] .toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; min-height: 0; padding: 8px 0; margin-bottom: 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
   .workbench[data-scored-practice="true"] .toolbar h1 { font-size: 17px; }
   .workbench[data-scored-practice="true"] .toolbar > .tabs { grid-column: 1 / -1; grid-row: 2; }
   .workbench[data-scored-practice="true"] .toolbarActions { grid-column: 2; grid-row: 1; width: auto; gap: 4px; margin: 0; }
