@@ -1,0 +1,21 @@
+.switchLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 12px;
+  min-height: 38px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-default));
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 58%, var(--foreground));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.switchLink svg { flex-shrink: 0; }
+.switchLink:hover { border-color: var(--accent); }
+.switchLink:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .switchLink { font-size: 12px; padding-inline: 9px; }
+}

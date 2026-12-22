@@ -2,6 +2,7 @@ import { SUPPORTED_LOCALES, type Locale } from "../locales";
 
 // Columns: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
+  "look.baseTrainer": ["做底训练器", "Base trainer", "底面練習", "做底訓練器", "밑면 연습기", "Entraînement de la base", "Entrenador de base"],
   "look.intro": ["跟踪 3～4 个角块，预判 EG、TCLL 和 LS 做底后的落点。", "Track 3 or 4 corners and predict where they land after an EG, TCLL or LS setup.", "EG・TCLL・LS の手順で3～4個のコーナーを追い、移動先を予測します。", "追蹤 3 至 4 個角塊，預判 EG、TCLL 同 LS 做底後嘅落點。", "코너 3~4개를 추적해 EG, TCLL, LS 밑면 수순 후의 위치를 예측하세요.", "Suivez 3 ou 4 coins et prévoyez leur position après une préparation EG, TCLL ou LS.", "Sigue 3 o 4 esquinas y predice dónde acabarán tras preparar EG, TCLL o LS."],
   "look.practice": ["预判练习", "Practice", "先読み練習", "預判練習", "예측 연습", "Exercices", "Práctica"],
   "look.free": ["自由计时", "Free timer", "自由計測", "自由計時", "자유 계측", "Chrono libre", "Crono libre"],

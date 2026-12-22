@@ -24,8 +24,9 @@
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
 .header { gap: 12px 24px; margin-bottom: 20px; }
-.header a { margin-left: auto; font-size: 13px; color: var(--ink); }
-.header a:hover { text-decoration: underline; }
+.tools { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.solverLink { min-height: 38px; font-size: 13px; color: var(--ink); }
+.solverLink:hover { text-decoration: underline; }
 .tabs { display: flex; background: var(--muted); padding: 4px; border-radius: 10px; gap: 4px; }
 .tabs button { color: var(--muted-foreground); padding: 7px 15px; font-weight: 550; }
 .tabs [aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 4px #0001; color: var(--ink); }
@@ -220,7 +221,9 @@
 @media (max-width: 610px) {
   .page { padding: 14px 10px 32px; }
   .header { gap: 12px 8px; margin-bottom: 14px; }
-  .header a { font-size: 12px; }
+  .tools { gap: 6px; }
+  .solverLink { width: 34px; }
+  .solverLink span { display: none; }
   .tabs { order: 2; width: 100%; }
   .tabs button { flex: 1 1 auto; padding: 6px 3px; font-size: 13px; }
   .filters { gap: 8px; margin-bottom: 12px; }
@@ -270,5 +273,6 @@
   .deck .neighbor { min-height: 68px; }
 }
 @media (max-width: 360px) {
+  .header h1 { font-size: 20px; }
   .current .thumbnail { display: none; }
 }

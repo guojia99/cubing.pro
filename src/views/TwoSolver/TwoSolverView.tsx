@@ -2,7 +2,6 @@
 
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { CloseButton, Dialog, Portal } from "@chakra-ui/react";
-import Link from "next/link";
 import { useI18n } from "@/contexts/I18nProvider";
 import { SUPPORTED_LOCALES, type Locale } from "@/i18n";
 import type { twoSolverMainZhCN } from "@/i18n/messages/two-solver-main";
@@ -13,6 +12,7 @@ import { useTwoSolver } from "./useTwoSolver";
 import SolutionCards from "./SolutionCards";
 import SolverCube from "./SolverCube";
 import ScoredPractice from "./ScoredPractice";
+import TrainingSwitch, { oneLookTab, type OneLookTab } from "./TrainingSwitch";
 import PracticeStats from "./PracticeStats";
 import { adjustedTime, formatTime, usePracticeTimer, type PracticeQuestion, type PracticeRecord, type Penalty } from "./uiPractice";
 import styles from "./TwoSolver.module.css";
@@ -133,6 +133,7 @@ export default function TwoSolverView() {
   }
   const solver = useTwoSolver();
   const [tab, setTab] = useState<"analysis" | "practice">("analysis");
+  const [returnTab, setReturnTab] = useState<OneLookTab>("practice");
   const [scramble, setScramble] = useState(EXAMPLE);
   const [options, setOptions] = useState<SearchOptions>(INITIAL_OPTIONS);
   const [settingsHydrated, setSettingsHydrated] = useState(false);
@@ -221,6 +222,12 @@ export default function TwoSolverView() {
     } catch { setSettingsError(message("two.main.settings.saveSearch")); }
   }, [options, settingsHydrated]);
   useEffect(() => {
+    const search = new URLSearchParams(window.location.search);
+    if (search.get("practice") === "base") {
+      setTab("practice");
+      setScored(true);
+      setReturnTab(oneLookTab(search.get("from")));
+    }
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(UI_KEY) || "null");
       if (stored !== null) {
@@ -637,7 +644,7 @@ export default function TwoSolverView() {
         }} onClick={() => changeTab(mode)} className={tab === mode ? styles.activeTab : ""}>{mode === "analysis" ? t("two.main.analysis") : t("two.main.practice")}</button>)}
       </div>
       <div className={styles.toolbarActions}>
-        {!timer.isTiming && <Link className={styles.textButton} href="/tools/one-look/222">{t("shell.route.tool-two-one-look")}</Link>}
+        {!timer.isTiming && <TrainingSwitch to="one-look" tab={returnTab} />}
         {tab === "practice" && <button type="button" className={styles.textButton} disabled={timer.isTiming} onClick={() => setDisplay(value => ({ ...value, fullscreen: !value.fullscreen }))}>{practiceFullscreen ? t("two.main.exitFocus") : t("two.main.enterFocus")}</button>}
         <button ref={configButton} type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "analysis"} onClick={() => openSettings()}>{tab === "practice" ? t("two.main.solutionSettings") : t("two.main.analysisSettings")}</button>
         {timed && <><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "practice"} onClick={() => openSettings("practice")}>{t("two.main.practiceSettings")}</button><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "timer"} onClick={() => openSettings("timer")}>{t("two.main.timingSettings")}</button></>}
@@ -668,7 +675,7 @@ export default function TwoSolverView() {
           }} />
           <span className={styles.inputHint}>{t("two.main.autoAnalyze")}</span>
         </div>
-        {display.showCube && <ScramblePreview scramble={scramble} size={display.cubeSize} />}
+        {uiHydrated && display.showCube && <ScramblePreview scramble={scramble} size={display.cubeSize} />}
       </section> : <section className={styles.practice} aria-label={t("two.main.timedPractice")}>
         <div className={styles.practiceStage} style={{ "--cube-size": `${display.cubeSize}px` } as CSSProperties}>
           <div className={styles.timer} data-phase={timer.phase} data-held={timer.held} data-armed={timer.armed}>

@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { FiArrowUpRight, FiBookOpen, FiClock, FiTarget } from "react-icons/fi";
+import { FiBookOpen, FiClock, FiTarget } from "react-icons/fi";
+import { LuCalculator } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import { getModel, type CubeModel } from "../TwoSolver/engine/state";
 import { COLORS } from "../TwoSolver/engine/types";
 import { useTwoSolver } from "../TwoSolver/useTwoSolver";
+import TrainingSwitch, { oneLookTab, type OneLookTab } from "../TwoSolver/TrainingSwitch";
 import { defaults, finishes, optionsFor, pickExample, studyExample, type Example, type Settings } from "./training";
 import Practice, { TrackingFields } from "./Practice";
 import FreePractice from "./FreePractice";
@@ -58,7 +60,18 @@ function useSample(request: Request) {
 
 export default function TwoOneLookView() {
   const { t, tf } = useI18n();
-  const [tab, setTab] = useState<"practice" | "free" | "study">("practice");
+  const [tab, setTab] = useState<OneLookTab>("practice");
+  // Static HTML always starts on practice. Read the entry tab after hydration.
+  useEffect(() => {
+    setTab(oneLookTab(new URLSearchParams(window.location.search).get("tab")));
+  }, []);
+  function selectTab(next: OneLookTab) {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === "practice") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
   const [request, setRequest] = useState<Request>({ settings: defaults });
   const [mode, setMode] = useState(defaults.mode);
   const [count, setCount] = useState(defaults.count);
@@ -72,11 +85,16 @@ export default function TwoOneLookView() {
     <header className={styles.header}>
       <h1>{t("shell.route.tool-two-one-look")}</h1>
       <div className={styles.tabs}>
-        <button type="button" aria-pressed={tab === "practice"} onClick={() => setTab("practice")}><FiTarget />{t("look.practice")}</button>
-        <button type="button" aria-pressed={tab === "free"} onClick={() => setTab("free")}><FiClock />{t("look.free")}</button>
-        <button type="button" aria-pressed={tab === "study"} onClick={() => setTab("study")}><FiBookOpen />{t("look.study")}</button>
+        <button type="button" aria-pressed={tab === "practice"} onClick={() => selectTab("practice")}><FiTarget />{t("look.practice")}</button>
+        <button type="button" aria-pressed={tab === "free"} onClick={() => selectTab("free")}><FiClock />{t("look.free")}</button>
+        <button type="button" aria-pressed={tab === "study"} onClick={() => selectTab("study")}><FiBookOpen />{t("look.study")}</button>
       </div>
-      <Link href="/tools/solver/222">{t("nav.tools.twoSolver")} <FiArrowUpRight /></Link>
+      <div className={styles.tools}>
+        <Link className={styles.solverLink} href="/tools/solver/222" title={t("nav.tools.twoSolver")} aria-label={t("nav.tools.twoSolver")}>
+          <LuCalculator size={16} aria-hidden="true" /><span>{t("nav.tools.twoSolver")}</span>
+        </Link>
+        <TrainingSwitch to="base" tab={tab} />
+      </div>
     </header>
     <div hidden={tab !== "practice"}>
       <div className={styles.filters}>
@@ -99,7 +117,7 @@ export default function TwoOneLookView() {
     {model && <FreePractice model={model} visible={tab === "free"} />}
     {model && <div hidden={tab !== "study"}>
       <Study visible={tab === "study"} model={model} train={selected => {
-        setTab("practice");
+        selectTab("practice");
         setRequest({ settings, drill: selected });
         window.scrollTo({ top: 0 });
       }} />

@@ -413,6 +413,44 @@ async function freeTimer() {
   assert.equal(await overflow(), 0);
 }
 
+async function switchTrainers() {
+  const solver = page.locator("main[data-settings-open]");
+  const toBase = main.getByRole("link", { name: "做底训练器", exact: true });
+  const toLook = solver.getByRole("link", { name: "二阶做底预判器", exact: true });
+  for (const [width, tab] of [[1280, "自由计时"], [390, "定式表"], [320, "预判练习"]]) {
+    await page.setViewportSize({ width, height: 844 });
+    await click(tab);
+    assert.equal(await overflow(), 0);
+    const source = page.url();
+    await toBase.click();
+    const baseMode = solver.locator('[data-training-mode="base"][aria-pressed="true"]');
+    await baseMode.waitFor();
+    await page.reload();
+    await baseMode.waitFor();
+    assert.equal(await solver.locator('#practice-tab').getAttribute("aria-selected"), "true");
+    assert.equal(await solver.locator('[data-practice-mode="scored"]').getAttribute("aria-pressed"), "true");
+    assert.ok(await toLook.isVisible(), "The return link stays visible in mobile scored practice");
+    assert.equal(await solver.evaluate(el => el.scrollWidth - el.clientWidth), 0);
+    await toLook.click();
+    async function checkReturn() {
+      await main.getByRole("button", { name: tab, exact: true, pressed: true }).waitFor();
+      assert.equal(page.url(), source);
+      assert.equal(await page.locator('body[data-two-practice-active]').count(), 0);
+      // Let the initial scramble worker finish loading before a hard reload.
+      await round.waitFor({ state: "attached" });
+      if (tab === "自由计时") await viewer(main.locator("[data-free]")).waitFor();
+      if (tab === "定式表") await chooser.waitFor();
+    }
+    await checkReturn();
+    await page.reload();
+    await checkReturn();
+  }
+  await main.getByRole("link", { name: "二阶求解器", exact: true }).click();
+  await solver.locator('#analysis-tab[aria-selected="true"]').waitFor();
+  await toLook.click();
+  await main.getByRole("button", { name: "预判练习", pressed: true }).waitFor();
+}
+
 try {
   await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
   await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -494,8 +532,9 @@ try {
   await ready();
   assert.equal(await main.locator("[data-family]").inputValue(), "LS");
   await freeTimer();
+  await switchTrainers();
   assert.deepEqual(errors, []);
-  console.log("Verified free timing, six colors, manual moves, history, card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
+  console.log("Verified trainer navigation, free timing, six colors, manual moves, history, card navigation, dropdown, filtered previews, 3/4-corner answers, LS bottom slot, white sticker arrows, focus, 3D, camera, replay and mobile layout.");
 } finally {
   await browser.close();
 }
