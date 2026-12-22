@@ -193,7 +193,7 @@ export default function AlgsPageSettingsPanel({
         </Slider.Root>
       </Field.Root>
 
-      <Switch.Root
+      {!(cube === "sq1" && classId === "CSP") && <Switch.Root
         width="100%"
         size="sm"
         colorPalette="brand"
@@ -207,7 +207,7 @@ export default function AlgsPageSettingsPanel({
         <Switch.Control cursor="pointer">
           <Switch.Thumb />
         </Switch.Control>
-      </Switch.Root>
+      </Switch.Root>}
 
       <Switch.Root
         width="100%"

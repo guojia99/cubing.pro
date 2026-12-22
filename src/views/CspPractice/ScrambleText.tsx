@@ -5,10 +5,9 @@ import { Fragment } from "react";
 export default function ScrambleText({ scramble }: { scramble: string }) {
   return (
     <Text as="code" textAlign="center" textWrap="balance" fontSize="inherit" fontFamily="mono" lineHeight="tall">
-      {scramble.split("/ ").map((step, i, steps) => (
+      {scramble.split(/(?<=\/)(?=\s|\()/).map((step, i, steps) => (
         <Fragment key={i}>
-          {i > 0 && " "}
-          <Box as="span" whiteSpace="nowrap">{step}{i < steps.length - 1 && "/"}</Box>
+          <Box as="span" whiteSpace="nowrap">{step}</Box>{i < steps.length - 1 && <wbr />}
         </Fragment>
       ))}
     </Text>

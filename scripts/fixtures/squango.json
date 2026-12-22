@@ -1,0 +1,1209 @@
+[
+  {
+    "id": 1,
+    "name": "Kite / Square",
+    "Odd": [
+      "(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "z2 (1,0)/(-3,-1)/(1,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "(3,1)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)/",
+      "z2 (1,0)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 2,
+    "name": "7-1 / Star",
+    "Odd": [
+      "(0,2)/(0,-2)/(-1,-2)/(2,-3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "/(0,-2)/(-1,-2)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-1)/(2,0)/(2,1)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOOEOEOEOEOEOEOEOE"
+  },
+  {
+    "id": 3,
+    "name": "8 / Star",
+    "Odd": [
+      "(0,2)/(-4,-2)/(-1,-2)/(-3,-3)/",
+      "z2 /(2,4)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "/(-4,-2)/(-1,-2)/(-3,-3)/",
+      "z2 (0,-6)/(-2,-4)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOOEOEOEOEOEOEOEOE"
+  },
+  {
+    "id": 4,
+    "name": "6-2 / Star",
+    "Odd": [
+      "(0,2)/(-4,-2)/(-1,4)/(-3,0)/",
+      "z2 /(2,4)/(-1,4)/(-3,0)/"
+    ],
+    "Even": [
+      "z2 (0,-6)/(4,2)/(-4,1)/(3,0)/",
+      "/(-4,-2)/(-1,4)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOOEOEOEOEOEOEOEOE"
+  },
+  {
+    "id": 5,
+    "name": "4-4 / Star",
+    "Odd": [
+      "(2,0)/(-2,-2)/(-1,-2)/(-3,-3)/",
+      "(0,2)/(-2,-2)/(0,1)/(3,3)/",
+      "(-2,0)/(2,2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "/(-2,-2)/(0,1)/(3,3)/",
+      "(2,2)/(-2,-2)/(-1,-2)/(-3,-3)/",
+      "z2 /(2,2)/(-1,0)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOOE"
+  },
+  {
+    "id": 6,
+    "name": "5-3 / Star",
+    "Odd": [
+      "(0,2)/(0,-4)/(-1,0)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "(1,0)/(4,0)/(1,0)/(3,-2)/(2,1)/(0,3)/",
+      "(-1,0)/(-4,0)/(-1,-2)/(-3,2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "/(0,-4)/(-1,0)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "(-5,0)/(0,4)/(1,0)/(-2,3)/(-1,-2)/(-3,0)/",
+      "(2,0)/(0,4)/(1,2)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOOEOEOEOEOEOEOEOE"
+  },
+  {
+    "id": 7,
+    "name": "2-2-2 / Perpendicular Edges",
+    "Odd": [
+      "(0,2)/(1,0)/(-2,0)/(-1,-2)/(0,1)/(0,3)/",
+      "(2,-4)/(0,1)/(-2,0)/(-2,-1)/(0,1)/(3,0)/",
+      "z2 (2,0)/(1,0)/(0,-2)/(-1,4)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "/(-1,0)/(2,0)/(0,-2)/(0,1)/(0,3)/",
+      "(2,-6)/(0,-1)/(2,0)/(-4,1)/(-1,0)/(-3,0)/",
+      "z2 /(-1,0)/(0,2)/(0,4)/(0,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 8,
+    "name": "2-2-2 / Parallel Edges",
+    "Odd": [
+      "(-2,0)/(3,0)/(0,2)/(0,-2)/(0,1)/(0,3)/",
+      "(0,6)/(6,-3)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "z2 (0,2)/(-3,6)/(0,2)/(0,-2)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (-6,0)/(0,-3)/(-2,0)/(2,0)/(-1,0)/(-3,0)/",
+      "(-2,0)/(-3,0)/(0,-2)/(0,2)/(0,-1)/(0,-3)/(-1,1)",
+      "(0,6)/(6,3)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 9,
+    "name": "Muffin / Right Fist",
+    "Odd": [
+      "(0,6)/(-4,0)/(1,2)/(-2,0)/(-4,1)/(3,0)/",
+      "(1,-4)/(1,-2)/(2,1)/(2,-2)/(1,0)/(-3,-3)/",
+      "z2 (0,-6)/(0,-4)/(2,1)/(0,-2)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "Even": [
+      "(0,6)/(-4,0)/(-1,0)/(2,0)/(1,-4)/(0,3)/(-1,1)",
+      "(1,-4)/(1,-2)/(0,-1)/(0,2)/(-1,-2)/(-3,-3)/",
+      "z2 (0,-6)/(0,-4)/(0,-1)/(0,2)/(-4,1)/(3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 10,
+    "name": "Muffin / Left Fist",
+    "Odd": [
+      "/(-4,0)/(-1,-2)/(2,0)/(1,-4)/(0,3)/(-1,1)",
+      "(6,-2)/(-1,2)/(-2,-1)/(-2,2)/(-1,0)/(-3,-3)/",
+      "z2 (-6,-6)/(0,-4)/(-2,-1)/(0,2)/(-4,1)/(3,0)/"
+    ],
+    "Even": [
+      "/(-4,0)/(1,0)/(-2,0)/(-4,1)/(3,0)/",
+      "(6,-2)/(-1,2)/(0,1)/(0,-2)/(1,2)/(-3,-3)/",
+      "z2 (-6,-6)/(0,-4)/(0,1)/(0,-2)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 11,
+    "name": "Muffin / Kite",
+    "Odd": [
+      "(0,3)/(-4,-1)/(2,0)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "(1,-3)/(-1,-2)/(0,2)/(0,-2)/(1,2)/(-3,-3)/",
+      "z2 (3,-5)/(-2,-1)/(2,0)/(-2,0)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(0,3)/(-4,1)/(-2,0)/(2,0)/(1,2)/(-3,-3)/",
+      "(1,-3)/(1,-2)/(0,-2)/(0,2)/(-1,-2)/(-3,-3)/",
+      "z2 (3,-5)/(-2,1)/(-2,0)/(2,0)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 12,
+    "name": "Muffin / Barrel",
+    "Odd": [
+      "/(2,3)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "(0,-2)/(-2,0)/(0,2)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-6)/(3,2)/(0,2)/(0,-2)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (0,-5)/(4,3)/(-2,0)/(2,0)/(-1,0)/(-3,0)/",
+      "/(2,-3)/(-2,0)/(2,0)/(-1,0)/(-3,0)/",
+      "(-5,2)/(2,0)/(0,-2)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 13,
+    "name": "Kite / Right Fist",
+    "Odd": [
+      "(6,-4)/(2,0)/(3,-2)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (2,0)/(0,2)/(-2,3)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (2,0)/(0,2)/(0,1)/(0,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "(6,-4)/(2,0)/(1,0)/(-2,0)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 14,
+    "name": "Kite / Left Fist",
+    "Odd": [
+      "(0,-2)/(-2,0)/(-3,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (4,-6)/(0,-2)/(2,-3)/(0,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "(0,-2)/(-2,0)/(-1,0)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (4,-6)/(0,-2)/(0,-1)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 15,
+    "name": "Barrel / Right Fist",
+    "Odd": [
+      "(2,-3)/(0,2)/(-2,-1)/(-2,2)/(-1,0)/(-3,-3)/",
+      "(2,-3)/(0,2)/(0,1)/(-2,0)/(2,-2)/(1,2)/(-3,-3)/",
+      "z2 (3,2)/(2,0)/(-1,-2)/(4,0)/(1,0)/(-3,-3)/",
+      "z2 (3,2)/(2,0)/(1,0)/(0,-2)/(-2,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(2,-3)/(0,2)/(0,1)/(0,-2)/(1,2)/(-3,-3)/",
+      "z2 (3,2)/(2,0)/(1,0)/(-2,0)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 16,
+    "name": "Barrel / Left Fist",
+    "Odd": [
+      "(-2,-3)/(0,-2)/(2,1)/(2,-2)/(1,0)/(-3,-3)/",
+      "(-2,-3)/(0,-2)/(0,-1)/(2,0)/(-2,2)/(-1,-2)/(-3,-3)/",
+      "z2 (3,4)/(-2,0)/(1,2)/(-4,0)/(-1,0)/(-3,-3)/",
+      "z2 (3,4)/(-2,0)/(-1,0)/(0,2)/(2,-2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (3,4)/(-2,0)/(-1,0)/(2,0)/(1,2)/(-3,-3)/",
+      "(-2,-3)/(0,-2)/(0,-1)/(0,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 17,
+    "name": "Right Fist / Right Fist",
+    "Odd": [
+      "(0,-4)/(-4,0)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "(-4,0)/(0,-4)/(0,2)/(0,-2)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "(2,6)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 18,
+    "name": "Left Fist / Left Fist",
+    "Odd": [
+      "(4,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "(0,4)/(0,-2)/(0,2)/(0,-2)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "(6,-2)/(4,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 19,
+    "name": "Left Fist / Square",
+    "Odd": [
+      "(4,0)/(4,0)/(-1,-2)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-2)/(0,4)/(-2,-1)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "(-2,0)/(0,-2)/(0,1)/(-1,4)/(0,1)/(0,3)/",
+      "(4,0)/(4,0)/(-3,0)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (0,4)/(-2,0)/(1,0)/(-4,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 20,
+    "name": "Right Fist / Square",
+    "Odd": [
+      "(2,1)/(-4,0)/(1,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (1,-4)/(0,-4)/(2,1)/(0,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "(-4,1)/(0,2)/(0,-1)/(0,4)/(0,1)/(0,3)/",
+      "(2,1)/(-4,0)/(3,0)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (1,2)/(2,0)/(-1,0)/(-2,0)/(0,1)/(3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 21,
+    "name": "Barrel / Square",
+    "Odd": [
+      "/(-2,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "z2 /(0,-2)/(0,-2)/(0,2)/(0,-2)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (1,0)/(0,2)/(0,2)/(0,-2)/(-1,-2)/(0,1)/(0,3)/",
+      "(0,1)/(2,0)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 22,
+    "name": "6 / Perpendicular Edges",
+    "Odd": [
+      "(2,-4)/(-2,-3)/(-3,2)/(2,1)/(0,3)/",
+      "z2 (2,-4)/(-3,-2)/(2,-3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "/(-3,-4)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 /(3,2)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 23,
+    "name": "6 / Parallel Edges",
+    "Odd": [
+      "(-4,0)/(0,4)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (-6,2)/(4,0)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "/(0,-4)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (-6,-6)/(-4,0)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 24,
+    "name": "Left 5-1 / Parallel Edges",
+    "Odd": [
+      "(-4,0)/(-1,4)/(4,0)/(1,0)/(-3,-3)/",
+      "z2 (-6,2)/(4,-1)/(-2,2)/(-1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "(6,6)/(0,3)/(0,4)/(2,1)/(0,3)/",
+      "z2 /(3,0)/(4,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 25,
+    "name": "Right 5-1 / Parallel Edges",
+    "Odd": [
+      "(-2,0)/(1,-4)/(-4,0)/(-1,0)/(-3,-3)/",
+      "z2 (-6,4)/(-4,1)/(2,-2)/(1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "(0,6)/(0,-3)/(0,-4)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (0,-6)/(-3,0)/(-4,0)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 26,
+    "name": "Left 4-2 / Perpendicular Edges",
+    "Odd": [
+      "(6,-4)/(2,-3)/(-3,2)/(2,1)/(0,3)/",
+      "z2 (2,0)/(-3,2)/(2,-3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "(-4,6)/(0,3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (0,2)/(3,0)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 27,
+    "name": "Right 4-2 / Perpendicular Edges",
+    "Odd": [
+      "(6,6)/(-2,3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 /(3,-2)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "Even": [
+      "z2 (2,-2)/(-3,0)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "(4,-4)/(0,-3)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 28,
+    "name": "3-3 / Paired Edges",
+    "Odd": [
+      "(-1,4)/(0,2)/(-3,0)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (-2,5)/(2,0)/(0,-3)/(-1,-2)/(-3,0)/"
+    ],
+    "Even": [
+      "(-1,0)/(0,-2)/(3,0)/(2,1)/(0,3)/",
+      "z2 (-6,5)/(-2,0)/(0,3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 29,
+    "name": "3-3 / Parallel Edges",
+    "Odd": [
+      "(4,0)/(-1,2)/(2,0)/(1,2)/(-3,-3)/",
+      "z2 (-6,-2)/(2,-1)/(0,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(6,0)/(1,-2)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "z2 (-6,0)/(-2,1)/(0,-2)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 30,
+    "name": "4-1-1 / Parallel Edges",
+    "Odd": [
+      "(5,6)/(-2,3)/(0,4)/(2,1)/(0,3)/",
+      "z2 (0,-1)/(3,-2)/(4,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (0,-3)/(-3,2)/(-4,0)/(-1,-2)/(-3,0)/",
+      "(3,6)/(2,-3)/(0,-4)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 31,
+    "name": "3-1-2 / Paired Edges",
+    "Odd": [
+      "(3,6)/(-2,2)/(0,4)/(2,1)/(0,3)/",
+      "(0,-2)/(0,-5)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (0,-3)/(2,-2)/(4,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (2,-3)/(2,0)/(-4,1)/(-1,0)/(-3,0)/",
+      "(3,-4)/(0,2)/(0,4)/(0,1)/(0,3)/",
+      "(3,2)/(0,2)/(0,-4)/(0,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 32,
+    "name": "3-2-1 / Paired Edges",
+    "Odd": [
+      "(6,-2)/(2,-2)/(0,-4)/(-2,-1)/(0,-3)/(-1,1)",
+      "(-3,6)/(0,5)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (2,0)/(-2,0)/(-4,0)/(-1,0)/(-3,0)/",
+      "z2 (-4,0)/(-2,0)/(4,0)/(-1,0)/(-3,0)/",
+      "(6,-4)/(0,-2)/(-1,4)/(0,1)/(0,3)/",
+      "(6,2)/(0,-2)/(-1,0)/(0,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 33,
+    "name": "3-1-2 / Parallel Edges",
+    "Odd": [
+      "(3,0)/(3,2)/(0,-4)/(0,1)/(0,3)/",
+      "(-3,6)/(2,0)/(-2,0)/(2,0)/(0,3)/",
+      "z2 (-6,-3)/(2,3)/(0,1)/(-1,0)/(-3,0)/",
+      "z2 (0,3)/(0,2)/(0,-2)/(0,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "(6,0)/(1,-4)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "z2 (-6,0)/(-4,1)/(0,-2)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 34,
+    "name": "3-2-1 / Parallel Edges",
+    "Odd": [
+      "(6,0)/(-3,-2)/(-1,0)/(0,1)/(0,3)/",
+      "(0,6)/(-2,0)/(2,0)/(-2,0)/(0,-3)/(-1,1)",
+      "z2 (-6,0)/(-2,-3)/(4,0)/(-1,0)/(-3,0)/",
+      "z2 (0,-6)/(0,-2)/(0,2)/(0,-2)/(-3,0)/"
+    ],
+    "Even": [
+      "(3,0)/(-1,4)/(2,0)/(1,2)/(-3,-3)/",
+      "z2 (-6,-3)/(4,-1)/(0,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 35,
+    "name": "Scallop / Right Pawn",
+    "Odd": [
+      "(2,6)/(3,2)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-4)/(2,3)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (4,0)/(-1,-2)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "(6,-2)/(-2,-1)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 36,
+    "name": "Scallop / Left Pawn",
+    "Odd": [
+      "(4,0)/(-3,-2)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (-6,-2)/(-2,-3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "(0,-4)/(2,1)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (2,-6)/(1,2)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 37,
+    "name": "Scallop / Shield",
+    "Odd": [
+      "(2,0)/(0,2)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "z2 (-6,-4)/(2,0)/(0,-2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (2,-2)/(-2,0)/(0,2)/(-1,-2)/(-3,-3)/",
+      "(4,-4)/(0,-2)/(2,0)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 38,
+    "name": "Scallop / Muffin",
+    "Odd": [
+      "(2,0)/(0,-2)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (-6,-4)/(-2,0)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (1,-4)/(2,0)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "(2,-5)/(0,2)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 39,
+    "name": "Scallop / Left Fist",
+    "Odd": [
+      "(4,4)/(-3,2)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (-2,-2)/(2,-3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "(2,6)/(3,0)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-4)/(0,3)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 40,
+    "name": "Scallop / Right Fist",
+    "Odd": [
+      "(2,2)/(3,-2)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (-4,-4)/(-2,3)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (-6,-2)/(0,-3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "(4,0)/(-3,0)/(-2,3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 41,
+    "name": "Scallop / Square",
+    "Odd": [
+      "(4,0)/(0,-2)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-2)/(-2,0)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (1,-4)/(2,0)/(0,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "(2,1)/(0,2)/(-2,0)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 42,
+    "name": "Left Pawn / Shield",
+    "Odd": [
+      "(2,-2)/(0,-2)/(1,0)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (4,-4)/(-2,0)/(0,1)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "(2,-4)/(1,0)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (2,-4)/(0,1)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 43,
+    "name": "Right Pawn / Shield",
+    "Odd": [
+      "(4,-2)/(0,2)/(-1,0)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (4,-2)/(2,0)/(0,-1)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "(4,0)/(-1,0)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (-6,-2)/(0,-1)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 44,
+    "name": "Right Pawn / Right Pawn",
+    "Odd": [
+      "(-2,-2)/(0,-1)/(2,2)/(-1,-2)/(-3,-3)/",
+      "(4,4)/(-1,0)/(2,2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(-2,-2)/(0,1)/(2,2)/(-1,0)/(-3,-3)/",
+      "(4,4)/(1,0)/(2,2)/(0,-1)/(3,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 45,
+    "name": "Left Pawn / Left Pawn",
+    "Odd": [
+      "(-4,-4)/(0,1)/(-2,-2)/(1,2)/(-3,-3)/",
+      "(2,2)/(1,0)/(-2,-2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(-4,-4)/(0,-1)/(2,2)/(-1,0)/(-3,-3)/",
+      "(2,2)/(-1,0)/(-2,-2)/(0,1)/(3,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 46,
+    "name": "Right Pawn / Muffin",
+    "Odd": [
+      "(4,0)/(-1,-4)/(2,0)/(1,2)/(-3,-3)/",
+      "(4,-5)/(1,2)/(-4,0)/(-1,0)/(-3,-3)/",
+      "z2 (-6,-2)/(-4,-1)/(0,2)/(-1,-2)/(-3,-3)/",
+      "z2 (1,-2)/(2,1)/(2,-2)/(1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (1,-2)/(0,-1)/(0,2)/(-1,-2)/(-3,-3)/",
+      "(4,-5)/(-1,0)/(2,0)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 47,
+    "name": "Left Pawn / Muffin",
+    "Odd": [
+      "(2,-5)/(1,4)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "(2,0)/(-1,-2)/(4,0)/(1,0)/(-3,-3)/",
+      "z2 (1,-4)/(4,1)/(0,-2)/(1,2)/(-3,-3)/",
+      "z2 (-6,-4)/(-2,-1)/(-2,2)/(-1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (-6,-4)/(0,1)/(0,-2)/(1,2)/(-3,-3)/",
+      "(2,0)/(1,0)/(-2,0)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 48,
+    "name": "Right Pawn / Right Fist",
+    "Odd": [
+      "(4,-4)/(2,0)/(-2,0)/(-4,1)/(3,0)/",
+      "(4,0)/(0,2)/(-4,0)/(-1,4)/(-3,0)/",
+      "z2 (2,-2)/(0,2)/(0,-2)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (2,-2)/(-2,0)/(0,2)/(-4,1)/(3,0)/",
+      "(4,-4)/(0,-2)/(2,0)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 49,
+    "name": "Left Pawn / Left Fist",
+    "Odd": [
+      "(2,-2)/(-2,0)/(2,0)/(1,-4)/(0,3)/(-1,1)",
+      "z2 (4,-4)/(0,-2)/(0,2)/(-4,1)/(3,0)/"
+    ],
+    "Even": [
+      "z2 (4,-4)/(2,0)/(0,-2)/(1,-4)/(0,3)/(-1,1)",
+      "(2,-2)/(0,2)/(-2,0)/(-4,1)/(3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 50,
+    "name": "Right Pawn / Kite",
+    "Odd": [
+      "(4,-3)/(-1,-2)/(2,0)/(1,2)/(-3,-3)/",
+      "(4,0)/(-1,-2)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (3,-2)/(-2,-1)/(0,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(4,6)/(1,0)/(-4,0)/(-1,0)/(-3,0)/",
+      "(4,0)/(-3,0)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (0,-2)/(0,1)/(0,2)/(-1,0)/(0,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 51,
+    "name": "Left Pawn / Kite",
+    "Odd": [
+      "(2,-3)/(1,2)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "(2,6)/(1,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (3,-4)/(2,1)/(0,-2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (-6,-4)/(0,-1)/(1,2)/(-1,0)/(0,-3)/",
+      "(2,0)/(-1,0)/(4,0)/(1,0)/(3,0)/(-1,1)",
+      "(2,6)/(3,0)/(2,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 52,
+    "name": "Right Pawn / Barrel",
+    "Odd": [
+      "(0,2)/(2,0)/(3,-2)/(2,-3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (2,-6)/(0,2)/(-2,3)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (4,-2)/(2,-1)/(-3,2)/(2,1)/(0,3)/",
+      "(4,-2)/(-1,2)/(2,-3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 53,
+    "name": "Left Pawn / Barrel",
+    "Odd": [
+      "(6,-2)/(-2,0)/(-3,2)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (4,0)/(0,-2)/(2,-3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "(2,2)/(1,-2)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (2,-4)/(-2,1)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 54,
+    "name": "Right Pawn / Square",
+    "Odd": [
+      "(4,1)/(-3,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (1,-2)/(2,-3)/(0,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (1,-2)/(0,-1)/(0,2)/(2,1)/(0,3)/",
+      "(4,1)/(-1,0)/(2,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 55,
+    "name": "Left Pawn / Square",
+    "Odd": [
+      "(2,0)/(3,-2)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-4)/(-2,3)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (0,-4)/(0,1)/(0,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "(2,0)/(1,0)/(-2,0)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 56,
+    "name": "Shield / Left Fist",
+    "Odd": [
+      "(4,-3)/(-1,-2)/(2,0)/(1,-4)/(0,3)/(-1,1)",
+      "z2 (3,-2)/(-2,-1)/(0,2)/(-4,1)/(3,0)/"
+    ],
+    "Even": [
+      "z2 (3,-2)/(0,1)/(0,-2)/(1,-4)/(0,3)/(-1,1)",
+      "(4,-3)/(1,0)/(-2,0)/(-4,1)/(3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 57,
+    "name": "Shield / Right Fist",
+    "Odd": [
+      "(4,-3)/(1,2)/(-2,0)/(-4,1)/(3,0)/",
+      "z2 (3,-2)/(2,1)/(0,-2)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (3,-2)/(0,-1)/(0,2)/(-4,1)/(3,0)/",
+      "(4,-3)/(-1,0)/(2,0)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 58,
+    "name": "Shield / Kite",
+    "Odd": [
+      "(-2,0)/(2,0)/(-2,0)/(1,0)/(3,0)/(-1,1)",
+      "z2 (-6,4)/(0,2)/(0,-2)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (0,4)/(0,-2)/(-1,-2)/(0,1)/(0,3)/",
+      "(-2,6)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 59,
+    "name": "Shield / Barrel",
+    "Odd": [
+      "(4,2)/(2,0)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "z2 (2,-2)/(0,2)/(0,-2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(4,-2)/(-2,0)/(2,0)/(1,2)/(-3,-3)/",
+      "z2 (4,-2)/(0,-2)/(0,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 60,
+    "name": "6 / Paired Edges",
+    "Odd": [
+      "(0,-2)/(-4,0)/(-1,-2)/(-3,-3)/",
+      "z2 (4,-6)/(0,-4)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (0,2)/(0,4)/(-1,-2)/(-3,-3)/",
+      "(2,0)/(0,4)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 61,
+    "name": "Left 5-1 / Paired Edges",
+    "Odd": [
+      "(3,6)/(0,-4)/(3,2)/(2,1)/(0,3)/",
+      "z2 (0,-3)/(-4,0)/(2,3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "(-3,-4)/(-2,3)/(-1,-2)/(-3,0)/",
+      "z2 (2,3)/(3,-2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 62,
+    "name": "Right 5-1 / Paired Edges",
+    "Odd": [
+      "(3,-2)/(0,4)/(-3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (4,-3)/(4,0)/(-2,-3)/(-1,-2)/(-3,0)/"
+    ],
+    "Even": [
+      "(3,2)/(-3,2)/(-2,-1)/(0,-3)/(-1,1)",
+      "z2 (2,3)/(-3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 63,
+    "name": "Left 5-1 / Perpendicular Edges",
+    "Odd": [
+      "(0,2)/(-2,-4)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (2,0)/(4,2)/(-2,0)/(-1,-2)/(-3,0)/"
+    ],
+    "Even": [
+      "(0,-4)/(-4,0)/(-1,-2)/(-3,0)/",
+      "z2 (2,-6)/(0,-4)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 64,
+    "name": "Right 5-1 / Perpendicular Edges",
+    "Odd": [
+      "(6,0)/(2,4)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-6)/(-4,-2)/(2,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "(6,6)/(4,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 /(0,4)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 65,
+    "name": "Left 4-2 / Paired Edges",
+    "Odd": [
+      "(-2,-4)/(4,0)/(1,0)/(-3,-3)/",
+      "z2 (2,4)/(-2,2)/(-1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (4,-6)/(0,-2)/(1,2)/(-3,-3)/",
+      "(0,-2)/(-2,0)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 66,
+    "name": "Right 4-2 / Paired Edges",
+    "Odd": [
+      "(2,-4)/(-4,0)/(-1,0)/(-3,-3)/",
+      "z2 (2,-4)/(2,-2)/(1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "(0,6)/(2,0)/(1,2)/(-3,-3)/",
+      "z2 (0,-6)/(0,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 67,
+    "name": "Left 4-2 / Parallel Edges",
+    "Odd": [
+      "(6,6)/(-4,0)/(-2,3)/(1,2)/(3,0)/(-1,1)",
+      "z2 /(0,-4)/(3,-2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "(2,6)/(2,3)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,-4)/(3,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 68,
+    "name": "Right 4-2 / Parallel Edges",
+    "Odd": [
+      "(6,6)/(4,0)/(2,-3)/(-1,-2)/(-3,0)/",
+      "z2 /(0,4)/(-3,2)/(-2,-1)/(0,-3)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (0,4)/(-3,-2)/(-2,-1)/(0,-3)/(-1,1)",
+      "(-2,6)/(-2,-3)/(-1,-2)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 69,
+    "name": "3-3 / Perpendicular Edges",
+    "Odd": [
+      "(6,-4)/(-2,0)/(-4,1)/(3,0)/",
+      "z2 (2,0)/(0,-2)/(1,-4)/(0,3)/(-1,1)"
+    ],
+    "Even": [
+      "(4,6)/(2,0)/(1,-4)/(0,3)/(-1,1)",
+      "z2 (0,-2)/(0,2)/(-4,1)/(3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 70,
+    "name": "4-1-1 / Paired Edges",
+    "Odd": [
+      "(0,-2)/(-4,0)/(-1,4)/(-3,0)/",
+      "z2 (4,-6)/(0,-4)/(1,-4)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "(-4,6)/(4,0)/(1,-4)/(3,0)/(-1,1)",
+      "z2 (0,2)/(0,4)/(-1,4)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 71,
+    "name": "4-1-1 / Perpendicular Edges",
+    "Odd": [
+      "(-3,-4)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (2,3)/(0,-2)/(1,2)/(0,3)/(-1,1)"
+    ],
+    "Even": [
+      "(-1,6)/(2,0)/(1,2)/(3,0)/(-1,1)",
+      "z2 (0,5)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 72,
+    "name": "3-1-2 / Perpendicular Edges",
+    "Odd": [
+      "(-2,2)/(0,-4)/(-4,1)/(-1,0)/(-3,0)/",
+      "z2 (-4,4)/(-4,0)/(0,4)/(0,1)/(0,3)/"
+    ],
+    "Even": [
+      "z2 (0,4)/(-1,4)/(0,1)/(0,3)/",
+      "(-2,6)/(-4,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 73,
+    "name": "3-2-1 / Perpendicular Edges",
+    "Odd": [
+      "(-1,0)/(0,4)/(-4,0)/(-1,0)/(-3,0)/",
+      "z2 (-6,5)/(4,0)/(0,2)/(-1,0)/(0,-3)/"
+    ],
+    "Even": [
+      "z2 (2,5)/(1,2)/(-1,0)/(0,-3)/",
+      "(-1,-4)/(-4,1)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 74,
+    "name": "2-2-2 / Paired Edges",
+    "Odd": [
+      "(0,-2)/(-4,-2)/(-1,0)/(-3,-3)/",
+      "(2,4)/(-2,-4)/(-1,0)/(-3,-3)/",
+      "z2 (-2,0)/(-2,0)/(1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "z2 (-6,0)/(2,0)/(-1,0)/(-3,-3)/",
+      "(-2,0)/(0,2)/(0,-1)/(3,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 75,
+    "name": "Scallop / Barrel",
+    "Odd": [
+      "(-4,4)/(0,4)/(-2,0)/(-1,-2)/(-3,-3)/",
+      "z2 (4,2)/(4,0)/(0,-2)/(1,2)/(-3,-3)/"
+    ],
+    "Even": [
+      "/(4,0)/(-1,0)/(-3,-3)/",
+      "(-6,0)/(0,4)/(-1,0)/(-3,-3)/",
+      "z2 (0,-6)/(0,4)/(0,-1)/(3,3)/",
+      "z2 /(4,0)/(0,-1)/(3,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 76,
+    "name": "Right Pawn / Left Fist",
+    "Odd": [
+      "(4,4)/(0,4)/(-4,0)/(-1,4)/(-3,0)/",
+      "z2 (-2,-2)/(4,0)/(0,-4)/(1,-4)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "z2 (-6,-6)/(0,-4)/(0,1)/(0,3)/",
+      "/(0,1)/(-1,0)/(-3,0)/",
+      "(6,6)/(0,2)/(0,1)/(0,3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 77,
+    "name": "Left Pawn / Right Fist",
+    "Odd": [
+      "(2,2)/(0,-4)/(4,0)/(1,-4)/(3,0)/(-1,1)",
+      "z2 (-4,-4)/(-4,0)/(0,4)/(-1,4)/(-3,0)/"
+    ],
+    "Even": [
+      "z2 (-6,-6)/(-2,0)/(-1,0)/(-3,0)/",
+      "(6,6)/(4,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 78,
+    "name": "Shield / Muffin",
+    "Odd": [
+      "(-4,1)/(-2,3)/(-2,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "z2 (-6,0)/(-2,-3)/(-2,2)/(-2,0)/(-1,-2)/(-3,0)/"
+    ],
+    "Even": [
+      "z2 (-6,0)/(0,-3)/(1,2)/(3,0)/(-1,1)",
+      "(0,6)/(0,-3)/(-1,-2)/(-3,0)/",
+      "(-4,1)/(0,3)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 79,
+    "name": "Scallop / Scallop",
+    "Odd": [
+      "(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "/(-1,-2)/(-3,-3)/",
+      "(6,6)/(1,2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 80,
+    "name": "Scallop / Kite",
+    "Odd": [
+      "(4,6)/(-2,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "(2,0)/(2,-2)/(2,0)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "z2 /(2,1)/(0,3)/",
+      "z2 (-6,-6)/(-2,-1)/(0,-3)/(-1,1)",
+      "/(-1,-2)/(-3,0)/",
+      "(6,6)/(1,2)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 81,
+    "name": "Left Pawn / Right Pawn",
+    "Odd": [
+      "(2,-2)/(-2,2)/(-4,1)/(3,0)/",
+      "z2 (-2,2)/(-2,2)/(1,-4)/(3,0)/(-1,1)"
+    ],
+    "Even": [
+      "/(-4,1)/(3,0)/",
+      "z2 /(-1,4)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 82,
+    "name": "Shield / Shield",
+    "Odd": [
+      "(4,-2)/(-4,2)/(-1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "/(-1,0)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 83,
+    "name": "Shield / Square",
+    "Odd": [
+      "(2,0)/(4,0)/(2,-2)/(-2,2)/(-4,1)/(3,0)/",
+      "(4,0)/(0,4)/(0,4)/(-4,0)/(-1,0)/(-3,0)/",
+      "z2 (1,0)/(0,-4)/(2,-2)/(-2,2)/(-4,1)/(3,0)/"
+    ],
+    "Even": [
+      "z2 (0,2)/(0,1)/(0,3)/",
+      "(0,1)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 84,
+    "name": "Muffin / Muffin",
+    "Odd": [
+      "(6,0)/(1,0)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/",
+      "(1,-5)/(1,-2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(1,-5)/(0,2)/(-3,-3)/",
+      "(6,0)/(0,-2)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 85,
+    "name": "Muffin / Square",
+    "Odd": [
+      "(1,1)/(-1,0)/(-2,0)/(-2,2)/(-2,0)/(-1,-2)/(-3,0)/",
+      "(6,0)/(-5,0)/(2,-2)/(-2,2)/(-4,1)/(3,0)/",
+      "z2 /(0,1)/(0,2)/(-2,2)/(0,2)/(2,1)/(0,3)/"
+    ],
+    "Even": [
+      "(-5,1)/(2,0)/(3,0)/",
+      "z2 (0,-6)/(0,-2)/(0,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 86,
+    "name": "Kite / Barrel",
+    "Odd": [
+      "/(-2,-4)/(2,-2)/(-2,2)/(-4,1)/(3,0)/",
+      "z2 /(4,2)/(2,-2)/(-2,2)/(-4,1)/(3,0)/"
+    ],
+    "Even": [
+      "/(0,3)/(0,3)/",
+      "z2 /(-3,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 87,
+    "name": "Left Fist / Right Fist",
+    "Odd": [
+      "(-2,-4)/(2,-2)/(-2,2)/(-4,1)/(3,0)/",
+      "z2 (-4,-2)/(2,-2)/(2,-2)/(-1,4)/(-3,0)/"
+    ],
+    "Even": [
+      "(0,3)/(0,3)/",
+      "z2 (-3,-6)/(3,0)/(-1,1)"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 88,
+    "name": "Barrel / Barrel",
+    "Odd": [
+      "(-2,2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/"
+    ],
+    "Even": [
+      "(-3,0)/(-3,-3)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 89,
+    "name": "Kite / Kite",
+    "Odd": [
+      "(0,6)/(6,6)/(3,3)/(1,0)/(4,-2)/(-4,2)/(-1,0)/(-3,-3)/",
+      "(3,-3)/(1,0)/(4,-2)/(-4,2)/(-1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "(0,6)/"
+    ],
+    "signs": "EOEOEOEOEOEOEOEOEOEOEOEOEOEOEOEO"
+  },
+  {
+    "id": 90,
+    "name": "Square / Square",
+    "Odd": [
+      "/(3,3)/(1,0)/(4,-2)/(-4,2)/(-1,0)/(-3,-3)/"
+    ],
+    "Even": [
+      "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(-3,0)/(3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)/"
+    ],
+    "signs": "EOEOEOEO"
+  }
+]

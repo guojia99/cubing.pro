@@ -6,6 +6,8 @@ import { memo, type ReactNode, useCallback, useState } from "react";
 import { LuArrowRight, LuPencil, LuStar } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import { cspFormulaLink, type CspPracticeItem, type CspSettings } from "./practice";
+import CspSolutionLabel from "@/views/Algs/components/CspSolutionLabel";
+import { orderedSolutions, useCspSolutions } from "./useCspSolutions";
 import CspCasePreview from "./CspCasePreview";
 import CspLayerFilter from "./CspLayerFilter";
 
@@ -338,20 +340,7 @@ export default function CspCaseSelection({
                       {displayCaseName(entry.shapeName, entry.variant)}
                     </Text>
                   </HStack>
-                  {entry.alg.algs.map((formula, index) => {
-                    const href = cspFormulaLink(entry, index);
-                    if (!formula.trim() || !href) return null;
-                    return <Box key={`${entry.id}-${index}`} borderWidth="1px" borderColor="border" borderRadius="lg" p="3">
-                      <Text as="code" display="block" whiteSpace="pre-wrap" overflowWrap="anywhere" fontSize="sm" textAlign="center">
-                        {formula}
-                      </Text>
-                      <Button asChild size="sm" variant="ghost" colorPalette="brand" mt="2" w="full">
-                        <Link href={href}>
-                          <LuArrowRight aria-hidden />{t("csp.practice.goToFormula")}
-                        </Link>
-                      </Button>
-                    </Box>;
-                  })}
+                  <SolutionChoices entry={entry} />
                 </VStack>)}
               </VStack>
             </Dialog.Body>
@@ -361,4 +350,27 @@ export default function CspCaseSelection({
     </Dialog.Root>
     </>
   );
+}
+
+function SolutionChoices({ entry }: { entry: CspPracticeItem }) {
+  const { t } = useI18n();
+  const { preferred, choose } = useCspSolutions(entry);
+  return orderedSolutions(entry, preferred).map(index => {
+    const href = cspFormulaLink(entry, index);
+    const formula = entry.alg.algs[index];
+    if (!href) return null;
+    const active = preferred === index;
+    return <Box key={index} borderWidth="1px" borderColor={active ? "formula.selected.border" : "border"} borderRadius="lg" p="3">
+      <HStack justify="space-between" mb="2">
+        <Badge><CspSolutionLabel moves={formula} z2={entry.alg.solutionZ2?.[index]} /></Badge>
+        <Button size="xs" variant={active ? "solid" : "outline"} aria-pressed={active} colorPalette="brand" onClick={() => choose(index)}>
+          <LuStar />{t(active ? "csp.practice.preferred" : "csp.practice.choosePreferred")}
+        </Button>
+      </HStack>
+      <Text as="code" display="block" overflowWrap="anywhere" fontSize="sm" textAlign="center">{formula}</Text>
+      <Button asChild size="sm" variant="ghost" colorPalette="brand" mt="2" w="full">
+        <Link href={href}><LuArrowRight aria-hidden />{t("csp.practice.goToFormula")}</Link>
+      </Button>
+    </Box>;
+  });
 }

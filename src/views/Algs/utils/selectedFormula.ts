@@ -1,4 +1,5 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
+import { shortestCspIndex } from "@/services/cubing-pro/algs/cspCatalog";
 import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
 import { buildAlgsKey, getAlgsSelection } from "./storage";
 
@@ -67,6 +68,10 @@ export function getGroupedFormulaPreferences(
     }
   }
 
+  if (alg.cspCaseNumber && alg.algs.length) {
+    const index = shortestCspIndex(alg.algs);
+    return { selection: { source: "library" as const, index, solutionId: alg.solutionIds?.[index] }, customFormulas };
+  }
   return { selection: null, customFormulas };
 }
 
@@ -80,6 +85,7 @@ export function selectedFormula(cube: string, classId: string, setName: string, 
   return {
     formulas,
     selectedIdx,
+    solutionZ2: custom.length ? undefined : alg.solutionZ2,
     formula: formulas[selectedIdx] ?? "",
     scramble: alg.scrambles?.[custom.length ? 0 : selectedIdx] ?? alg.scrambles?.[0] ?? "",
   };

@@ -11,7 +11,6 @@ import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import { cspPracticeKey } from "@/services/cubing-pro/algs/cspCatalog";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
-import { invertSq1Alg } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
 import type { CspScrambleRequest } from "./scramble";
@@ -37,17 +36,14 @@ function flattenCspData(data: AlgClassDetail): CspPracticeItem[] {
   for (const set of data.sets ?? []) {
     for (const group of set.groups ?? []) {
       for (const item of group.algs ?? []) {
-        const catalogParity = item.name.match(PARITY_SUFFIX)?.[1].toLowerCase();
         const shapeName = item.name.replace(PARITY_SUFFIX, "").trim();
-        const first = item.algs.find(alg => alg.trim());
-        if (!first || !catalogParity) continue;
-        const reference = item.scrambles?.find(scramble => typeof scramble === "string" && scramble.trim())
-          ?? invertSq1Alg(first);
-        if (!reference) continue;
+        const index = item.solutionZ2?.indexOf(false) ?? -1;
+        const reference = item.scrambles?.[index];
+        if (!reference || !item.parity || !item.cspCaseNumber) continue;
         items.push({
           id: cspPracticeKey(group, item),
           shapeName,
-          variant: catalogParity === "odd" ? "Odd" : "Even",
+          variant: item.parity,
           groupName: group.name,
           setName: set.name,
           alg: item,
@@ -261,6 +257,7 @@ export function CspPracticeView() {
         setScrambleStatus("idle");
       };
       instance.postMessage({
+        caseNumber: item.alg.cspCaseNumber, solutionZ2: item.alg.solutionZ2,
         reference: item.reference, algs: item.alg.algs, parity: item.variant, previous: question?.scramble,
       } satisfies CspScrambleRequest);
     } catch {

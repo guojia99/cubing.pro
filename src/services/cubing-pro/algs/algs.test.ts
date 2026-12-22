@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { selectedFormula } from "@/views/Algs/utils/selectedFormula";
+import { buildAlgsKey, setAlgsSelection } from "@/views/Algs/utils/storage";
+import { cspPracticeKey, CSP_REVISION } from "./cspCatalog";
 import { Request } from "../request";
 import { getAlgCubeClass, hasStableCatalogIds, type AlgClassDetail, type AlgItem } from "./algs";
 
@@ -80,20 +83,39 @@ test("a valid v3 entry is served without a request", async t => {
   assert.deepEqual(requests, []);
 });
 
-test("refreshes pre-correction CSP moves even when the stable IDs and cache TTL are current", async t => {
-  const name = "Left 5-1 / Perpendicular Edges (Even)";
-  const solutionIds = ["08356d00b7ce4c69"];
-  const data = (moves: string): AlgClassDetail => ({
-    name: "CSP", sets: [{ name: "Cubeshape Parity", groups: [
-      { groupId, name: "5 Slices", algs: [{ name, solutionIds, algs: [moves] }] },
-    ] }],
+test("CSP refreshes old and incomplete snapshots, accepts mixed lengths, and isolates archived responses", async t => {
+  const item: AlgItem = {
+    name: "Kite / Kite (Odd)", cspCaseNumber: 89, parity: "Odd", solutionZ2: [false, true],
+    algs: ["/ / / / / / / /", "/ / / / / /"], scrambles: ["/ / / / / / / /", "/ / / / / /"], solutionIds: [solutionId, groupId],
+  };
+  const data = (revision: string, row = item): AlgClassDetail => ({
+    name: "CSP", revision, sets: [{ name: "Cubeshape Parity", groups: [{ groupId, name: "6 Slices", algs: [row] }] }],
   });
-  const corrected = data("3,0 / -2,-4 / -2,0 / -1,-2 / -3,0 /");
-  const { seed, requests } = cacheFixture(t, corrected);
-  seed("alg_class_cache_v3_sq1_CSP", data("/ (3, 6) / (6, -5) / (2, 2) / (6, 4) / (-2, 2) / (2, -4) / (-5, 4) / (-5, 0) / (3, 5) / (3, -3) / (0, 6) / (-3, -3)"));
-  assert.deepEqual(await getAlgCubeClass("sq1", "CSP"), corrected);
-  assert.deepEqual(await getAlgCubeClass("sq1", "CSP"), corrected);
-  assert.deepEqual(requests, ["get /public/algorithm/sq1/CSP"]);
+  const current = data(CSP_REVISION);
+  const { seed, requests } = cacheFixture(t, current);
+  for (const cached of [data(""), data(CSP_REVISION, { ...item, solutionZ2: [false] })]) {
+    seed("alg_class_cache_v3_sq1_CSP", cached);
+    assert.deepEqual(await getAlgCubeClass("sq1", "CSP"), current);
+  }
+  seed("alg_class_cache_v3_sq1_CSP_legacy", data("legacy"));
+  assert.deepEqual(await getAlgCubeClass("sq1", "CSP", "legacy"), data("legacy"));
+  assert.deepEqual(await getAlgCubeClass("sq1", "CSP"), current);
+  assert.deepEqual(requests, Array(2).fill("get /public/algorithm/sq1/CSP"));
+});
+
+test("CSP preferences follow the original setup and solution ID, with shortest first on fallback", t => {
+  cacheFixture(t);
+  const args = ["sq1", "CSP", "Cubeshape Parity", "2 Slices"] as const;
+  const item: AlgItem = { name: "Barrel / Barrel (Even)", cspCaseNumber: 88, algs: ["/ / /", "/ /", "/ /"], solutionIds: [solutionId, groupId, "aaaaaaaaaaaaaaaa"] };
+  const key = buildAlgsKey(...args, item.name);
+  assert.equal(key, "sq1-CSP-Cubeshape_Parity-2_Slices-Barrel_/_Barrel_(Odd)");
+  assert.equal(cspPracticeKey({ name: args[3] }, item), "fe3d17d03af293a0:cb1b60a94b85ef75");
+  for (const stale of [undefined, "ffffffffffffffff"]) {
+    setAlgsSelection(key, { source: "library", index: 0, solutionId: stale });
+    assert.equal(selectedFormula(...args, item).selectedIdx, 1);
+  }
+  setAlgsSelection(key, { source: "library", index: 2, solutionId });
+  assert.equal(selectedFormula(...args, item).selectedIdx, 0);
 });
 
 test("a response missing stable IDs can be displayed but does not populate v3 or remove legacy data", async t => {

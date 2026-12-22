@@ -1,122 +1,134 @@
-/** npm run check:csp [-- path/to/0107_sq1_cubingapp_csp.sql path/to/catalog.json]
- * CubeRoot's migration imports the CubingApp CSP catalog (MIT, Spencer Chubb,
- * 613a49885dc618023368e5f0c2a25024b8c7e9a5). Read data only; never execute SQL.
+/** npm run check:csp [-- --live --backend ../cubing-pro/build/Algs/algs/sq1/csp]
+ * SquanGo recalculates labels after rendering. Check the settled cards, not
+ * the initial customAlgorithms field. The saved signs are its tracer output
+ * in the independent setup enumeration below, with both permutation signs.
  */
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
-import type { AlgClassDetail } from "../src/services/cubing-pro/algs/algs";
-import { cspSliceGroup } from "../src/services/cubing-pro/algs/cspCatalog";
-import { alignCspAlgorithm, cspCaseState, cspParity, playCspMoves, solvesCsp, traceCsp } from "../src/services/cubing-pro/algs/csp";
-import traceReference from "../src/services/cubing-pro/algs/cspTraceReference.json";
-import { generateCspScramble } from "../src/views/CspPractice/scramble";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { cspAnswer, cspLayouts, playCspMoves, solvesCsp, traceCsp, type CspParity } from "../src/services/cubing-pro/algs/csp";
+import { cspPracticeKey, cspSliceGroup, shortestCspIndex } from "../src/services/cubing-pro/algs/cspCatalog";
+import { invertSq1Alg, simplifySq1Alg } from "../src/vendor/puzzle-drawing/shared/src/sq1_notation";
+import preset from "../src/services/cubing-pro/algs/cspMatt.json";
+import cases from "./fixtures/squango.json";
+import legacy from "./fixtures/cspLegacy.json";
 
-const source = "https://api.github.com/repos/2017YANR02/cuberoot.me/contents/core/apps/api/migrations/0107_sq1_cubingapp_csp.sql?ref=08b1fa0b8d1be118bf956875ea43a9b45a4f5302";
-const catalog = "https://cubing.pro/v3/cube-api/public/algorithm/sq1/CSP";
-const target = "src/services/cubing-pro/algs/cspOffsets.json";
+const args = process.argv.slice(2);
+const backend = args.indexOf("--backend");
+function readSnapshot(file: string) {
+  return JSON.parse(readFileSync(join(args[backend + 1], `${file}.json`), "utf8"));
+}
+const rows = backend < 0 ? null : readSnapshot("algs_info");
+const scrambles = rows && readSnapshot("scrambles");
+const parities = ["Odd", "Even"] as const;
+const raw = (alg: string) => alg.replace(/^z2 /, "");
+const checks: { scramble: string; parity: CspParity }[] = [];
+const opposite = invertSq1Alg(cases[89].Odd[0]);
+let solutions = 0, adapted = 0, total = 0;
 
-type Reference = { name: string; setup: string; algs: { alg: string }[][] };
-async function load(file: string | undefined, url: string, accept = "application/json") {
-  if (file) return readFile(file, "utf8");
-  const response = await fetch(url, { headers: { Accept: accept } });
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response.text();
+function verify(scramble: string, parity: CspParity, id: number) {
+  const state = playCspMoves(scramble);
+  assert.ok(state, scramble);
+  const trace = traceCsp(state);
+  assert.equal(trace.caseNumber, id, scramble);
+  assert.equal(trace.parity, parity, scramble);
+  checks.push({ scramble: scramble.replaceAll(" ", ""), parity });
+  return state;
 }
 
-async function main() {
-  const args = process.argv.slice(2).filter(arg => arg !== "--write");
-  const sql = await load(args[0], source, "application/vnd.github.raw+json");
-  const references: Reference[] = JSON.parse(sql.split("$cubingapp_csp_cases$")[1]);
-  const offsets: Record<string, number> = {};
-  for (const item of references) {
-    const state = playCspMoves(item.setup);
-    // Three source setups cut corners. Their opposite variants still give us the origin.
-    if (!state || !item.algs.flat().some(({ alg }) => solvesCsp(state, alg))) {
-      console.log("Skipping unusable CubeRoot setup:", item.name);
-      continue;
+for (const item of cases) {
+  for (const parity of parities) {
+    const moves = item[parity].map(raw);
+    const setups = moves.map(m => invertSq1Alg(m));
+    for (const [i, setup] of setups.entries()) {
+      assert.ok(solvesCsp(verify(setup, parity, item.id), moves[i]));
+      solutions++;
     }
-    const { top, bottom, parity } = cspCaseState(state);
-    const key = `${top}/${bottom}`;
-    const offset = parity ^ Number(item.name.endsWith("(Odd)"));
-    if (key in offsets) assert.equal(offsets[key], offset, `Conflicting reference: ${item.name}`);
-    offsets[key] = offset;
+    if (rows) {
+      const key = (item.id - 1) * 2 + parities.indexOf(parity) + 1;
+      const row = rows[key];
+      assert.equal(row.name, `${item.name} (${parity})`);
+      assert.equal(row.cspCaseNumber, item.id);
+      assert.equal(row.parity, parity);
+      assert.deepEqual(row.a, moves);
+      assert.deepEqual(row.solutionZ2, item[parity].map(a => a.startsWith("z2 ")));
+      assert.deepEqual(scrambles[key], setups);
+      assert.equal(row.group, cspSliceGroup(moves[shortestCspIndex(moves)]));
+    }
   }
-  assert.equal(Object.keys(offsets).length, 90);
-  const json = JSON.stringify(offsets, Object.keys(offsets).sort(), 2) + "\n";
-  if (process.argv.includes("--write")) {
-    await writeFile(target, json);
-    console.log(`Wrote ${target}; rerun without --write to verify the catalog.`);
-    return;
+  const reference = invertSq1Alg(item.Even.find(a => !a.startsWith("z2 "))!);
+  const seen = new Set<string>();
+  for (const swap of [false, true]) for (let u = 0; u < 12; u++) for (let d = 0; d < 12; d++) {
+    const setup = simplifySq1Alg(`${reference} ${swap ? "/(6,6)/" : ""}(${u},${d})`, "wca");
+    const state = playCspMoves(setup);
+    if (!state || !playCspMoves("/", state)) continue;
+    const key = state.pieces.map((p, i, all) => Number(p === all[i - 1])).join("");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const [i, scramble] of [setup, simplifySq1Alg(`${opposite} ${setup}`, "wca")].entries()) {
+      const parity = item.signs[(seen.size - 1) * 2 + i] === "O" ? "Odd" : "Even";
+      const target = verify(scramble, parity, item.id);
+      total++;
+      for (const a of item[parity]) {
+        const answer = cspAnswer(target, raw(a), a.startsWith("z2 "));
+        assert.ok(answer && solvesCsp(target, answer), `#${item.id} ${scramble} → ${a}`);
+        adapted++;
+      }
+    }
   }
-  assert.equal(await readFile(target, "utf8"), json, "Stale counting origins; run check:csp -- --write");
+  assert.equal(seen.size * 2, item.signs.length);
+  assert.equal(cspLayouts(playCspMoves(reference)!).length, seen.size);
+}
+const keys = new Set<string>();
+for (const old of legacy) {
+  const item = cases.find(c => old.name === `${c.name} (Odd)` || old.name === `${c.name} (Even)`);
+  assert.ok(item);
+  const parity = old.parity === "Odd" ? "Odd" : "Even";
+  verify(old.setup, parity, item.id);
+  const key = cspPracticeKey({ name: "" }, { name: `${item.name} (${parity})`, cspCaseNumber: item.id });
+  assert.equal(key, old.key);
+  keys.add(key);
+}
+assert.deepEqual([cases.length, solutions, total, adapted, keys.size], [90, 397, 7356, 16160, 179]);
+if (rows) assert.equal(Object.keys(rows).length, 180);
+console.log(`Verified ${solutions} formulas, ${total} traces, ${adapted} grip-adjusted answers, ${keys.size} legacy setups.`);
 
-  const data: AlgClassDetail = JSON.parse(await load(args[1], catalog));
-  const cases = data.sets.flatMap(set => set.groups.flatMap(group =>
-    group.algs.map(item => ({ ...item, group: group.name }))));
-  assert.deepEqual(cases.map(item => item.name).sort(), references.map(item => item.name).sort());
-  // Entering a scramble redraws SpeedCubeDB Trace at 0/0. Changing the hidden
-  // counter values alone does not redraw the result.
-  assert.deepEqual(Object.keys(traceReference).sort(), cases.map(item => item.name).sort(), "Trace reference cases changed");
-  for (const item of cases) {
-    const state = playCspMoves(item.scrambles?.[0] ?? "");
-    assert.ok(state, item.name);
-    const expected = traceReference[item.name as keyof typeof traceReference];
-    assert.ok(expected, `Missing Trace reference: ${item.name}`);
-    const trace = traceCsp(state);
-    assert.equal(Object.values(trace.steps).map(step => step.bit).join(""), expected.bits, `SpeedCubeDB trace: ${item.name}`);
-    assert.equal(trace.count % 2, expected.total, `SpeedCubeDB total: ${item.name}`);
-    assert.equal(trace.parity, cspParity(state), `Trace correction: ${item.name}`);
-  }
-  let seed = 0xc5a;
-  const randomNumber = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-  const errors: string[] = [];
-  let checked = 0, grips = 0, aligned = 0;
-  for (const item of cases) {
-    const reference = item.scrambles?.[0];
-    assert.ok(reference, item.name);
-    const state = playCspMoves(reference);
-    assert.ok(state, item.name);
-    const label = item.name.endsWith("(Odd)") ? "Odd" : "Even";
-    assert.equal(cspParity(state), label, `Wrong parity: ${item.name}`);
-    const scramble = generateCspScramble({ reference, algs: item.algs, parity: label }, randomNumber);
-    assert.ok(scramble, item.name);
-    const random = playCspMoves(scramble);
-    assert.ok(random, scramble);
-    assert.equal(cspParity(random), label, item.name);
-    assert.equal(traceCsp(random, { top: 0, bottom: 7 }).parity, label, `Practice trace: ${item.name}`);
-    const seams = (pieces: number[]) => pieces.map((p, i) => p === pieces[i - 1]);
-    assert.deepEqual(seams(random.pieces), seams(state.pieces), `Wrong grip: ${item.name}`);
-    // Keep testing the alignment fallback for historical scrambles separately.
-    const positions = [];
-    for (let top = -5; top <= 6; top++) {
-      for (let bottom = -5; bottom <= 6; bottom++) {
-        const rotated = playCspMoves(`(${top},${bottom})`, state);
-        if (rotated && playCspMoves("/", rotated)) positions.push(rotated);
-      }
+async function checkLive() {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(preset.source, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".algo-line[data-algo]");
+    const expected = cases.flatMap(c => parities.flatMap(p => c[p].map(a => `${c.id}:${p.toLowerCase()}:${a}`)));
+    for (let i = 0; i < 80 && await page.locator(".card[data-case-name]").count() < 90; i++) {
+      await page.evaluate(() => window.scrollBy(0, window.innerHeight * 0.85));
+      await page.waitForTimeout(100);
     }
-    grips += positions.length;
-    assert.ok(item.algs.length && positions.length, item.name);
-    for (const [index, alg] of item.algs.entries()) {
-      checked++;
-      const description = `${item.name} #${index + 1}: ${alg}`;
-      const actualGroup = cspSliceGroup(alg);
-      if (item.group !== actualGroup) {
-        errors.push(`Expected ${item.group}, got ${actualGroup}: ${description}`);
-      }
-      if (!solvesCsp(state, alg)) {
-        const fix = alignCspAlgorithm(state, alg);
-        errors.push(`${fix ? `Wrong grip (try ${fix})` : "Unsolvable"}: ${description}`);
-        continue;
-      }
-      assert.ok(solvesCsp(random, alg), `${description} on ${scramble}`);
-      for (const position of positions) {
-        const moves = alignCspAlgorithm(position, alg);
-        assert.ok(moves && solvesCsp(position, moves), `Cannot align ${description}`);
-        aligned++;
-      }
+    await page.waitForFunction(() => !!window.ParityTracerLibrary);
+    await page.waitForTimeout(4000);
+    const actual = await page.locator(".algo-line[data-algo]").evaluateAll(lines => lines.map(line => {
+      const { case: id, parity, algo } = (line as HTMLElement).dataset;
+      return `${id}:${parity}:${line.querySelector(".z2-prefix") ? "z2 " : ""}${algo}`;
+    }));
+    const byBranch = (a: string, b: string) => a.split(":", 2).join(":").localeCompare(b.split(":", 2).join(":"));
+    assert.deepEqual(actual.sort(byBranch), expected.sort(byBranch));
+    for (let i = 0; i < checks.length; i += 300) {
+      const batch = checks.slice(i, i + 300);
+      const results = await page.evaluate(data => data.map(({ scramble }) => window.ParityTracerLibrary.createModal({
+        scrambleText: scramble, returnOnlyValue: true,
+      })), batch);
+      assert.deepEqual(results, batch.map(check => check.parity));
     }
+    console.log(`Matched all ${actual.length} live formulas and ${checks.length} SquanGo tracer results.`);
+  } finally {
+    await browser.close();
   }
-  console.log({ cases: cases.length, traceReferences: Object.keys(traceReference).length, checked, grips, aligned });
-  assert.equal(errors.length, 0, errors.join("\n"));
 }
 
-void main();
+declare global {
+  interface Window {
+    ParityTracerLibrary: { createModal(input: { scrambleText: string; returnOnlyValue: true }): string };
+  }
+}
+if (args.includes("--live")) void checkLive();

@@ -1,0 +1,1076 @@
+[
+  {
+    "key": "0df59dc493621cb8:a193575e1705c1e9",
+    "name": "Left 4-2 / Paired Edges (Odd)",
+    "setup": "/(3,3)/(1,2)/(2,0)/(0,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:c5f7e66e5cc747eb",
+    "name": "Left 4-2 / Paired Edges (Even)",
+    "setup": "/(-3,-3)/(0,1)/(-2,2)/(2,4)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:ac2d8e4cba9cd3a0",
+    "name": "Right 4-2 / Paired Edges (Odd)",
+    "setup": "/(-3,-3)/(0,-1)/(2,-2)/(-2,4)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:5cf394c602f519dd",
+    "name": "Right 4-2 / Paired Edges (Even)",
+    "setup": "/(-3,-3)/(2,1)/(-2,0)/(0,-6)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:bdf431e7ea64251a",
+    "name": "4-1-1 / Paired Edges (Odd)",
+    "setup": "/(3,0)/(1,-4)/(4,0)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:3a36ff0d9fe4c96b",
+    "name": "4-1-1 / Paired Edges (Even)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(0,-4)/(-2,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:3c54d9cadae3d79c",
+    "name": "3-3 / Paired Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,0)/(0,-2)/(1,-4)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:06ef4803f9af96d3",
+    "name": "3-3 / Paired Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,0)/(0,2)/(1,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:97c135addd158b39",
+    "name": "3-1-2 / Paired Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(-3,2)/(0,5)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:d6257a1124300259",
+    "name": "3-1-2 / Paired Edges (Even)",
+    "setup": "/(0,-3)/(0,-1)/(0,2)/(-2,0)/(3,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:ce2f9dd03a8ddfd6",
+    "name": "3-2-1 / Paired Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(-5,0)/(-3,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:1ce4f9d942afe496",
+    "name": "3-2-1 / Paired Edges (Even)",
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(2,0)/(0,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:c6507fc5f22f074b",
+    "name": "Scallop / Shield (Odd)",
+    "setup": "/(-3,-3)/(2,1)/(-2,0)/(0,2)/(-4,4)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:f2001101184152b3",
+    "name": "Scallop / Shield (Even)",
+    "setup": "/(3,3)/(1,2)/(2,0)/(0,-2)/(-2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:910fe7cc40a5bd5c",
+    "name": "Scallop / Left Fist (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,-3)/(-2,3)/(2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:9a7b588286c12a5f",
+    "name": "Scallop / Left Fist (Even)",
+    "setup": "/(3,0)/(1,2)/(-2,3)/(0,-3)/(4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:5f370aa049bb244d",
+    "name": "Scallop / Right Fist (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(-3,2)/(-2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:34001f178b59e4d5",
+    "name": "Scallop / Right Fist (Even)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(3,0)/(-4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:15b83796ae29d42a",
+    "name": "Shield / Left Fist (Odd)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,0)/(0,-1)/(2,-3)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:7f4b4c7649a0f625",
+    "name": "Shield / Left Fist (Even)",
+    "setup": "/(3,0)/(1,-4)/(-2,0)/(2,1)/(2,-3)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:27cd3f5616b17c60",
+    "name": "Shield / Right Fist (Odd)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,0)/(-2,-1)/(2,-3)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:8ee2747faea81a60",
+    "name": "Shield / Right Fist (Even)",
+    "setup": "/(3,0)/(1,-4)/(-2,0)/(0,1)/(2,-3)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:dda24d9bc65fe416",
+    "name": "6 / Paired Edges (Odd)",
+    "setup": "/(-3,-3)/(2,1)/(0,-4)/(-2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:6bb2d1a87730e5d3",
+    "name": "6 / Paired Edges (Even)",
+    "setup": "/(3,3)/(1,2)/(4,0)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:85028ca41554a8df",
+    "name": "Left 5-1 / Paired Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(-2,2)/(-3,0)/(-3,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:965f44dda463a1cd",
+    "name": "Left 5-1 / Paired Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:779399e69d2ab524",
+    "name": "Right 5-1 / Paired Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(-3,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:267572675f52a5cd",
+    "name": "Right 5-1 / Paired Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(0,2)/(2,-2)/(3,0)/(-3,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "fe3d17d03af293a0:e123039947e45ffe",
+    "name": "Left Fist / Right Fist (Odd)",
+    "setup": "/(0,-3)/(0,-3)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:0fa2ac52d8661a82",
+    "name": "Left Fist / Right Fist (Even)",
+    "setup": "/(-3,0)/(4,-1)/(2,-2)/(-2,2)/(2,4)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:9ca8079b34544e39",
+    "name": "Left 4-2 / Perpendicular Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(3,-2)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:7748a14492c9e6d0",
+    "name": "Left 4-2 / Perpendicular Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,0)/(-2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:3ec259e1ffecf999",
+    "name": "Right 4-2 / Perpendicular Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(3,0)/(2,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:fa88153e1feb94be",
+    "name": "Right 4-2 / Perpendicular Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,2)/",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:85f5b3aa4c6e2fa8",
+    "name": "4-1-1 / Perpendicular Edges (Odd)",
+    "setup": "/(0,-3)/(-2,-1)/(0,2)/(-3,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:6e00f8978541b280",
+    "name": "4-1-1 / Perpendicular Edges (Even)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(-5,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:31e5f80aca1db186",
+    "name": "Muffin / Right Fist (Odd)",
+    "setup": "/(3,0)/(1,-4)/(0,2)/(-1,-2)/(0,-4)/(-1,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:1b8e520136699291",
+    "name": "Muffin / Right Fist (Even)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(0,-2)/(1,0)/(0,-4)/(-1,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:c4e777665e57d0b8",
+    "name": "Muffin / Left Fist (Odd)",
+    "setup": "/(-3,0)/(4,-1)/(2,0)/(-1,0)/(4,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:d238aec70fa40dd9",
+    "name": "Muffin / Left Fist (Even)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,0)/(1,2)/(4,0)/",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:cc9383f096f6ccfe",
+    "name": "Kite / Right Fist (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(-3,2)/(0,-2)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:815b97394c2154b8",
+    "name": "Kite / Right Fist (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(0,2)/(-1,0)/(0,-2)/(0,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:8dcfbc52e07d525d",
+    "name": "Kite / Left Fist (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,0)/(3,-2)/(2,0)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:020493a3ae1e9375",
+    "name": "Kite / Left Fist (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(1,0)/(2,0)/(0,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:2e3b51cc54a1d5de",
+    "name": "Barrel / Right Fist (Odd)",
+    "setup": "/(-3,-3)/(2,1)/(0,2)/(0,-1)/(0,-2)/(-2,3)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:c0dc23dc22805be7",
+    "name": "Barrel / Right Fist (Even)",
+    "setup": "/(3,3)/(1,0)/(2,-2)/(2,1)/(0,-2)/(-2,3)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:2f01b64f2292dbc0",
+    "name": "Barrel / Left Fist (Odd)",
+    "setup": "/(3,3)/(1,2)/(0,-2)/(0,1)/(0,2)/(2,3)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:32ea09c6e29057d3",
+    "name": "Barrel / Left Fist (Even)",
+    "setup": "/(3,3)/(-1,0)/(-2,2)/(-2,-1)/(0,2)/(2,3)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:41b4084ed193605f",
+    "name": "6 / Perpendicular Edges (Odd)",
+    "setup": "/(0,-3)/(-2,-1)/(3,-2)/(2,3)/(-2,4)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:d3ae473db0902044",
+    "name": "6 / Perpendicular Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-3,-2)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:a4486fad4cc72b13",
+    "name": "Scallop / Right Pawn (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(3,-2)/(1,2)/(0,-4)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:2c75dfd5280d8b12",
+    "name": "Scallop / Right Pawn (Even)",
+    "setup": "/(3,0)/(1,2)/(-2,3)/(-2,-3)/(4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:60f5ad53f65e3a62",
+    "name": "Scallop / Left Pawn (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(3,2)/(-4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:74eb739667228a9c",
+    "name": "Scallop / Left Pawn (Even)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(-3,2)/(-2,-1)/(0,4)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:305a314336e17090",
+    "name": "Scallop / Muffin (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(0,2)/(-2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:6e3cc88592fe0f3e",
+    "name": "Scallop / Muffin (Even)",
+    "setup": "/(3,0)/(1,2)/(-2,3)/(-2,0)/(2,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:2ff02ca12dba933b",
+    "name": "Left Pawn / Shield (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(-1,0)/(0,2)/(-2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:14499c35bf3e99ed",
+    "name": "Left Pawn / Shield (Even)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(-1,0)/(-2,4)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:7b8e6a58a86b4c3b",
+    "name": "Right Pawn / Shield (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,0)/(0,-2)/(-4,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:71c07618372a4431",
+    "name": "Right Pawn / Shield (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,0)/(-4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:12c7390798ae0233",
+    "name": "Right Pawn / Right Fist (Odd)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,0)/(0,-2)/(2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:4917ebf2cd155058",
+    "name": "Right Pawn / Right Fist (Even)",
+    "setup": "/(3,0)/(1,-4)/(-2,0)/(2,0)/(2,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:b2ed60f48e31df8d",
+    "name": "Left Pawn / Left Fist (Odd)",
+    "setup": "/(-3,0)/(4,-1)/(2,0)/(0,-2)/(-2,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:261043ba6ac2230d",
+    "name": "Left Pawn / Left Fist (Even)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,0)/(2,0)/(-2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:bf29ededc118bfbc",
+    "name": "Shield / Kite (Odd)",
+    "setup": "(1,-1)/(3,0)/(0,1)/(-2,0)/(0,2)/(-4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:edf6f002dab103e7",
+    "name": "Shield / Kite (Even)",
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:354298c913129fed",
+    "name": "Shield / Barrel (Odd)",
+    "setup": "/(-3,-3)/(2,1)/(2,0)/(0,-2)/(2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:d98535d28b5d3fdf",
+    "name": "Shield / Barrel (Even)",
+    "setup": "/(3,3)/(1,2)/(-2,0)/(0,2)/(2,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:4b133af2184f77da",
+    "name": "Left 5-1 / Perpendicular Edges (Odd)",
+    "setup": "/(3,0)/(1,2)/(4,0)/(0,4)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:00502e7e4816ece4",
+    "name": "Left 5-1 / Perpendicular Edges (Even)",
+    "setup": "(3, 3) / (0, 6) / (-3, 3) / (-3, -5) / (5, 0) / (5, -4) / (-2, 4) / (2, -2) / (6, -4) / (-2, -2) / (6, 5) / (-3, 6) /",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:26a3c231b8158413",
+    "name": "Right 5-1 / Perpendicular Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-4)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:89b11125763d0ea9",
+    "name": "Right 5-1 / Perpendicular Edges (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(-2,-4)/(-6,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:e33f22bb880cb1c0",
+    "name": "3-3 / Perpendicular Edges (Odd)",
+    "setup": "/(3,0)/(1,-4)/(0,2)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:bfc1e6c0cf351dbb",
+    "name": "3-3 / Perpendicular Edges (Even)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(0,-2)/(2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:1a20b752ab62cfd4",
+    "name": "3-1-2 / Perpendicular Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(-4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:d280d146097fab9c",
+    "name": "3-1-2 / Perpendicular Edges (Even)",
+    "setup": "/(-3,0)/(0,-1)/(2,0)/(0,4)/(2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:8635956a7bf00de8",
+    "name": "3-2-1 / Perpendicular Edges (Odd)",
+    "setup": "/(-3,0)/(0,-1)/(2,0)/(1,4)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:174900930c5683f3",
+    "name": "3-2-1 / Perpendicular Edges (Even)",
+    "setup": "(1,-1)/(3,0)/(0,1)/(-2,0)/(0,-4)/(1,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:820e97a0539905a9",
+    "name": "Scallop / Barrel (Odd)",
+    "setup": "/(3,3)/(1,2)/(-2,0)/(4,0)/(-4,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:91e5104ca951d5b6",
+    "name": "Scallop / Barrel (Even)",
+    "setup": "/(3,3)/(1,0)/(-4,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:73db4e20753eab04",
+    "name": "Right Pawn / Left Fist (Odd)",
+    "setup": "/(3,0)/(1,0)/(0,-1)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:16c60ee7a2c6b908",
+    "name": "Right Pawn / Left Fist (Even)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(4,0)/(-4,0)/(2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:ed5dbbca0ef161aa",
+    "name": "Left Pawn / Right Fist (Odd)",
+    "setup": "(1,-1)/(0,-3)/(-1,0)/(1,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:3d9d81f0164d3bc4",
+    "name": "Left Pawn / Right Fist (Even)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(-4,0)/(0,4)/(-2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:701002acf56c9021",
+    "name": "Shield / Muffin (Odd)",
+    "setup": "/(3,0)/(1,2)/(0,3)/(0,-6)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:a5f56da6490837c4",
+    "name": "Shield / Muffin (Even)",
+    "setup": "/(3,0)/(1,2)/(0,3)/(-2,0)/(-4,0)/(2,-1)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:94ab8461734ec335",
+    "name": "Scallop / Kite (Odd)",
+    "setup": "/(3,0)/(1,2)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:a8d2be3b81cb2db5",
+    "name": "Scallop / Kite (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(-2,2)/(-2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:decf667867eac59f",
+    "name": "Right Fist / Right Fist (Odd)",
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(4,0)/(0,4)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:872be2ec67ac27f8",
+    "name": "Right Fist / Right Fist (Even)",
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(-2,-6)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:932310072c5ead71",
+    "name": "Left Fist / Left Fist (Odd)",
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-4,0)/(-6,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:36196119ab6bda4d",
+    "name": "Left Fist / Left Fist (Even)",
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:9995b2a1c470cc19",
+    "name": "Scallop / Scallop (Odd)",
+    "setup": "/(3,3)/(1,2)/",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:cd4722eeaaf7ed93",
+    "name": "Scallop / Scallop (Even)",
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:87f9cd651924b1f1",
+    "name": "Shield / Shield (Odd)",
+    "setup": "/(3,3)/(1,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:0e2ede7b89d106d9",
+    "name": "Shield / Shield (Even)",
+    "setup": "/(3,3)/(1,0)/(4,-2)/(-4,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:6356dcba4bb5f59d",
+    "name": "Muffin / Kite (Odd)",
+    "setup": "/(3,3)/(1,2)/(-2,0)/(0,2)/(-2,-1)/(0,-3)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:f88a872511b9fe67",
+    "name": "Muffin / Kite (Even)",
+    "setup": "/(-3,-3)/(2,1)/(2,0)/(0,-2)/(-2,1)/(0,-3)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:bd6bb0e6b47bd072",
+    "name": "Muffin / Barrel (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(0,-2)/(2,0)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:a7b422fafd1ab42d",
+    "name": "Muffin / Barrel (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,-3)/(2,0)/(-2,1)/(0,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:aebdebf7ed69e644",
+    "name": "4-1-1 / Parallel Edges (Odd)",
+    "setup": "/(0,-3)/(-2,-1)/(0,4)/(3,-2)/(3,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:8efb5f8d4d8b4c41",
+    "name": "4-1-1 / Parallel Edges (Even)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-4)/(-3,2)/(1,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:b6c1ff6e3d950d1f",
+    "name": "Right Pawn / Muffin (Odd)",
+    "setup": "/(3,3)/(-1,0)/(2,-2)/(-2,-1)/(2,-1)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:c7903508d3b3da12",
+    "name": "Right Pawn / Muffin (Even)",
+    "setup": "/(3,3)/(1,2)/(-2,0)/(0,1)/(2,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:0b362dfafc623662",
+    "name": "Left Pawn / Muffin (Odd)",
+    "setup": "/(-3,-3)/(0,1)/(-2,2)/(1,2)/(-2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:6fb7c342582c5a58",
+    "name": "Left Pawn / Muffin (Even)",
+    "setup": "/(3,3)/(1,2)/(2,0)/(-1,0)/(-2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:aae1b4e03ab430e4",
+    "name": "Right Pawn / Kite (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(1,2)/(-4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:31746a591f414006",
+    "name": "Right Pawn / Kite (Even)",
+    "setup": "/(3,0)/(1,0)/(-2,0)/(0,-1)/(2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:21d16026c2bb7ece",
+    "name": "Left Pawn / Kite (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,0)/(-2,-1)/(4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:c5f9763abde32167",
+    "name": "Left Pawn / Kite (Even)",
+    "setup": "/(-3,0)/(0,-1)/(2,0)/(1,0)/(-2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:c3625625485e995a",
+    "name": "Right Pawn / Barrel (Odd)",
+    "setup": "/(3,0)/(1,2)/(-2,3)/(-2,1)/(2,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:b53ccfb92c050820",
+    "name": "Right Pawn / Barrel (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(-3,2)/(-2,0)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:1525d996a690165b",
+    "name": "Left Pawn / Barrel (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(-1,2)/(-2,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:772938ee779fb220",
+    "name": "Left Pawn / Barrel (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(3,-2)/(0,2)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:775ff14b3365117b",
+    "name": "Left 4-2 / Parallel Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(-3,-2)/(4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:f840fa7454a1d670",
+    "name": "Left 4-2 / Parallel Edges (Even)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(0,4)/",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:5210593aecb6ba87",
+    "name": "Right 4-2 / Parallel Edges (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(0,-4)/",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:f703b4e18e000c23",
+    "name": "Right 4-2 / Parallel Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(3,2)/(-4,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:ce06253bc0634be7",
+    "name": "Left Pawn / Right Pawn (Odd)",
+    "setup": "/(-3,0)/(4,-1)/(2,-2)/(-2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:21124180ad922f52",
+    "name": "Left Pawn / Right Pawn (Even)",
+    "setup": "/(-3,0)/(4,-1)/",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:56663870a341f86f",
+    "name": "Kite / Barrel (Odd)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,-2)/(2,-2)/(-4,-2)/",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:33b45c482c842967",
+    "name": "Kite / Barrel (Even)",
+    "setup": "/(0,-3)/(0,-3)/",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:1219b6111a96da37",
+    "name": "Left Fist / Square (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-2)/(1,2)/(0,-4)/(2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:4654ef9dec646fc1",
+    "name": "Left Fist / Square (Even)",
+    "setup": "/(0,3)/(1,0)/(0,-2)/(0,-1)/(0,2)/(2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:31b9336332db15a6",
+    "name": "Right Fist / Square (Odd)",
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(0,1)/(-2,0)/(-2,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:7347febda84a0a28",
+    "name": "Right Fist / Square (Even)",
+    "setup": "/(3,0)/(1,2)/(2,0)/(-1,-2)/(4,0)/(-2,-1)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:876ada85bf8156e2",
+    "name": "6 / Parallel Edges (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(0,4)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:97dd6834a60be72f",
+    "name": "6 / Parallel Edges (Even)",
+    "setup": "/(3,0)/(1,2)/(2,-3)/(0,-4)/(4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:9a4d3bcdd4f2f794",
+    "name": "Left 5-1 / Parallel Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(2,1)/(0,-4)/(-3,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:0cebea6793d91979",
+    "name": "Left 5-1 / Parallel Edges (Even)",
+    "setup": "/(-3,-3)/(0,1)/(-2,2)/(1,-4)/(4,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:2b58aff8c52f89a8",
+    "name": "Right 5-1 / Parallel Edges (Odd)",
+    "setup": "/(-3,-3)/(0,-1)/(2,-2)/(-1,4)/(2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:84839c5f07fb1fcc",
+    "name": "Right 5-1 / Parallel Edges (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(0,4)/(3,0)/(-6,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:6509c34816bc2900",
+    "name": "3-3 / Parallel Edges (Odd)",
+    "setup": "/(-3,-3)/(2,1)/(0,-2)/(1,0)/(-1,0)/(2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:fc044a51f7721cab",
+    "name": "3-3 / Parallel Edges (Even)",
+    "setup": "(3, 3) / (0, 6) / (-3, 3) / (-3, -5) / (5, 0) / (-1, -2) / (-4, 2) / (0, -1) /",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:9d3595e808683356",
+    "name": "3-1-2 / Parallel Edges (Odd)",
+    "setup": "(1,-1)/(0,3)/(3,1)/(-1,0)/(0,-2)/(-3,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:797ebda289811b26",
+    "name": "3-1-2 / Parallel Edges (Even)",
+    "setup": "/(3,3)/(1,2)/(2,0)/(-1,4)/(-6,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:0bfd95f1af2087e9",
+    "name": "3-2-1 / Parallel Edges (Odd)",
+    "setup": "/(0,-3)/(-3,-1)/(1,0)/(0,2)/(-6,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:706f29003a5ab9f7",
+    "name": "3-2-1 / Parallel Edges (Even)",
+    "setup": "(-3, -1) / (3, 3) / (-5, -3) / (-3, 3) / (6, -3) / (-3, -5) / (-4, 6) / (0, -3) / (0, -2) / (4, 0) / (-2, -3) / (6, 5) /",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:daaeb276f452bc78",
+    "name": "Scallop / Square (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,0)/(0,-2)/(-2,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:19acb92132c7a5c7",
+    "name": "Scallop / Square (Even)",
+    "setup": "/(3,0)/(1,2)/(-2,0)/(2,0)/(2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:09ed0e93011b48ec",
+    "name": "2-2-2 / Paired Edges (Odd)",
+    "setup": "/(-3,-3)/(0,1)/(0,-2)/(2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:94e64453e9ea454f",
+    "name": "2-2-2 / Paired Edges (Even)",
+    "setup": "/(-3,-3)/(0,-1)/(2,0)/(0,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:772a70ad075216cf",
+    "name": "Shield / Square (Odd)",
+    "setup": "/(3,0)/(1,0)/(0,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:0ee73d2166791054",
+    "name": "Shield / Square (Even)",
+    "setup": "(1,-1)/(0,3)/(-4,1)/(2,-2)/(2,-2)/(0,4)/(0,-1)",
+    "parity": "Odd"
+  },
+  {
+    "key": "2a4abb6f8703eaab:4dc0acacf20b3f11",
+    "name": "Kite / Square (Odd)",
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(-1,0)/(-3,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "2a4abb6f8703eaab:f2480c6dcb76c920",
+    "name": "Kite / Square (Even)",
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(1,0)/(-3,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:8fa779a3e11d404d",
+    "name": "7-1 / Star (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,2)/(0,2)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:c812b6cb3ac790da",
+    "name": "7-1 / Star (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,3)/(1,2)/(0,2)/",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:4468b4b58aed6486",
+    "name": "5-3 / Star (Odd)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-1,0)/(-4,0)/(-1,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:bb75c471aaae0a59",
+    "name": "5-3 / Star (Even)",
+    "setup": "/(0,-3)/(-2,-1)/(-3,2)/(-1,0)/(-4,0)/(-1,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:a0d420f528d383d8",
+    "name": "2-2-2 / Perpendicular Edges (Odd)",
+    "setup": "/(0,-3)/(0,-1)/(0,2)/(-2,0)/(1,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:a916408da3c03198",
+    "name": "2-2-2 / Perpendicular Edges (Even)",
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(2,0)/(-1,0)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "2a4abb6f8703eaab:34eae4e0af67b263",
+    "name": "Barrel / Square (Odd)",
+    "setup": "/(3,0)/(1,0)/(-2,0)/(2,0)/(-2,0)/(-2,0)/(0,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "2a4abb6f8703eaab:66b7f9e7440f9a60",
+    "name": "Barrel / Square (Even)",
+    "setup": "(1,-1)/(-3,0)/(-1,0)/(2,0)/(-2,0)/(2,0)/(2,0)/",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:86dba14510d00391",
+    "name": "Right Pawn / Right Pawn (Odd)",
+    "setup": "/(3,3)/(1,0)/(-2,-2)/(0,-1)/(2,2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:40f32d7167245d4f",
+    "name": "Right Pawn / Right Pawn (Even)",
+    "setup": "/(3,3)/(1,2)/(-2,-2)/(0,1)/(2,2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:b629d3e5d98d84a0",
+    "name": "Left Pawn / Left Pawn (Odd)",
+    "setup": "/(-3,-3)/(0,-1)/(2,2)/(1,0)/(-2,-2)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:a0b0a01b666131da",
+    "name": "Left Pawn / Left Pawn (Even)",
+    "setup": "/(3,3)/(1,2)/(2,2)/(-1,0)/(-2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:0cfe39bf43e1d67e",
+    "name": "Right Pawn / Square (Odd)",
+    "setup": "/(3,0)/(1,2)/(-2,0)/(0,1)/(2,-1)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:d24bf494c9c7cc8d",
+    "name": "Right Pawn / Square (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(2,0)/(-2,3)/(2,-1)",
+    "parity": "Odd"
+  },
+  {
+    "key": "18bda512100c0d28:909ced0ec5703db3",
+    "name": "Left Pawn / Square (Odd)",
+    "setup": "/(3,0)/(1,2)/(2,0)/(-1,0)/(-2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:ed632c84621397f3",
+    "name": "Left Pawn / Square (Even)",
+    "setup": "(1,-1)/(3,0)/(2,1)/(-2,0)/(-3,2)/(-2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:a98982e6a8f1b679",
+    "name": "8 / Star (Odd)",
+    "setup": "/(-3,-3)/(2,1)/(-2,-4)/",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:c09e64c4b313f805",
+    "name": "8 / Star (Even)",
+    "setup": "/(-3,-3)/(2,1)/(-2,-4)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0df59dc493621cb8:e84b65f43074644d",
+    "name": "6-2 / Star (Odd)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,-4)/",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:a6ad3a842fc5ff14",
+    "name": "6-2 / Star (Even)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,-4)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:0b8df9f41c30927e",
+    "name": "Muffin / Muffin (Odd)",
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,0)/(-6,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "0d44708a42cc502c:28f1514aa3b1e767",
+    "name": "Muffin / Muffin (Even)",
+    "setup": "/(3,3)/(0,2)/(-6,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "0d44708a42cc502c:ffc611c32710b0ea",
+    "name": "Muffin / Square (Odd)",
+    "setup": "(1,-1)/(3,0)/(2,0)/",
+    "parity": "Even"
+  },
+  {
+    "key": "d48241d0a3936950:cf7b9e4a17587dba",
+    "name": "Muffin / Square (Even)",
+    "setup": "(1,-1)/(3,0)/(-4,1)/(-2,2)/(2,-2)/(-5,0)/(-1,-1)",
+    "parity": "Odd"
+  },
+  {
+    "key": "fe3d17d03af293a0:cb1b60a94b85ef75",
+    "name": "Barrel / Barrel (Odd)",
+    "setup": "/(3,3)/(3,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "18bda512100c0d28:e037769458cc5f01",
+    "name": "Barrel / Barrel (Even)",
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:81714a61c9104809",
+    "name": "Kite / Kite (Odd)",
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,1)/(3,-3)",
+    "parity": "Odd"
+  },
+  {
+    "key": "32cc3556ff78dce8:1c29d37ad361436f",
+    "name": "Kite / Kite (Even)",
+    "setup": "/(0,-6)",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:a538f4edcdd8db73",
+    "name": "4-4 / Star (Odd)",
+    "setup": "/(-3,-3)/(0,-1)/(2,2)/",
+    "parity": "Even"
+  },
+  {
+    "key": "0df59dc493621cb8:826688acf2780f05",
+    "name": "4-4 / Star (Even)",
+    "setup": "/(-3,-3)/(0,-1)/(2,2)/(0,-2)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:0af7f5d5b147fe9a",
+    "name": "2-2-2 / Parallel Edges (Odd)",
+    "setup": "/(0,-3)/(0,-1)/(0,2)/(0,-2)/(-3,0)/(2,0)",
+    "parity": "Odd"
+  },
+  {
+    "key": "d48241d0a3936950:3c11185efdce8ff6",
+    "name": "2-2-2 / Parallel Edges (Even)",
+    "setup": "(1,-1)/(0,3)/(0,1)/(0,-2)/(0,2)/(3,0)/(2,0)",
+    "parity": "Even"
+  },
+  {
+    "key": "2a4abb6f8703eaab:d5ab9519e4e2db90",
+    "name": "Square / Square (Odd)",
+    "setup": "/(3,3)/(1,2)/(2,-2)/(-2,2)/(-1,-2)/(-3,-3)/",
+    "parity": "Odd"
+  }
+]

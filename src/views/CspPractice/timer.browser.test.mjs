@@ -1,19 +1,13 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { cspCatalog, groupsFor, playCspMoves, solvesCsp } from "./catalog.browser.mjs";
 
 const url = `${process.env.ALGS_TEST_URL ?? "http://127.0.0.1:3000"}/tools/csp-practice/`;
-const groups = [
-  [2, "Odd", "/(3,3)/(3,0)", "-3,0 / -3,-3 /"],
-  [5, "Even", "/(3,3)/(1,2)/(2,-2)/(-2,2)/(2,-2)", "-2,2 / 2,-2 / -2,2 / -1,-2 / -3,-3 /"],
-].map(([count, parity, reference, algorithm]) => ({
-  groupId: `g${count}`, name: `${count} Slices`,
-  algs: [{ caseId: parity, name: `Barrel / Barrel (${parity})`, algs: [algorithm], scrambles: [reference] }],
-}));
-const catalog = { name: "CSP", sets: [{ name: "Cubeshape Parity", groups }] };
+const catalog = cspCatalog(groupsFor([88, "Even"], [88, "Odd"]));
 const browser = await chromium.launch();
 const errors = [];
 const writes = [];
-const cloud = { version: 1, mode: "shapes", parity: "Odd", selectedIds: ["g2:Odd"], caseNameStyle: "translated", holdMs: 300, inspection: true };
+const cloud = { version: 1, mode: "shapes", parity: "Odd", selectedIds: ["18bda512100c0d28:e037769458cc5f01"], caseNameStyle: "translated", holdMs: 300, inspection: true };
 const isConfig = res => res.url().endsWith("/user/kv/csp_practice_config");
 let reads = 0;
 let backup;
@@ -64,8 +58,7 @@ try {
     await dialog.getByText(label, { exact: true }).waitFor();
     assert.equal(await dialog.locator("code").first().textContent(), expected);
     await dialog.locator('.puzzle-diagram[data-state-source="scramble"] svg').waitFor();
-    const answer = label === "上题打乱" ? await previousAnswer.textContent()
-      : (await dialog.getByText(/^参考答案 · /).textContent()).split(" · ")[1];
+    const answer = await previousAnswer.textContent();
     if (label === "上题打乱") assert.ok(await answerSize() >= 20);
     assert.ok(answer);
     await dialog.locator('[data-part="close-trigger"]').click();
@@ -157,7 +150,7 @@ try {
   assert.equal(await page.locator(".csp-setup").textContent(), scramble);
   assert.equal(await button("上题打乱").count(), 0);
   const catalogAnswer = await inspectScramble("本题打乱", scramble);
-  assert.equal(catalogAnswer, groups[1].algs[0].algs[0], "the catalog formula works with no initial correction");
+  assert.ok(solvesCsp(playCspMoves(scramble), catalogAnswer));
   await button("奇偶推导").click();
   const trace = dialog.locator(".csp-trace");
   const steps = trace.locator(".csp-trace-steps li");
@@ -169,20 +162,11 @@ try {
   assert.equal(await steps.locator("svg circle").count(), 12);
   assert.equal(await steps.locator("[data-inferred]").count(), 4);
   assert.match(await answer.textContent(), /\(偶\)$/);
-  const top = trace.getByRole("combobox", { name: "顶层起点" });
-  const bottom = trace.getByRole("combobox", { name: "底层起点" });
-  assert.equal(await top.inputValue(), "0");
+  await trace.getByText("Matt's Preset · #88").waitFor();
+  assert.equal(await trace.getByRole("combobox").count(), 0);
+  assert.match(await answer.textContent(), / \+ 1 = /);
   const initialDiagram = await traceDiagram.innerHTML();
   const initialSteps = await steps.allTextContents();
-  // A Barrel always has a half-turn seam. Moving the counting line changes
-  // the order of the selected stickers, but cannot change the practice answer.
-  await bottom.selectOption("6");
-  await top.selectOption("6");
-  assert.notEqual(await traceDiagram.innerHTML(), initialDiagram);
-  assert.notDeepEqual(await steps.allTextContents(), initialSteps);
-  assert.match(await answer.textContent(), /\(偶\)$/);
-  await trace.locator("summary").click();
-  await trace.getByText(/^起点偏移 =/).waitFor();
   await close();
   await page.locator(".fp-timer:focus").waitFor();
   await page.keyboard.press("Space");
@@ -254,7 +238,7 @@ try {
   assert.ok(await trace.evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.ok(await answer.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
   await close();
-  console.log("PASS interactive six-group parity trace, correction, focus, saved scramble and narrow display");
+  console.log("PASS automatic six-group parity trace, correction, focus, saved scramble and narrow display");
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
   console.log("PASS fullscreen solve, automatic draw, rating focus, cancellation, nested history and exact case details");
@@ -360,7 +344,7 @@ try {
   const { value, ...metadata } = writes[0].body;
   assert.deepEqual(metadata, { key: "csp_practice_config", type: 3 });
   assert.deepEqual(JSON.parse(value), {
-    version: 1, mode: "shapes", parity: "Even", selectedIds: ["g5:Even"], caseNameStyle: "custom",
+    version: 1, mode: "shapes", parity: "Even", selectedIds: ["fe3d17d03af293a0:cb1b60a94b85ef75"], caseNameStyle: "custom",
     customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"], holdMs: 0, inspection: false,
     showScramblePreview: false, scramblePreviewScale: 200, showParity: false,
   });

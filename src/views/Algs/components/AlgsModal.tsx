@@ -31,6 +31,8 @@ import {
   DEFAULT_PROFICIENCY,
   type ProficiencyLevel,
 } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
+import CspSolutionLabel from "./CspSolutionLabel";
+import { shortestCspIndex } from "@/services/cubing-pro/algs/cspCatalog";
 import { buildFormulaKey } from "@/services/cubing-pro/algs/formulaPracticeSelection";
 
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
@@ -112,6 +114,7 @@ export default function AlgsModal({
 
   const item = items[currentIndex];
   const alg = item?.alg;
+  const archived = cube === "sq1" && classId === "CSP" && !!alg && !alg.cspCaseNumber;
   const setName = item?.setName ?? "";
   const groupName = item?.groupName ?? "";
 
@@ -165,7 +168,7 @@ export default function AlgsModal({
 
   const loadState = useCallback(() => {
     if (!storageKey) return;
-    const preferences = alg
+    const preferences = alg && !archived
       ? getGroupedFormulaPreferences(cube, classId, setName, groupName, alg)
       : { selection: null, customFormulas: [] };
     // Deep links preview the source variant without changing the saved preference.
@@ -184,11 +187,11 @@ export default function AlgsModal({
     }
     setCustomFormulas(preferences.customFormulas);
     setCustomInput("");
-    if (formulaKey) {
+    if (formulaKey && !archived) {
       const map = getFormulaProficiency(cube, classId);
       setProficiencyState(map[formulaKey] ?? DEFAULT_PROFICIENCY);
     }
-  }, [storageKey, formulaKey, cube, classId, setName, groupName, alg, initialLibraryIndex]);
+  }, [storageKey, formulaKey, cube, classId, setName, groupName, alg, initialLibraryIndex, archived]);
 
   useEffect(() => {
     if (open && storageKey) {
@@ -203,6 +206,10 @@ export default function AlgsModal({
   const libraryFormulas = useMemo(() => alg?.algs ?? [], [alg]);
 
   const activeFormulas = tab === "library" ? libraryFormulas : customFormulas;
+  const indices = activeFormulas.map((_, i) => i);
+  if (alg?.cspCaseNumber && tab === "library" && selection?.source === "library") {
+    indices.sort((a, b) => Number(b === selection.index) - Number(a === selection.index));
+  }
 
   const displayFormula = useMemo(() => {
     if (tab === "custom") {
@@ -230,12 +237,16 @@ export default function AlgsModal({
       const value: AlgsSelectionValue = {
         source, index, solutionId: source === "library" ? alg?.solutionIds?.[index] : undefined,
       };
+      if (archived) {
+        setSelection(value);
+        return;
+      }
       saveCustomAlgs(storageKey, customFormulas);
       setAlgsSelection(storageKey, value);
       setSelection(value);
       onChanged?.();
     },
-    [storageKey, tab, onChanged, alg, customFormulas],
+    [storageKey, tab, onChanged, alg, customFormulas, archived],
   );
 
   const handleAddCustom = useCallback(() => {
@@ -263,7 +274,8 @@ export default function AlgsModal({
       setCustomFormulas(updated);
       if (selection?.source === "custom") {
         if (updated.length === 0) {
-          const fallback: AlgsSelectionValue = { source: "library", index: 0, solutionId: alg?.solutionIds?.[0] };
+          const index = alg?.cspCaseNumber ? shortestCspIndex(alg.algs) : 0;
+          const fallback: AlgsSelectionValue = { source: "library", index, solutionId: alg?.solutionIds?.[index] };
           setAlgsSelection(storageKey, fallback);
           setSelection(fallback);
           setTab("library");
@@ -439,7 +451,7 @@ export default function AlgsModal({
                     </IconButton>
                   ) : null}
                 </HStack>
-                <Box>
+                {archived ? <Text color="fg.muted">{t("csp.practice.legacy")}</Text> : <Box>
                   <Text fontSize="11px" color="fg.muted" mb={1.5}>{t("algs.proficiency")}</Text>
                   <HStack gap={1} flexWrap="wrap" role="group" aria-label={t("algs.proficiency")}>
                     {(["unknown", "unskilled", "average", "skilled", "mastered"] as const).map((level) => (
@@ -450,11 +462,11 @@ export default function AlgsModal({
                       </Button>
                     ))}
                   </HStack>
-                </Box>
+                </Box>}
                 </VStack>
                 <VStack gap={3} align="stretch" minW={0}>
 
-                <Box flexShrink={0}>
+                {!archived && <Box flexShrink={0}>
                 <SegmentGroup.Root
                   value={tab}
                   onValueChange={(e) => {
@@ -465,7 +477,7 @@ export default function AlgsModal({
                       handleSelectFormula(
                         selection?.source === "library"
                           ? selection.index
-                          : 0, v,
+                          : alg?.cspCaseNumber ? shortestCspIndex(libraryFormulas) : 0, v,
                       );
                     } else if (customFormulas.length > 0) {
                       handleSelectFormula(
@@ -531,9 +543,9 @@ export default function AlgsModal({
                     <SegmentGroup.ItemHiddenInput />
                   </SegmentGroup.Item>
                 </SegmentGroup.Root>
-                </Box>
+                </Box>}
 
-                {tab === "custom" && (
+                {!archived && tab === "custom" && (
                   <HStack gap={2} flexShrink={0}>
                     <Input
                       placeholder="R U R' U'"
@@ -576,7 +588,8 @@ export default function AlgsModal({
                         : t("algs.noData")}
                     </Text>
                   )}
-                  {activeFormulas.map((formula, idx) => {
+                  {indices.map((idx) => {
+                    const formula = activeFormulas[idx];
                     const solutionId = tab === "library" ? alg?.solutionIds?.[idx] : null;
                     const isActive = (selection?.source ?? "library") === tab && (selection?.index ?? 0) === idx;
                     const parts = isActive ? formulaParts : splitInitialAuf(cube, classId, formula, removeInitialAuf);
@@ -617,6 +630,9 @@ export default function AlgsModal({
                           fontWeight={isActive ? "bold" : "normal"}
                           color={isActive ? "formula.selected.fg" : "fg"}
                         >
+                          {alg?.cspCaseNumber && tab === "library" && <Text as="span" display="block" color="fg.muted" fontSize="xs">
+                            <CspSolutionLabel moves={formula} z2={alg.solutionZ2?.[idx]} />
+                          </Text>}
                           <FormulaWithAuf parts={parts} />
                         </Box>
                         {solutionId && <DiscussionButton kind="solution" id={solutionId} />}
@@ -640,7 +656,7 @@ export default function AlgsModal({
                             )}
                           </Box>
                         </IconButton>
-                        {tab === "custom" && (
+                        {!archived && tab === "custom" && (
                           <IconButton
                             aria-label={t("algs.custom.remove")}
                             size="xs"

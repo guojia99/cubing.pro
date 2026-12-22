@@ -10,6 +10,7 @@ import { useI18n } from "@/contexts/I18nProvider";
 import AlgsCubeDiagram from "./AlgsCubeDiagram";
 import { getDiagramDimensions } from "../utils/diagramDisplay";
 import { splitInitialAuf } from "../utils/initialAuf";
+import CspSolutionLabel from "./CspSolutionLabel";
 import FormulaWithAuf from "./FormulaWithAuf";
 import "../styles/algsDetail.css";
 
@@ -46,7 +47,7 @@ export default function AlgsFormulaCard({
   onClick,
 }: AlgsFormulaCardProps) {
   const { locale } = useI18n();
-  const { formula: displayAlg, scramble: displayScramble } = useMemo(() => {
+  const { solutionZ2, selectedIdx, formula: displayAlg, scramble: displayScramble } = useMemo(() => {
     void refreshVersion;
     return selectedFormula(cube, classId, setName, groupName, alg);
   }, [cube, classId, setName, groupName, alg, refreshVersion]);
@@ -103,6 +104,9 @@ export default function AlgsFormulaCard({
             lineHeight={1.4}
             color="fg"
           >
+            {solutionZ2 && <Text as="span" display="block" color="fg.muted" fontSize="xs">
+              <CspSolutionLabel moves={displayAlg} z2={solutionZ2[selectedIdx]} />
+            </Text>}
             <span><FormulaWithAuf parts={formulaParts} /></span>
           </Box>
       </Card.Body>
