@@ -2,10 +2,13 @@ import { CubesCn } from '@/components/CubeIcon/cube';
 import { useIntlMessage } from '@/hooks/useIntlMessage';
 import { getIntlLocale } from '@/i18n/locales';
 import type { RatingMessage } from '@/i18n/messages/wca-player-rating';
+import { secondTimeFormat } from '../utils/wca_results';
 import { formatRankingResult } from '../CustomRanking/ranking';
-import { blindBestWeight, breadthWeight, championshipPoints, displayOverallBreakdown, displayOverallPoints, exScore, experienceTargets, fewestMoveScale, gradeBands, level, maxScore, meanWeight, milestones,
+import { blindBestWeight, breadthWeight, championshipPoints, displayOverallBreakdown, displayOverallPoints, experienceTargets, fewestMoveScale, gradeBands, level, maxScore, meanWeight, milestones,
   overallScale, overallWeights, sampleSize, topWeights, worldWeights, fallbackKinchTarget, type OverallRating, type RatedPB, type RatingAxis, type RatingReport } from './ratingScores';
-import { nextAverageGate, speedRankTiers, speedTiers } from './speedScores';
+import type { RatingSnapshot } from '@/services/cubing-pro/wca/types';
+import { competitiveGate, nextAverageGate, speedRankTiers } from './speedScores';
+import { eventTargets, resultGap, type TargetEvent } from './ratingTargets';
 import { curveLimits, trendLimits } from './ratingTrends';
 
 export function Grade({ score }: { score: number }) {
@@ -222,6 +225,7 @@ export function RatingRules({ onBoard }: { onBoard: boolean }) {
       <p>{t('scaleRule')}</p>
       {otherAxes.map(key => <p key={key}><b>{t(key)}</b> {rule(key)}</p>)}
       <h3>{t('groups')}</h3>
+      <p>{t('sharedOverall')}</p>
       <p>{t('groupRule')}</p>
       {!onBoard && <p>{t('blindGroupRule', { best: pct(blindBestWeight), mean: pct(100 - blindBestWeight) })}</p>}
       <h3>{t('eventOverall')}</h3>
@@ -269,6 +273,7 @@ export function OverallDetails({ overall }: { overall: OverallRating }) {
           })}</strong>
         </> : t('noRank')}
       </div>
+      <p>{t('sharedOverall')}</p>
       <table className="rating-history rating-breakdown" aria-label={t('overall')}>
         <thead><tr><th>{t('dimension')}</th><th>{t('score')}</th><th>{t('weight')}</th><th>{t('weighted')}</th></tr></thead>
         <tbody>{displayOverallBreakdown(overall).map(row => (
@@ -285,50 +290,64 @@ export function OverallDetails({ overall }: { overall: OverallRating }) {
   );
 }
 
-const tierNames = { top3: 'world', top10: 'elite', top25: 'world', top50: 'nearElite', top200: 'tierOne', top1000: 'tierTwo' } as const;
+const tierNames = { 3: 'world', 10: 'elite', 25: 'world', 50: 'nearElite', 200: 'tierOne', 1000: 'tierTwo' } as const;
 
-function SpeedTargets({ single, average }: Pick<RatingReport['allEvents'][number], 'single' | 'average'>) {
+function EventTargets({ member, targets }: { member: TargetEvent; targets?: RatingSnapshot }) {
   const { t, num } = useRatingText();
-  const rows = speedTiers.filter(({ key }) => single?.speed?.times[key] || average?.speed?.times[key] ||
-    (key === 'top25' && (single?.speed?.times.top50 || average?.speed?.times.top50))).reverse();
-  const rankRanges = { top3: '1–3', top10: average?.speed ? '4–10' : '1–10', top25: '11–25', top50: '26–50' } as const;
-  function target(pb: RatedPB | null, key: typeof speedTiers[number]['key']) {
-    const times = pb?.speed?.times;
-    const cutoff = times?.[key];
-    if (!pb || !times || !cutoff) return '—';
-    const format = (value: number) => formatRankingResult(value, pb.event, pb.metric);
-    if (pb.best <= cutoff) return <b>✓ {format(cutoff)}</b>;
-    const next = rows.find(row => pb.best > (times[row.key] ?? Infinity));
-    if (key !== next?.key) return format(cutoff);
-    return <>{format(cutoff)}<small>{t('speedGap', { time: format(pb.best - cutoff) })}</small></>;
+  const { event } = member;
+  const { rows, current, speed, reference, pointsOnly } = eventTargets(member, targets?.events);
+  const rankRanges = { 3: '1–3', 10: rows.some(row => row.rank === 3) ? '4–10' : '1–10', 25: '11–25', 50: '26–50' };
+  const metrics = (['single', 'average'] as const).filter(metric =>
+    (metric === 'single' || event !== '333mbf') && (!pointsOnly || member[metric]));
+  function target(row: typeof rows[number], metric: typeof metrics[number]) {
+    const cell = row[metric];
+    if (!cell) return '—';
+    const pb = member[metric];
+    const { cutoff, met, next } = cell;
+    if (pointsOnly || cutoff === 'rank') return met ? <b>✓</b> : '—';
+    if (cutoff === 'valid') return met ? <b>✓ {t('validPB')}</b> : t('validPB');
+    const value = formatRankingResult(cutoff, event, metric);
+    if (met) return <b>✓ {value}</b>;
+    if (!next || !pb || pb.best <= cutoff) return value;
+    const gap = resultGap(event, metric, pb.best, cutoff);
+    const diff = gap.unit === 'netCubes' || gap.unit === 'fewerMisses' ? t(gap.unit, { n: gap.value })
+      : t('speedGap', { time: gap.unit === 'time' ? secondTimeFormat(gap.value / 100, event === '333mbf') : formatRankingResult(gap.value, event, metric) });
+    return <>{value}<small>{diff}</small></>;
   }
   return (
     <>
       <table className="rating-history rating-speed" aria-label={t('speedTiers')}>
-        <thead><tr><th>{t('speedTiers')}</th><th>{t('single')}</th><th>{t('average')}</th><th>{t('score')}</th></tr></thead>
-        <tbody>{rows.map(tier => (
-          <tr key={tier.key} data-gate={tier.key === 's' || undefined}>
+        <thead><tr><th>{t('speedTiers')}</th>{metrics.map(metric => <th key={metric}>{t(metric)}</th>)}<th>{t('score')}</th></tr></thead>
+        <tbody>{rows.map(row => (
+          <tr key={row.score} data-gate={row.score === competitiveGate.points || undefined}
+            aria-current={row === current ? 'step' : undefined}>
             <th scope="row">
-              <Grade score={tier.key === 'top3' ? exScore : 'score' in tier ? tier.score : tier.points} />
-              {tier.key === 's' && <span>{t('speedGate')}</span>}
-              {'rank' in tier && <span>{t(tierNames[tier.key])} · {tier.key === 'top200' || tier.key === 'top1000'
-                ? t('top', { pct: num(tier.rank) }) : `#${rankRanges[tier.key]}`}</span>}
+              <Grade score={row.score} />
+              {row.score === competitiveGate.points && <span>{t('speedGate')}</span>}
+              {row.rank && <span>{t(tierNames[row.rank])} · {row.rank === 200 || row.rank === 1000
+                ? t('top', { pct: num(row.rank) }) : `#${rankRanges[row.rank]}`}</span>}
             </th>
-            <td>{target(single, tier.key)}</td><td>{target(average, tier.key)}</td>
-            <td>{tier.points ?? '—'}</td>
+            {metrics.map(metric => <td key={metric}>{target(row, metric)}</td>)}
+            <td>{row.points ?? '—'}</td>
           </tr>
         ))}</tbody>
       </table>
-      <p>{t('speedMet')} {(average?.speed?.times.s || single?.speed?.times.s) && t('speedNote')}</p>
-      <p>{t('speedRanks')}</p>
+      <p>{metrics.length > 0 && t('speedMet')} {pointsOnly ? t('targetsPending') : reference ? t('targetReference')
+        : event === '333fm' ? t('moveTargets') : speed && event !== 'fto' ? t('speedSnapshot') : t('worldSnapshot')}
+        {!pointsOnly && !reference && targets?.as_of && <time dateTime={targets.as_of}>{t('exportDate')} {targets.as_of}</time>}
+      </p>
+      {speed && !pointsOnly && <>
+        {(member.average?.speed?.times.s || member.single?.speed?.times.s) && <p>{t('speedNote')}</p>}
+        {rows.some(row => row.rank) && <p>{t('speedRanks')}</p>}
+      </>}
     </>
   );
 }
 
-export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: boolean }) {
+export function RatingDetails({ axis, onBoard, targets }: { axis: RatingAxis; onBoard: boolean; targets?: RatingSnapshot }) {
   const { t, event, rank, num, pct, rate, change, tierName, evidence, next, rule } = useRatingText();
   const gap = next(axis);
-  const members = 'members' in axis ? axis.members : 'event' in axis && (axis.single || axis.average) ? [axis] : [];
+  const members = 'members' in axis ? axis.members : 'event' in axis && (!onBoard || axis.single || axis.average) ? [axis] : [];
   return (
     <div className="rating-detail">
       <div className="rating-summary">
@@ -390,8 +409,8 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
             <b>{event(member.event)} <Grade score={member.score} /></b>
             <span>{t('weighted')} {member.points ? `${num(displayPoints(member.points))} / ${maxScore}` : '—'}</span>
           </header>}
-          {!member.single && !member.average ? <span>{t('noPB')}</span> : [member.single, member.average].map(pb => pb && (
-            <div className="rating-event rating-pb" data-speed={pb.speed && true} key={pb.metric}>
+          {!member.single && !member.average ? 'members' in axis && <span>{t('noPB')}</span> : [member.single, member.average].map(pb => pb && (
+            <div className="rating-event rating-pb" data-speed={!onBoard && members.length === 1 || undefined} key={pb.metric}>
               <span>{t(pb.metric)} <b>{formatRankingResult(pb.best, pb.event, pb.metric)}</b>
                 <span className="rating-bonus">{pct(member.weights[pb.metric])}</span>
               </span>
@@ -402,8 +421,7 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
           {member.cappedSingle && <p className="rating-single-cap">{t('singleCap', {
             grade: level(member.cappedSingle)!.grade, points: num(member.cappedSingle),
           })}</p>}
-          {members.length === 1 && (member.single?.speed || member.average?.speed) &&
-            <SpeedTargets single={member.single} average={member.average} />}
+          {!onBoard && members.length === 1 && <EventTargets member={member} targets={targets} />}
         </section>
       ))}
     </div>

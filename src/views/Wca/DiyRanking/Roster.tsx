@@ -7,7 +7,7 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { WCALink } from "@/components/Link/WcaLinks";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { StaticAPI } from "@/services/cubing-pro/statistics/typings";
-import { PlayerRatingCard, RatingViewSwitch, type RatingView } from "../PlayerComponents/PlayerRating";
+import { PlayerRatingCard, RatingViewSwitch, scoreKeyByView, type RatingView } from "../PlayerComponents/PlayerRating";
 import { rateRecords, type RatingReport } from "../PlayerComponents/ratingScores";
 import { getLocalizedCountryLabel } from "../utils/countryLabel";
 import { formatWcaPersonName } from "../utils/personName";
@@ -57,7 +57,7 @@ export function Roster({ controls }: { controls: RankingControls }) {
   const loadPlayers = useCallback((signal: AbortSignal) => loadRoster(board, signal), [board]);
   const { data, loading, failed, retry } = useRankingData(loadPlayers);
   const onBoard = scope === "board";
-  const scoreKey = view === "allEvents" ? "eventOverall" : "overall";
+  const scoreKey = scoreKeyByView[view];
   const reports = useMemo(() => data?.players.map(({ member, missing, records, history }) => ({
     member, missing, report: rateRecords(records, history, onBoard ? data.ranksFor(member.wca_id) : undefined),
   })) ?? [], [data, onBoard]);
@@ -65,7 +65,7 @@ export function Roster({ controls }: { controls: RankingControls }) {
     ...player, points: player.report[scoreKey].points,
   }))), [reports, scoreKey]);
   const changeView = (value: RatingView) => {
-    if ((value === "allEvents") !== (view === "allEvents")) setPage(1);
+    if (scoreKeyByView[value] !== scoreKey) setPage(1);
     setView(value);
   };
   if (loading) return (
@@ -119,7 +119,7 @@ export function Roster({ controls }: { controls: RankingControls }) {
         footer={null} width={820} centered destroyOnHidden>
         {selected && player && (
           <div className="wca-page diy-roster-report">
-            <PlayerRatingCard view={view} onViewChange={changeView} onBoard={onBoard} ratings={selected.report}>
+            <PlayerRatingCard view={view} onViewChange={changeView} onBoard={onBoard} targets={data?.targets} ratings={selected.report}>
               <div className="diy-roster-identity">
                 <h4>
                   {selected.rank && <span className="diy-roster-rank">#{selected.rank}</span>}

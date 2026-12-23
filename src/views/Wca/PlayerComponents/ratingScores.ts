@@ -102,7 +102,7 @@ export const fewestMoveScale = [
   { average: 45, single: 40, points: 10 },
 ] as const;
 
-function fewestMovePoints(metric: Metric, best: number) {
+export function fewestMovePoints(metric: Metric, best: number) {
   // WCA stores singles in moves and means in hundredths. Recover the integer
   // total first so e.g. 21.67 lands exactly at 21 points, even before flooring.
   const unit = metric === 'average' ? 3 : 1;
@@ -120,7 +120,7 @@ function fewestMovePoints(metric: Metric, best: number) {
 }
 
 type BlindEvent = typeof groups.blind[number];
-const isBlind = (event: string): event is BlindEvent => groups.blind.some(id => id === event);
+export const isBlind = (event: string): event is BlindEvent => groups.blind.some(id => id === event);
 
 // Rounded shares of unique entrants with a PB (2026-12-23 WCA snapshot).
 // Only used for exports without a usable distinct entrant count.
@@ -230,7 +230,7 @@ function rateEvent(event: string, records: RatingRecords, ranks?: RatingRanks) {
   const primary = average?.points ? average : single;
   const score = primary?.score === exScore ? exScore
     : primary?.speedRank ? speedGrade(primary.speedRank, compositeScore(points)) : compositeScore(points);
-  return { event, single, average, weights, cappedSingle, points, score };
+  return { event, world: !ranks, single, average, weights, cappedSingle, points, score };
 }
 
 type Events = Map<string, ReturnType<typeof rateEvent>>;

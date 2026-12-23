@@ -191,6 +191,14 @@
 
 速拧项目在 `getWCAPersonProfile` 和 `apiDiyRatingRoster` 的单次、平均个人最佳成绩中分别提供可选的 `world_top_times`。其中 `top3`、`top10`、`top25`、`top50`、`top200`、`top1000` 是对应世界名次的用时上限，单位为百分之一秒。并列跨过第 N 名时取第 N 位选手的成绩。`top25` 只用于展示 SSS 的时间门槛，旧响应缺少它时仍可按 `world_rank` 定档。该项目该类成绩不足 5,000 人时省略 `world_top_times`。示例见[速拧成绩阶梯](../features/detail/wca-player-rating.md#速拧成绩阶梯)。
 
+`getWCAPersonProfile` 可在顶层返回 `rating_targets`，`apiDiyRatingRoster` 只在第一行返回同一结构供全榜共用。`rating_targets.as_of` 是 WCA 导出的 UTC 日期（`YYYY-MM-DD`），无法确定日期时省略。`rating_targets.events[项目 ID][single 或 average]` 可用于没有个人成绩的项目和列。
+
+- 速拧使用 `world_best` 和 `world_top_times`。固定训练目标由前端维护。
+- 盲拧的 `by_points` 将整数档位映射到该档的成绩门槛。用时单位是百分之一秒，多盲沿用 WCA 的 `DDTTTTTMM` 编码。`28` 表示 Ex，只用于平均世界前三和多盲单次世界前三。
+- 最少步的 `by_points` 只提供世界前三的边界，单次以整步计，键为 `27`，平均以百分之一步计，键为 `28`。其余档位由前端按步数计分公式生成。
+
+旧接口缺少整个项目的门槛时，前端可沿用选手成绩中的速拧排名时间，盲拧和最少步则显示带日期的参考值。详见[成绩阶梯](../features/detail/wca-player-rating.md#如何看成绩阶梯)。
+
 `getWCAPersonProfile` 和 `apiDiyRatingRoster` 返回的盲拧个人最佳成绩可包含 `world_participants`，表示实际尝试过该项目的去重选手数，含全 DNF，排除仅 DNS。`world_count` 仍分别统计单次或平均有世界排名的人数。字段缺失时的处理见[雷达图世界评分](../features/detail/wca-player-rating.md)。
 
 ---

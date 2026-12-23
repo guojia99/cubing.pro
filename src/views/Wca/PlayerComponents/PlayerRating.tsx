@@ -3,7 +3,7 @@ import { Modal, Tooltip } from 'antd';
 import { QuestionCircleOutlined, RightOutlined } from '@ant-design/icons';
 import { CubeIcon } from '@/components/CubeIcon/cube_icon';
 import { useI18n } from '@/contexts/I18nProvider';
-import type { WCACompetition, WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
+import type { RatingSnapshot, WCACompetition, WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
 import { exScore, gradeBands, level, maxScore, playerRating, ratingRadius, type RatingAxis, type RatingReport } from './ratingScores';
 import { competitiveGate } from './speedScores';
 import { EventOverallDetails, Grade, OverallDetails, OverallPoints, RatingDetails, RatingRules, useRatingText } from './RatingDetails';
@@ -15,8 +15,10 @@ type Props = {
   competitions: WCACompetition[];
   children: ReactNode;
 };
-const views = ['overview', 'groups', 'allEvents'] as const;
-export type RatingView = typeof views[number];
+// Groups overlap. Switching to the group radar keeps the same eight-axis score and rank.
+export const scoreKeyByView = { overview: 'overall', groups: 'overall', allEvents: 'eventOverall' } as const;
+export type RatingView = keyof typeof scoreKeyByView;
+const views = Object.keys(scoreKeyByView) as RatingView[];
 
 export function RatingViewSwitch({ view, onChange }: { view: RatingView; onChange: (view: RatingView) => void }) {
   const { t } = useI18n();
@@ -39,7 +41,7 @@ type RadarProps = {
 function RatingRadar({ axes, renderLabel }: RadarProps) {
   const { t, locale } = useI18n();
   const fill = useId();
-  const showGate = axes.some(axis => 'event' in axis && (axis.single?.speed?.times.s || axis.average?.speed?.times.s));
+  const showGate = axes.some(axis => 'event' in axis && axis.world);
   const gateRadius = 100 * competitiveGate.points / maxScore;
   const vertices = axes.map((axis, index) => {
     const angle = index * 2 * Math.PI / axes.length;
@@ -92,20 +94,22 @@ export default function PlayerRating({ profile, results, competitions, children 
   const { personal_records, competition_count } = profile;
   const ratings = useMemo(() => playerRating(personal_records ?? {}, competitions, results, competition_count),
     [personal_records, competitions, results, competition_count]);
-  return <PlayerRatingCard ratings={ratings}>{children}</PlayerRatingCard>;
+  return <PlayerRatingCard ratings={ratings} targets={profile.rating_targets}>{children}</PlayerRatingCard>;
 }
 
-function OverallScore({ overall }: { overall: RatingReport['overall' | 'eventOverall'] }) {
+function OverallScore({ ratings, view }: { ratings: RatingReport; view: RatingView }) {
   const { t } = useI18n();
+  const key = scoreKeyByView[view];
+  const overall = ratings[key];
   return (
     <span className="rating-overall-label">
-      <span>{t('count' in overall ? 'wca.rating.eventOverall' : 'wca.rating.overall')}</span>
+      <span>{t(`wca.rating.${key}`)}</span>
       <span className="rating-overall-value"><OverallPoints overall={overall} /> <Grade score={overall.score} /></span>
     </span>
   );
 }
 
-type PanelProps = { ratings: RatingReport; onBoard?: boolean; children: ReactNode;
+type PanelProps = { ratings: RatingReport; targets?: RatingSnapshot; onBoard?: boolean; children: ReactNode;
   view?: RatingView; onViewChange?: (view: RatingView) => void };
 
 type CompactProps = {
@@ -121,7 +125,7 @@ export function PlayerRatingCard(props: (PanelProps & { variant?: 'full' }) | Co
       aria-haspopup={ratings ? 'dialog' : undefined}>
       <span className="rating-card-heading">
         {children}
-        {ratings && <OverallScore overall={view === 'allEvents' ? ratings.eventOverall : ratings.overall} />}
+        {ratings && <OverallScore ratings={ratings} view={view} />}
       </span>
       <span className="rating-card-chart">
         {ratings ? <RatingRadar axes={ratings[view]} /> : props.fallback}
@@ -130,11 +134,10 @@ export function PlayerRatingCard(props: (PanelProps & { variant?: 'full' }) | Co
   );
 }
 
-function RatingPanel({ ratings, onBoard = false, children, view: controlledView, onViewChange }: PanelProps) {
+function RatingPanel({ ratings, targets, onBoard = false, children, view: controlledView, onViewChange }: PanelProps) {
   const [localView, setLocalView] = useState<RatingView>('overview');
   const view = controlledView ?? localView;
-  const allEvents = view === 'allEvents';
-  const overall = allEvents ? ratings.eventOverall : ratings.overall;
+  const scoreKey = scoreKeyByView[view];
   const [dialog, setDialog] = useState<RatingAxis['key'] | 'overall' | 'rules' | null>(null);
   const [activeTip, setActiveTip] = useState<string | null>(null);
   useEffect(() => {
@@ -150,7 +153,7 @@ function RatingPanel({ ratings, onBoard = false, children, view: controlledView,
   const { t, axisName, evidence, next, rule } = useRatingText();
   const axes: RatingAxis[] = ratings[view];
   const selection = axes.find(axis => axis.key === dialog);
-  const title = dialog === 'overall' ? <>{t(allEvents ? 'eventOverall' : 'overall')} <Grade score={overall.score} /></>
+  const title = dialog === 'overall' ? <>{t(scoreKey)} <Grade score={ratings[scoreKey].score} /></>
     : selection ? <>{axisName(selection)} <Grade score={selection.score} /></> : t('rules');
   function tooltip(axis: RatingAxis) {
     const hint = next(axis);
@@ -187,7 +190,7 @@ function RatingPanel({ ratings, onBoard = false, children, view: controlledView,
       <div className="player-rating-identity">
         {children}
         <button type="button" className="rating-overall" aria-haspopup="dialog" onClick={() => setDialog('overall')}>
-          <OverallScore overall={overall} /><RightOutlined aria-hidden="true" />
+          <OverallScore ratings={ratings} view={view} /><RightOutlined aria-hidden="true" />
         </button>
       </div>
       <div className="rating-toolbar">
@@ -209,8 +212,8 @@ function RatingPanel({ ratings, onBoard = false, children, view: controlledView,
       </div>
       <Modal open={dialog !== null} onCancel={() => setDialog(null)} footer={null} width={600} centered
         className="player-rating-modal" title={title}>
-        {dialog === 'overall' && (allEvents ? <EventOverallDetails ratings={ratings} /> : <OverallDetails overall={ratings.overall} />)}
-        {selection && <RatingDetails axis={selection} onBoard={onBoard} />}
+        {dialog === 'overall' && (scoreKey === 'eventOverall' ? <EventOverallDetails ratings={ratings} /> : <OverallDetails overall={ratings[scoreKey]} />)}
+        {selection && <RatingDetails axis={selection} onBoard={onBoard} targets={targets} />}
         {dialog === 'rules' && <RatingRules onBoard={onBoard} />}
       </Modal>
     </div>

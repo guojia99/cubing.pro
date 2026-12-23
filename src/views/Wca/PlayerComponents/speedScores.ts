@@ -45,20 +45,18 @@ export function speedGrade(rank: number, regularScore: number) {
   return tier?.score ?? Math.min(regularScore, 24);
 }
 
-function cutoffs(event: string, metric: Metric, pb: RatingPB): Cutoffs | null {
+export function trainingCutoffs(event: string, metric: Metric): Cutoffs {
+  const targets = training[event]?.[metric];
+  if (!targets) return {};
+  const [s, aPlus, a, b] = targets;
+  return { s, sMinus: (s + aPlus) / 2, aPlus, a, b };
+}
+
+export function speedCutoffs(event: string, metric: Metric, pb: Pick<RatingPB, 'world_best' | 'world_top_times'>): Cutoffs | null {
   const { world_best: record, world_top_times: times } = pb;
   if (!times || !record || !Number.isSafeInteger(times.top3) || times.top3 < record) return null;
-  const targets = training[event]?.[metric];
-  const result: Cutoffs = {};
-  if (targets) {
-    const [s, aPlus, a, b] = targets;
-    if (times.top3 >= s) return null;
-    result.s = s;
-    result.sMinus = (s + aPlus) / 2;
-    result.aPlus = aPlus;
-    result.a = a;
-    result.b = b;
-  }
+  const result = trainingCutoffs(event, metric);
+  if (result.s && times.top3 >= result.s) return null;
   // Ex is an average-only target. A top-three single still earns 27 raw points.
   if (metric === 'average') result.top3 = times.top3;
   let previous = times.top3;
@@ -66,7 +64,7 @@ function cutoffs(event: string, metric: Metric, pb: RatingPB): Cutoffs | null {
     // Older snapshots have no top-25 target. A missing display time must not change points.
     if (key === 'top25') {
       const time = times.top25;
-      if (time && Number.isSafeInteger(time) && time > times.top10 && time < times.top50 && (!targets || time < targets[0])) {
+      if (time && Number.isSafeInteger(time) && time > times.top10 && time < times.top50 && (!result.s || time < result.s)) {
         result.top25 = time;
       }
       continue;
@@ -74,14 +72,14 @@ function cutoffs(event: string, metric: Metric, pb: RatingPB): Cutoffs | null {
     const time = times[key];
     if (!Number.isSafeInteger(time) || time <= previous) return null;
     // On smaller leaderboards a world cutoff may be slower than the fixed S target.
-    if (!targets || time < targets[0]) result[key] = time;
+    if (!result.s || time < result.s) result[key] = time;
     previous = time;
   }
   return result;
 }
 
 export function speedScore(event: string, metric: Metric, pb: RatingPB) {
-  const times = cutoffs(event, metric, pb);
+  const times = speedCutoffs(event, metric, pb);
   if (!times || !pb.world_top_times) return null;
   const { best } = pb;
   let fast = pb.world_top_times.top3, high = 27;

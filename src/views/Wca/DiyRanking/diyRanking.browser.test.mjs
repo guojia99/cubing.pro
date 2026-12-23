@@ -280,9 +280,14 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.deepEqual(await scores(), boardScores);
   assert.equal(boardRequests.length, 1, "scope changes reuse profiles and history");
 
+  const overviewIds = await ids();
+  const overviewRanks = await ranks();
   await toolbar.getByText("项目分组", { exact: true }).click();
   assert.equal(await cards.locator(".rating-axis").count(), 20 * 9);
   assert.deepEqual(await scores(), boardScores);
+  assert.deepEqual(await ids(), overviewIds);
+  assert.deepEqual(await ranks(), overviewRanks);
+  assert.deepEqual(await cards.locator(".rating-overall-value .rating-grade").allTextContents(), grades);
   await toolbar.getByText("全项目", { exact: true }).click();
   assert.equal(await cards.locator(".rating-axis").count(), 20 * 18);
   assert.deepEqual((await scores()).slice(0, 3), [159, 151, 145]);
@@ -304,6 +309,11 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await page.locator(".ant-pagination-item-2").click();
   await cards.first().filter({ hasText: players[20].wca_id }).locator(".rating-shape").waitFor();
   assert.equal(await cards.count(), 20);
+  const pageTwoIds = await ids();
+  await toolbar.getByText("项目分组", { exact: true }).click();
+  assert.deepEqual(await ids(), pageTwoIds, "switching between views with the same score preserves the page");
+  await toolbar.getByText("综合能力", { exact: true }).click();
+  assert.deepEqual(await ids(), pageTwoIds);
   const pageTwoRank = (await ranks())[0];
   assert.equal(pageTwoRank, ranksForPreviousPage, "ties span page boundaries");
   const search = toolbar.getByRole("textbox");

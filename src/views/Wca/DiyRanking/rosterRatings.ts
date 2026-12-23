@@ -14,5 +14,5 @@ export async function loadRoster(board: string, signal: AbortSignal) {
     records: input?.personal_records ?? {},
     history: ratingHistory(input?.competitions ?? [], input?.results ?? [], input?.competition_count ?? 0, now),
   }));
-  return { players, ranksFor: indexBoardRanks(players) };
+  return { players, targets: rows[0]?.rating_targets, ranksFor: indexBoardRanks(players) };
 }

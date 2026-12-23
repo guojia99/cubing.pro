@@ -361,11 +361,13 @@
 .rating-event[data-speed] .rating-event-score { grid-row: 1; }
 .rating-event[data-speed] .rating-event-rank { grid-column: 1 / -1; text-wrap: pretty; }
 .rating-speed .rating-grade { display: inline-block; min-width: 44px; font-size: 15px; }
-.rating-speed [data-gate] { background: var(--accent-soft); border-top: 2px solid var(--accent); }
+.rating-speed [aria-current="step"] { background: var(--accent-soft); border-top: 2px solid var(--accent); }
 .rating-speed [data-gate] th span, .player-rating-modal .rating-single-cap { color: var(--foreground); font-weight: 600; }
 .rating-speed tbody :is(th, td) { padding-block: 6px; }
+.rating-speed + p time { display: inline-block; margin-inline-start: 4px; white-space: nowrap; }
+.rating-speed th span { display: inline-block; }
 .rating-speed :is(td b, small) { color: var(--accent); }
-.rating-speed small { display: block; font-size: 12px; }
+.rating-speed small { display: block; font-size: 12px; white-space: normal; text-wrap: balance; }
 .rating-breakdown .rating-grade { font-size: 16px; margin-inline-start: 4px; }
 .rating-breakdown td:last-child { color: var(--foreground); font-weight: 600; }
 .rating-championship span { overflow-wrap: anywhere; }

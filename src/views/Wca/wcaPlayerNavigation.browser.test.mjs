@@ -264,6 +264,7 @@ test('speed targets show separate single and average gaps on the radar, includin
   assert.deepEqual(await table.locator('tbody tr').nth(-2).locator('td').allTextContents(), ['3.32', '4.43', '26']);
   assert.deepEqual(await table.locator('tbody tr').last().locator('td').allTextContents(), ['—', '4.07', '27']);
   assert.deepEqual(await table.locator('[data-gate] td').allTextContents(), ['✓ 8.00', '✓ 10.00', '20']);
+  assert.deepEqual(await table.locator('[aria-current=step] .rating-grade').allTextContents(), ['SS']);
   assert.deepEqual((await table.locator('td b').allTextContents()).slice(-4), ['✓ 5.70', '✓ 7.33', '✓ 4.69', '✓ 6.24']);
   assert.match(await modal.innerText(), /平均也要达到对应门槛/);
   assert.match(await modal.innerText(), /Kinch 56.25%/);
@@ -278,6 +279,7 @@ test('speed targets show separate single and average gaps on the radar, includin
   await table.waitFor();
   assert.equal(await modal.locator('.ant-modal-title .rating-grade').textContent(), 'A');
   assert.match(await modal.innerText(), /平均达到 12\.00 即可升至 A\+，还差 0\.50/);
+  assert.deepEqual(await table.locator('[aria-current=step] .rating-grade').allTextContents(), ['S-']);
   assert.match(await modal.innerText(), /平均未达 A\+，单次按 18 分计入项目分/);
   assert.deepEqual(await table.locator('small').allTextContents(), ['还差 0.50', '还差 0.50']);
   assert.deepEqual(await table.locator('tbody tr').nth(2).locator('td').allTextContents(), ['✓ 10.00', '12.00还差 0.50', '18']);
@@ -301,6 +303,74 @@ test('speed targets show separate single and average gaps on the radar, includin
     assert.match(await modal.locator('.rating-summary').innerText(), hint);
     assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));
   }
+});
+
+test('event ladders highlight the highest achieved result independently of the event grade', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.WCA_PLAYER_CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const { player, apiRequests } = await mockRatingData(context);
+  player.personal_records = {
+    skewb: {
+      single: { best: 217, world_rank: 1390, world_count: 75320, world_best: 73,
+        world_top_times: { top3: 80, top10: 86, top25: 96, top50: 104, top200: 133, top1000: 196 } },
+      average: { best: 360, world_rank: 842, world_count: 72223, world_best: 137,
+        world_top_times: { top3: 151, top10: 157, top25: 180, top50: 206, top200: 266, top1000: 374 } },
+    },
+    222: { single: { best: 208, world_rank: 20000 }, average: { best: 328, world_rank: 12000 } },
+    '333bf': { single: { best: 13615, world_rank: 4868, world_count: 12520, world_participants: 20763, world_best: 1156 } },
+    '333fm': { single: { best: 19, world_rank: 80 }, average: { best: 2167, world_rank: 36 } },
+    '333mbf': { single: { best: 680354800, world_rank: 66, world_count: 4391, world_participants: 6976, world_best: 380350302 } },
+  };
+  player.rating_targets = { as_of: '2026-12-22', events: {
+    '333bf': { single: { by_points: { 11: 15624, 12: 11383, 20: 1959 } }, average: { by_points: { 20: 4402 } } },
+  } };
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => localStorage.setItem('cubing_pro_locale', 'zh-CN'));
+  await page.goto(origin + playerPath);
+  await page.locator('.rating-toolbar .toggle-option').last().click();
+  const modal = page.getByRole('dialog');
+  const table = modal.getByRole('table', { name: '成绩阶梯' });
+  const current = table.locator('[aria-current=step]');
+  for (const [event, grade] of [['skewb', 'SS-'], ['222', 'S-'], ['333bf', 'C'], ['333fm', 'S+'], ['333mbf', 'S'], ['555bf'], ['fto']]) {
+    await page.locator(`.rating-row[data-axis="event-${event}"]`).click();
+    await table.waitFor();
+    assert.deepEqual(await current.locator('.rating-grade').allTextContents(), grade ? [grade] : [], event);
+    assert.equal(await table.locator('[data-gate] .rating-grade').innerText(), 'S');
+    assert.equal(await table.locator('[data-gate] span').innerText(), '竞技门槛');
+    if (event === 'skewb') {
+      assert.equal(await modal.locator('.ant-modal-title .rating-grade').textContent(), 'S+');
+      assert.deepEqual(await current.locator('td').allTextContents(), ['1.96还差 0.21', '✓ 3.74', '22']);
+      assert.deepEqual(await table.locator('small').allTextContents(), ['还差 0.21', '还差 0.94']);
+      const background = row => row.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(await background(current), await background(table.locator('[data-gate]')));
+    }
+    if (event === '333bf') {
+      assert.deepEqual(await table.locator('[data-gate] td').allTextContents(), ['19.59', '44.02', '20']);
+      assert.deepEqual(await table.locator('small').allTextContents(), ['还差 22.32']);
+      assert.match(await modal.innerText(), /WCA 每日数据/);
+      assert.equal(await modal.locator('time').getAttribute('datetime'), '2026-12-22');
+    }
+    if (event === '333mbf') {
+      assert.deepEqual(await table.locator('thead th').allTextContents(), ['成绩阶梯', '单次', '得分']);
+      assert.deepEqual(await current.locator('td').allTextContents(), ['✓ 31/31 59:08', '20']);
+      assert.match(await table.innerText(), /净分还差 4 分/);
+    }
+    if (event === '555bf') {
+      assert.equal(await table.locator('td b, small').count(), 0);
+      assert.match(await modal.innerText(), /2026-12-23/);
+      assert.equal(await modal.locator('time').count(), 0);
+    }
+    if (event === 'fto') assert.match(await modal.innerText(), /暂时只显示分数门槛/);
+    for (const width of [1280, 375, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth), `${event} at ${width}px`);
+    }
+    await page.keyboard.press('Escape');
+    await modal.waitFor({ state: 'hidden' });
+  }
+  assert.equal(apiRequests.filter(path => path === `wca/player/${id}`).length, 1);
 });
 
 test('player radar switches locally, shows rating evidence and fits mobile screens', { timeout: 45_000 }, async (t) => {
@@ -335,7 +405,9 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     }
   };
   const assertScore = async () => {
+    assert.equal(await overall.locator('.rating-overall-label > span').first().textContent(), '综合评分');
     assert.equal(await overall.locator('.rating-points').textContent(), '1653');
+    assert.equal(await overall.locator('.rating-grade').textContent(), 'A-');
     const color = selector => overall.locator(selector).evaluate(el => getComputedStyle(el).color);
     assert.equal(await color('.rating-points'), await color('.rating-grade'));
   };
@@ -352,9 +424,9 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   assert.deepEqual(await rows.locator('.rating-grade').allTextContents(), grades);
   assert.deepEqual(await axes.locator('.rating-grade').allTextContents(), grades);
   const initialRequests = [...apiRequests];
-  assert.equal(await overall.locator('.rating-grade').textContent(), 'A-');
   await assertScore();
   await overall.click();
+  const overviewDetails = await modal.locator('.rating-detail').innerText();
   assert.match(await modal.innerText(), /加权分 1653 \/ 2700/);
   assert.match(await modal.innerText(), /升至 A 还需 47 分/);
   const breakdown = await modal.locator('.rating-breakdown td:is(:nth-child(2), :nth-child(4))').allTextContents();
@@ -415,7 +487,12 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await switcher.nth(1).click();
   assert.equal(await axes.count(), 9);
   assert.equal(await rows.count(), 9);
-  assert.equal(await overall.locator('.rating-grade').textContent(), 'A-');
+  await assertScore();
+  await overall.click();
+  assert.match(await modal.innerText(), /「综合能力」和「项目分组」共用同一份综合评分/);
+  assert.equal(await modal.locator('.rating-detail').innerText(), overviewDetails);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
   assert.equal(await rows.nth(7).locator('.rating-grade').textContent(), 'A-');
   await axes.nth(7).click();
   assert.equal(await modal.locator('.rating-member').count(), 4);
@@ -439,6 +516,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   assert.equal(await rows.count(), 18);
   await assertEventAlignment();
   assert.equal(await axes.locator('.cubing-icon').count(), 18);
+  assert.equal(await overall.locator('.rating-overall-label > span').first().textContent(), '全项目评分');
   assert.equal(await overall.locator('.rating-points').textContent(), '1052');
   assert.equal(await overall.locator('.rating-grade').textContent(), 'C-');
   assert.equal(await axes.nth(2).locator('.rating-grade').textContent(), 'SSS+');
@@ -501,6 +579,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     assert.equal(width, viewport);
     if (view === 2) await assertEventAlignment();
     if (view === 1) {
+      await assertScore();
       await overall.click();
       assert.deepEqual(await modal.locator('tbody .rating-grade').allTextContents(), grades);
       assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));

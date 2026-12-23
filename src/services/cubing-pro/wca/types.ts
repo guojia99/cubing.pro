@@ -424,6 +424,14 @@ interface PersonalRecord {
 export type RatingPB = Pick<PersonalRecord, 'best' | 'world_rank' | 'world_count' | 'world_participants' | 'world_best' | 'world_top_times'>
   & Partial<Pick<PersonalRecord, 'country_rank'>>;
 
+export type RatingMetricTargets = Pick<RatingPB, 'world_best' | 'world_top_times'> & {
+  /** Observed WCA results by integer grade. 28 is the top-three Ex distinction. */
+  by_points?: Partial<Record<number, number>>;
+};
+export type RatingTargets = Record<string, Partial<Record<'single' | 'average', RatingMetricTargets>>>;
+
+export type RatingSnapshot = { as_of?: string; events: RatingTargets };
+
 export interface EventRecords {
   single?: PersonalRecord;
   average?: PersonalRecord;
@@ -461,6 +469,7 @@ export interface CompGeo {
 
 
 export interface WcaProfile {
+  rating_targets?: RatingSnapshot;
   name: string;
   wcaId: string;
   countryId: string;

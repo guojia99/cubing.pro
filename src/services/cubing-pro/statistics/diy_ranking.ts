@@ -1,7 +1,7 @@
 import { AuthHeader } from "@/services/cubing-pro/auth/token";
 import { Request, type ApiRequestConfig } from "@/services/cubing-pro/request";
 import type { KinChSorResult, StaticAPI } from "@/services/cubing-pro/statistics/typings";
-import type { RatingPB, WCACompetition, WCAPerson, WCAResult } from "@/services/cubing-pro/wca/types";
+import type { RatingPB, RatingSnapshot, WCACompetition, WCAPerson, WCAResult } from "@/services/cubing-pro/wca/types";
 
 type DiyRankingResponse<T> = { data: StaticAPI.DiyRankingPage<T> };
 type DiyRankingFilter = StaticAPI.DiyRankingPageRequest & { events: string[] };
@@ -106,7 +106,7 @@ export type DiyRatingInput = {
   })[];
 };
 
-type DiyRatingMember = { member: StaticAPI.DiyRankingMember; input: DiyRatingInput | null };
+type DiyRatingMember = { rating_targets?: RatingSnapshot; member: StaticAPI.DiyRankingMember; input: DiyRatingInput | null };
 
 export async function apiDiyRatingRoster(key: string, config?: ApiRequestConfig) {
   const response = await Request.get<{ data: DiyRatingMember[] }>(`${boardPath(key)}/rating_inputs`, config);
