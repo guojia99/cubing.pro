@@ -117,6 +117,8 @@ export function normalizeFtoNotation(text: string, setup = false): string {
     const move = /^([A-Za-z]+)('*)(\d+)?('*)(?=$|[\s()[\]{}])/.exec(rest);
     if (!move) return fail(rest.split(/\s/)[0]);
     let family = move[1];
+    // The LP sheet writes [Uo] for the whole-puzzle U-axis rotation.
+    if (family === "Uo" && cif && !setup) family = "y";
     const amount = move[3] === undefined ? 1 : Number(move[3]);
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > 4000) fail(move[0]);
     const count = (move[2].length + move[4].length) % 2 ? -amount : amount;

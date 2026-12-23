@@ -109,7 +109,6 @@ export async function renderSpecialDiagram(
   }
 
   if (puzzle === "fto") {
-    const { renderFtoEifSvg } = await import("@/vendor/puzzle-drawing/puzzle-render-core/src/fto-eif-image");
     // Invert the already action-proved EIF -> native adapter by comparing full
     // transformations, not similar-looking face letters. Include both sides of
     // each slice and the face+slice-opposite-face whole-puzzle rotations.
@@ -131,6 +130,11 @@ export async function renderSpecialDiagram(
       if (action.isIdentical(identity)) return "";
       return actions.find(candidate => candidate.action.isIdentical(action))?.token ?? fail(move);
     }).join(" ");
+    if (classId === "FTO LP" || classId === "FTO L2C") {
+      const { renderFtoLp, renderFtoL2c } = await import("./ftoStageDiagrams");
+      return classId === "FTO LP" ? renderFtoLp(setup) : renderFtoL2c(setup);
+    }
+    const { renderFtoEifSvg } = await import("@/vendor/puzzle-drawing/puzzle-render-core/src/fto-eif-image");
     return renderFtoEifSvg(setup);
   }
 

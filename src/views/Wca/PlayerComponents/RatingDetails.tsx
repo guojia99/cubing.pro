@@ -3,8 +3,9 @@ import { useIntlMessage } from '@/hooks/useIntlMessage';
 import { getIntlLocale } from '@/i18n/locales';
 import type { RatingMessage } from '@/i18n/messages/wca-player-rating';
 import { formatRankingResult } from '../CustomRanking/ranking';
-import { breadthWeight, championshipPoints, displayOverallBreakdown, displayOverallPoints, experienceTargets, gradeBands, level, maxScore, meanWeight, milestones,
-  overallScale, overallWeights, sampleSize, topWeights, worldWeights, worldKinchTarget, type OverallRating, type RatedPB, type RatingAxis, type RatingReport } from './ratingScores';
+import { blindBestWeight, breadthWeight, championshipPoints, displayOverallBreakdown, displayOverallPoints, exScore, experienceTargets, fewestMoveScale, gradeBands, level, maxScore, meanWeight, milestones,
+  overallScale, overallWeights, sampleSize, topWeights, worldWeights, fallbackKinchTarget, type OverallRating, type RatedPB, type RatingAxis, type RatingReport } from './ratingScores';
+import { nextAverageGate, speedRankTiers, speedTiers } from './speedScores';
 import { curveLimits, trendLimits } from './ratingTrends';
 
 export function Grade({ score }: { score: number }) {
@@ -22,7 +23,7 @@ const otherAxes = ['stability', 'improvement', 'activity', 'experience', 'honors
 // Keep extra precision when rounding would show the next grade and a zero gap.
 function displayPoints(value: number) {
   const rounded = Math.round(value * 100) / 100;
-  return Math.floor(rounded) > Math.floor(value) ? value : rounded;
+  return Math.floor(rounded) > Math.floor(value) ? Math.min(value, Math.floor(value) + 0.9999) : rounded;
 }
 
 export function useRatingText() {
@@ -67,10 +68,12 @@ export function useRatingText() {
   function rank(pb: RatedPB, onBoard: boolean) {
     const position = pb.rank > 0 ? `#${num(pb.rank)}` : '—';
     const top = pb.percentile === null ? '' : ` · ${t('top', { pct: pct(pb.percentile) })}`;
-    const nr = pb.countryRank ? ` · NR #${num(pb.countryRank)}` : '';
+    const byMoves = !onBoard && pb.event === '333fm';
     const worldTop = onBoard && pb.worldTop ? ` · ${t('world')} #${pb.worldTop}` : '';
-    const kinch = pb.kinch === null || !pb.benchmark ? '' : ` · Kinch ${rate(pb.kinch)} (${formatRankingResult(pb.benchmark, pb.event, pb.metric)})`;
-    return `${t(onBoard ? 'board' : 'world')} ${position} / ${pb.count ? num(pb.count) : '—'}${top}${nr}${worldTop}${kinch}`;
+    const kinch = byMoves || pb.kinch === null || !pb.benchmark ? '' : ` · Kinch ${rate(pb.kinch)} (${formatRankingResult(pb.benchmark, pb.event, pb.metric)})`;
+    const entrants = pb.completion?.participants;
+    const base = pb.completion ? ` · ${entrants ? `${t('entrants')} ${num(entrants)} · ${t('base')}` : t('estimatedBase')} ${num(displayPoints(pb.completion.floor))}` : '';
+    return `${t(onBoard ? 'board' : 'world')} ${position} / ${pb.count ? num(pb.count) : '—'}${top}${worldTop}${kinch}${base}`;
   }
 
   function evidence(axis: RatingAxis, includePBs = true) {
@@ -83,6 +86,10 @@ export function useRatingText() {
     }
     if ('members' in axis) {
       const coverage = t('covered', { n: axis.coverage, total: axis.members.length });
+      if (axis.strongest && axis.points !== null && axis.mean !== null) return [coverage,
+        `${t('weighted')} ${num(displayPoints(axis.points))} / ${maxScore}`,
+        `${event(axis.strongest.event)} ${num(displayPoints(axis.strongest.points))} × ${pct(blindBestWeight)}`,
+        `${t('mean')} ${num(displayPoints(axis.mean))} × ${pct(100 - blindBestWeight)}`];
       return [coverage, axis.mean === null ? t('noRank') : `${t('mean')} ${num(displayPoints(axis.mean))} / ${maxScore}`];
     }
     if ('weighted' in axis) {
@@ -135,9 +142,26 @@ export function useRatingText() {
     if (axis.score >= maxScore) return t('highest');
     if ('needsEvent' in axis && axis.needsEvent) return t('moreEvents');
     const grade = level('nextScore' in axis ? axis.nextScore : axis.score + 1)!.grade;
+    const member = 'event' in axis ? axis : 'members' in axis && axis.members.length === 1 ? axis.members[0] : null;
+    const average = member?.average;
+    const primary = average?.points ? average : member?.single;
+    const rankGoal = speedRankTiers.find(tier => tier.score === axis.score + 1);
+    if (primary?.speedRank && rankGoal) {
+      const goal = t('rankGoal', { grade, metric: t(primary.metric), rank: num(rankGoal.rank) });
+      const time = primary.speed?.times[rankGoal.key];
+      return time ? `${goal} · ${formatRankingResult(time, primary.event, primary.metric)}` : goal;
+    }
+    if (average?.speed?.times.s && member?.single && member.single.points >= axis.score + 1) {
+      const gate = nextAverageGate(average.points);
+      const time = gate && average.speed.times[gate.key];
+      if (time && gate.points === axis.score + 1 && time < average.best) {
+        const format = (value: number) => formatRankingResult(value, average.event, 'average');
+        return t('averageGoal', { grade, time: format(time), gap: format(average.best - time) });
+      }
+    }
     let gap: string;
     if ('weighted' in axis || 'members' in axis || 'event' in axis) {
-      const value = 'weighted' in axis ? axis.weighted : 'event' in axis ? axis.points : axis.mean!;
+      const value = 'weighted' in axis ? axis.weighted : axis.points!;
       gap = t('points', { n: num(Math.max(0.0001, axis.score + 1 - displayPoints(value))) });
     } else if ('gap' in axis) {
       const unit = axis.key === 'honors' ? 'points' : 'comps';
@@ -163,11 +187,12 @@ export function RatingRules({ onBoard }: { onBoard: boolean }) {
       <p>{dimensions.map(key => `${t(key)} ${pct(overallWeights[key])}`).join(' · ')}</p>
       <h3>{t('single')} / {t('average')}</h3>
       <p>{rule('single')}</p>
-      <p>{onBoard ? t('boardRankRule', { kinch: pct(100 - worldWeights.percentile), percentile: pct(worldWeights.percentile) })
-        : t('rankRule', { kinch: pct(worldWeights.kinch), rank: pct(worldWeights.rank), national: pct(worldWeights.national),
-          percentile: pct(worldWeights.percentile), target: rate(worldKinchTarget) })}</p>
-      <p>{t('kinchRule')}</p>
       <p><Grade score={maxScore + 1} /> {t('exRule')}</p>
+      {!onBoard && <><h3>{t('speed')}</h3><p>{t('speedRule')}</p><p>{t('speedRanks')}</p></>}
+      <p>{onBoard ? t('boardRankRule', { kinch: pct(100 - worldWeights.percentile), percentile: pct(worldWeights.percentile) })
+        : t('rankRule', { kinch: pct(worldWeights.kinch), rank: pct(worldWeights.rank),
+          percentile: pct(worldWeights.percentile), target: rate(fallbackKinchTarget) })}</p>
+      <p>{t('kinchRule')}</p>
       <p>{t('percentileRule')}</p>
       <table aria-label={t(onBoard ? 'board' : 'world')}>
         <tbody>
@@ -180,12 +205,25 @@ export function RatingRules({ onBoard }: { onBoard: boolean }) {
           ))}
         </tbody>
       </table>
+      {!onBoard && <>
+        <h3>{t('blind')}</h3>
+        <p>{t('blindRule')}</p>
+        <h3>{t('fewest')}</h3>
+        <p>{t('fewestRule')}</p>
+        <table aria-label={t('fewest')}>
+          <thead><tr><th>{t('single')}</th><th>{t('average')}</th><th>{t('score')}</th></tr></thead>
+          <tbody>{fewestMoveScale.map(row => (
+            <tr key={row.single}><td>{row.single}</td><td>{row.average}</td><td>{row.points} <Grade score={row.points} /></td></tr>
+          ))}</tbody>
+        </table>
+      </>}
       <h3>{t('overview')}</h3>
       <p><b>{t('coverage')}</b> {rule('coverage')}</p>
       <p>{t('scaleRule')}</p>
       {otherAxes.map(key => <p key={key}><b>{t(key)}</b> {rule(key)}</p>)}
       <h3>{t('groups')}</h3>
       <p>{t('groupRule')}</p>
+      {!onBoard && <p>{t('blindGroupRule', { best: pct(blindBestWeight), mean: pct(100 - blindBestWeight) })}</p>}
       <h3>{t('eventOverall')}</h3>
       <p>{t('allEventsRule')}</p>
     </div>
@@ -247,6 +285,46 @@ export function OverallDetails({ overall }: { overall: OverallRating }) {
   );
 }
 
+const tierNames = { top3: 'world', top10: 'elite', top25: 'world', top50: 'nearElite', top200: 'tierOne', top1000: 'tierTwo' } as const;
+
+function SpeedTargets({ single, average }: Pick<RatingReport['allEvents'][number], 'single' | 'average'>) {
+  const { t, num } = useRatingText();
+  const rows = speedTiers.filter(({ key }) => single?.speed?.times[key] || average?.speed?.times[key] ||
+    (key === 'top25' && (single?.speed?.times.top50 || average?.speed?.times.top50))).reverse();
+  const rankRanges = { top3: '1–3', top10: average?.speed ? '4–10' : '1–10', top25: '11–25', top50: '26–50' } as const;
+  function target(pb: RatedPB | null, key: typeof speedTiers[number]['key']) {
+    const times = pb?.speed?.times;
+    const cutoff = times?.[key];
+    if (!pb || !times || !cutoff) return '—';
+    const format = (value: number) => formatRankingResult(value, pb.event, pb.metric);
+    if (pb.best <= cutoff) return <b>✓ {format(cutoff)}</b>;
+    const next = rows.find(row => pb.best > (times[row.key] ?? Infinity));
+    if (key !== next?.key) return format(cutoff);
+    return <>{format(cutoff)}<small>{t('speedGap', { time: format(pb.best - cutoff) })}</small></>;
+  }
+  return (
+    <>
+      <table className="rating-history rating-speed" aria-label={t('speedTiers')}>
+        <thead><tr><th>{t('speedTiers')}</th><th>{t('single')}</th><th>{t('average')}</th><th>{t('score')}</th></tr></thead>
+        <tbody>{rows.map(tier => (
+          <tr key={tier.key} data-gate={tier.key === 's' || undefined}>
+            <th scope="row">
+              <Grade score={tier.key === 'top3' ? exScore : 'score' in tier ? tier.score : tier.points} />
+              {tier.key === 's' && <span>{t('speedGate')}</span>}
+              {'rank' in tier && <span>{t(tierNames[tier.key])} · {tier.key === 'top200' || tier.key === 'top1000'
+                ? t('top', { pct: num(tier.rank) }) : `#${rankRanges[tier.key]}`}</span>}
+            </th>
+            <td>{target(single, tier.key)}</td><td>{target(average, tier.key)}</td>
+            <td>{tier.points ?? '—'}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <p>{t('speedMet')} {(average?.speed?.times.s || single?.speed?.times.s) && t('speedNote')}</p>
+      <p>{t('speedRanks')}</p>
+    </>
+  );
+}
+
 export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: boolean }) {
   const { t, event, rank, num, pct, rate, change, tierName, evidence, next, rule } = useRatingText();
   const gap = next(axis);
@@ -258,8 +336,11 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
         {gap && <strong>{gap}</strong>}
       </div>
       {!('event' in axis) && <p>{rule(axis.key)}</p>}
+      {!onBoard && axis.key === 'blind' && <p>{t('blindGroupRule', { best: pct(blindBestWeight), mean: pct(100 - blindBestWeight) })}</p>}
+      {!onBoard && members.some(item => item.single?.completion || item.average?.completion) && <p>{t('blindRule')}</p>}
+      {!onBoard && members.some(item => item.event === '333fm') && <p>{t('fewestRule')}</p>}
       {'pbs' in axis && axis.pbs.map((pb, i) => (
-        <div className="rating-event" key={pb.event}>
+        <div className="rating-event" data-speed={pb.speed && true} key={pb.event}>
           <div>
             <b>{event(pb.event)}</b> {formatRankingResult(pb.best, pb.event, pb.metric)}
             {pb.score > 0 && i < topWeights.length && <span className="rating-bonus">+{pct(topWeights[i])}</span>}
@@ -310,7 +391,7 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
             <span>{t('weighted')} {member.points ? `${num(displayPoints(member.points))} / ${maxScore}` : '—'}</span>
           </header>}
           {!member.single && !member.average ? <span>{t('noPB')}</span> : [member.single, member.average].map(pb => pb && (
-            <div className="rating-event rating-pb" key={pb.metric}>
+            <div className="rating-event rating-pb" data-speed={pb.speed && true} key={pb.metric}>
               <span>{t(pb.metric)} <b>{formatRankingResult(pb.best, pb.event, pb.metric)}</b>
                 <span className="rating-bonus">{pct(member.weights[pb.metric])}</span>
               </span>
@@ -318,6 +399,11 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
               <span className="rating-event-score">{pb.score > 0 && t('points', { n: num(displayPoints(pb.points)) })} <Grade score={pb.score} /></span>
             </div>
           ))}
+          {member.cappedSingle && <p className="rating-single-cap">{t('singleCap', {
+            grade: level(member.cappedSingle)!.grade, points: num(member.cappedSingle),
+          })}</p>}
+          {members.length === 1 && (member.single?.speed || member.average?.speed) &&
+            <SpeedTargets single={member.single} average={member.average} />}
         </section>
       ))}
     </div>

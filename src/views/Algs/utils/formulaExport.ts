@@ -1,15 +1,15 @@
 import { preparePuzzle, resolvePuzzle, isCubePuzzle, isTwoLayerPBL } from "@/components/puzzles/model";
 import { renderCubeDiagram, renderCubeNetDiagram } from "@/components/puzzles/cubeDiagrams";
 import { renderSpecialDiagram } from "@/components/puzzles/specialDiagrams";
+import { catalogStageSetup } from "@/components/puzzles/practiceSetup";
 import { puzzleFaceColors, readPuzzlePreferences } from "@/components/puzzles/preferences";
 import { downloadBlob } from "@/lib/svgDownload";
 import type { Locale } from "@/i18n";
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
-import { getAlgDisplayName } from "./algDisplayName";
+import { getAlgDisplayName, getAlgGroupName } from "./algDisplayName";
 import { sanitizeFilename } from "./diagramDownload";
 import { splitInitialAuf } from "./initialAuf";
 import { selectedFormula } from "./selectedFormula";
-import { formatSuneLabel } from "./twoByTwoCategories";
 
 export interface ExportOptions {
   cube: string;
@@ -82,7 +82,8 @@ async function drawDiagram(context: CanvasRenderingContext2D, options: ExportOpt
   if (!puzzle) return;
   const { groupName, setName, formula, scramble } = item;
   const solved = puzzle === "square1" && /CS Solved/i.test(groupName) && !formula.trim();
-  const state = await preparePuzzle(puzzle, formula, scramble, item.exact ? "scramble" : "formula", solved || (item.exact && !scramble));
+  const source = item.exact || catalogStageSetup(classId, scramble) ? "scramble" : "formula";
+  const state = await preparePuzzle(puzzle, formula, scramble, source, solved || (item.exact && !scramble));
   // Render locally even for off-screen cards. A net includes both layers of LS/PBL.
   const svg = isTwoLayerPBL(puzzle, classId, setName, groupName)
     ? await renderCubeNetDiagram(puzzle, state, colors)
@@ -135,7 +136,7 @@ export async function exportFormulas(options: ExportOptions, format: "pdf" | "pn
       context.fillRect(margin, y, width - 2 * margin, 2);
       context.fillStyle = "#0e7490";
       context.font = "20px sans-serif";
-      context.fillText(`${item.setName}  /  ${formatSuneLabel(item.groupName, item.setName)}`, bodyX, y + 36, bodyWidth);
+      context.fillText(`${item.setName}  /  ${getAlgGroupName(options.locale, options.classId, item.groupName, item.setName)}`, bodyX, y + 36, bodyWidth);
       context.fillStyle = "#122941";
       context.font = "bold 26px sans-serif";
       context.fillText(item.name, bodyX, y + 73, bodyWidth);

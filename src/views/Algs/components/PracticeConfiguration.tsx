@@ -1,5 +1,6 @@
 "use client";
 
+import { getAlgGroupName } from "../utils/algDisplayName";
 import { formatSuneLabel } from "../utils/twoByTwoCategories";
 
 import { Button } from "@chakra-ui/react";
@@ -22,6 +23,7 @@ export const PRACTICE_MODES = {
 } as const satisfies Record<FormulaPracticeMode, { labelKey: MessageKey; icon: typeof LuShuffle }>;
 
 interface Props {
+  classId: string;
   config: FormulaPracticeConfig;
   setConfig: (value: FormulaPracticeConfig) => void;
   mode: FormulaPracticeMode;
@@ -36,8 +38,8 @@ interface Props {
   onStart: () => void;
 }
 
-function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "items" | "selected" | "setSelected" | "locked">) {
-  const { t } = useI18n();
+function FormulaPicker({ classId, items, selected, setSelected, locked }: Pick<Props, "classId" | "items" | "selected" | "setSelected" | "locked">) {
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
   const filter = query.trim().toLowerCase();
   const { groups, matches } = useMemo(() => {
@@ -45,7 +47,10 @@ function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "it
     const matches: FormulaItem[] = [];
     for (const item of items) {
       const { setName, groupName, alg } = item;
-      if (filter && ![setName, groupName, alg.name, formatSuneLabel(alg.name, setName), ...(item.variants ?? []).map(variant => variant.alg.name), ...alg.algs].some(text => text.toLowerCase().includes(filter))) continue;
+      if (filter && ![
+        setName, groupName, getAlgGroupName(locale, classId, groupName, setName),
+        alg.name, formatSuneLabel(alg.name, setName), ...(item.variants ?? []).map(variant => variant.alg.name), ...alg.algs,
+      ].some(text => text.toLowerCase().includes(filter))) continue;
       matches.push(item);
       if (!groups.has(setName)) groups.set(setName, new Map());
       const set = groups.get(setName)!;
@@ -53,7 +58,7 @@ function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "it
       set.get(groupName)!.push(item);
     }
     return { groups, matches };
-  }, [items, filter]);
+  }, [items, filter, classId, locale]);
 
   // Bulk updates only affect visible matches, including in partially selected groups.
   function select(list: FormulaItem[], checked: boolean) {
@@ -92,7 +97,7 @@ function FormulaPicker({ items, selected, setSelected, locked }: Pick<Props, "it
           {heading(setName, [...set.values()].flat())}
           {[...set].map(([groupName, list], index) =>
             <details className="fp-group" key={groupName} open={!!filter || index === 0}>
-              {heading(formatSuneLabel(groupName, setName), list)}
+              {heading(getAlgGroupName(locale, classId, groupName, setName), list)}
               <div className="fp-choices">{list.map(item => <label key={formulaKey(item)}>
                 <input type="checkbox" checked={selected.has(formulaKey(item))} onChange={event => select([item], event.target.checked)} />
                 <span>{formatSuneLabel(item.alg.name, setName)}{!item.alg.algs.some(formula => formula.trim()) && <small className="fp-meta"> · {t("algs.formulaPractice.noScramble")}</small>}</span>

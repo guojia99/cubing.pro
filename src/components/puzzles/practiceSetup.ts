@@ -2,6 +2,11 @@ const completed = new Map<string, string | null>();
 const pending = new Map<string, Promise<string | null>>();
 const CACHE_LIMIT = 256;
 
+/** An LP solution ends at TCP. Its inverse from solved is a different case. */
+export function catalogStageSetup(classId: string, scramble?: string): string | undefined {
+  return classId === "FTO LP" && scramble?.trim() ? scramble : undefined;
+}
+
 /** The persisted domain marker is metadata, not a move shown to a learner. */
 export function displayPracticeScramble(scramble: string): string {
   return scramble.replace(/^\s*\/\/ cubing-pro:native\r?\n/, "");

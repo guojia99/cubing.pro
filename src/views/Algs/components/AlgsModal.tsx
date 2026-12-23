@@ -1,7 +1,5 @@
 "use client";
 
-import { formatSuneLabel } from "../utils/twoByTwoCategories";
-
 import {
   Box,
   Button,
@@ -46,9 +44,9 @@ import {
   getFormulaFontFamilyCSSValue,
   type FormulaFontFamilyId,
 } from "../utils/formulaFontFamily";
-import { getAlgDisplayName } from "../utils/algDisplayName";
+import { getAlgDisplayName, getAlgGroupName } from "../utils/algDisplayName";
 import { getDiagramDimensions } from "../utils/diagramDisplay";
-import { displayPracticeScramble } from "@/components/puzzles/practiceSetup";
+import { catalogStageSetup, displayPracticeScramble } from "@/components/puzzles/practiceSetup";
 import {
   downloadDiagramPng,
   downloadDiagramSvg,
@@ -376,7 +374,7 @@ export default function AlgsModal({
             {!alg ? null : (
               <Box className="algs-formula-detail-modal__layout">
                 <VStack className="algs-formula-detail-modal__preview" gap={3} align="stretch" minW={0}>
-                <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {formatSuneLabel(groupName, setName)}</Text>
+                <Text fontSize="11px" color="fg.muted" overflowWrap="anywhere">{setName} · {getAlgGroupName(locale, classId, groupName, setName)}</Text>
 
                 {(setupLoading || diagramSetup !== null || (variantReady && !prepared)) && (
                   <Box>
@@ -408,7 +406,7 @@ export default function AlgsModal({
                       setName={setName}
                       groupName={groupName}
                       imageSvg={alg.image}
-                      scramble={diagramSetup ?? ""}
+                      scramble={diagramSetup ?? catalogStageSetup(classId, alg.scrambles?.[0])}
                       formula={formulaParts.formula}
                       stateSource={prepared ? "scramble" : "formula"}
                       solvedSetup={prepared?.setup === ""}

@@ -4,7 +4,8 @@ import { QuestionCircleOutlined, RightOutlined } from '@ant-design/icons';
 import { CubeIcon } from '@/components/CubeIcon/cube_icon';
 import { useI18n } from '@/contexts/I18nProvider';
 import type { WCACompetition, WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
-import { exScore, gradeBands, level, maxScore, playerRating, type RatingAxis, type RatingReport } from './ratingScores';
+import { exScore, gradeBands, level, maxScore, playerRating, ratingRadius, type RatingAxis, type RatingReport } from './ratingScores';
+import { competitiveGate } from './speedScores';
 import { EventOverallDetails, Grade, OverallDetails, OverallPoints, RatingDetails, RatingRules, useRatingText } from './RatingDetails';
 import './PlayerRating.css';
 
@@ -38,10 +39,12 @@ type RadarProps = {
 function RatingRadar({ axes, renderLabel }: RadarProps) {
   const { t, locale } = useI18n();
   const fill = useId();
+  const showGate = axes.some(axis => 'event' in axis && (axis.single?.speed?.times.s || axis.average?.speed?.times.s));
+  const gateRadius = 100 * competitiveGate.points / maxScore;
   const vertices = axes.map((axis, index) => {
     const angle = index * 2 * Math.PI / axes.length;
     const x = Math.sin(angle), y = -Math.cos(angle);
-    const radius = axis.score === exScore ? 108 : 100 * axis.score / maxScore;
+    const radius = ratingRadius(axis);
     return { axis, x, y, px: x * radius, py: y * radius };
   });
   const polygon = (radius: number) => vertices.map(({ x, y }) => `${x * radius},${y * radius}`).join(' ');
@@ -56,12 +59,15 @@ function RatingRadar({ axes, renderLabel }: RadarProps) {
           </linearGradient>
         </defs>
         {gradeBands.map(([band], i) => (
-          <polygon key={band} className="rating-ring" points={polygon(100 * (1 - i / gradeBands.length))} />
+          showGate && band === 'S'
+            ? <polygon key={band} className="rating-ring rating-s-gate rating-band" data-band="S" points={polygon(gateRadius)} />
+            : <polygon key={band} className="rating-ring" points={polygon(100 * (1 - i / gradeBands.length))} />
         ))}
         {vertices.map(({ x, y, axis }) => (
           <line key={axis.key} x1="0" y1="0" x2={x * 100} y2={y * 100} />
         ))}
         <polygon className="rating-shape" fill={`url(#${fill})`} points={vertices.map(v => `${v.px},${v.py}`).join(' ')} />
+        {showGate && <text className="rating-s-label rating-band" data-band="S" x="13" y={-gateRadius - 1} textAnchor="middle">S</text>}
         {vertices.map(({ px, py, axis }) => axis.score > 0 && (
           <circle key={axis.key} cx={px} cy={py} className={axis.score === exScore ? 'rating-ex-point' : undefined}
             r={axis.score === exScore ? 4.5 : 3.3} />
@@ -196,7 +202,7 @@ function RatingPanel({ ratings, onBoard = false, children, view: controlledView,
       <div className="rating-bars">
         {axes.map(axis => ratingButton(axis, 'row', <>
           <span className="rating-axis-name">{axisName(axis)}</span>
-          <span className="rating-track"><span style={{ width: `${100 * Math.min(axis.score, maxScore) / maxScore}%` }} /></span>
+          <span className="rating-track"><span style={{ width: `${Math.min(ratingRadius(axis), 100)}%` }} /></span>
           {'members' in axis && <small>{axis.coverage}/{axis.members.length}</small>}
           <Grade score={axis.score} />
         </>))}

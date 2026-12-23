@@ -145,6 +145,55 @@ test('FTO EIF forward map is equivariant on all 72 stickers including slices and
   await assertHomeFaces('fto', proof, faces);
 });
 
+function ftoColors(svg, highlight) {
+  return [...svg.matchAll(/<polygon [^>]*fill="([^"]+)"/g)].map(([, color]) => {
+    assert.ok(color === highlight || color === '#808080');
+    return color === highlight ? '1' : '0';
+  }).join('');
+}
+
+test('LP diagrams show the eleven top-layer patterns and playback reaches the intended TCP grip', async () => {
+  const tcp = ["L' B L B'", "B L' B' L Uv", "R B' R' B", "B L' B' L", "L R' L' R"];
+  // Yellow triangles, from the middle to the tip in the front, left and right sectors.
+  const cases = [
+    ["L' B L B R B R'", 'H', '11100 11100 11100', 0],
+    ["B L' B' L U' B' R B R' U B' R B R'", "H U' H U [Uo]", '11100 11010 11010', 1],
+    ["R B' R' B U R B' R' B U", "(U') H' U'", '01101 11100 11100', 2],
+    ["B L' B' L U L R' L' R U' R' L R L' U'", "(U) S' U S U' [Uo]", '01101 11010 11010', 1],
+    ["B L' B' L U' L R' L' R", 'S U', '11011 01010 11100', 3],
+    ["L R' L' R U R' L R L'", "S' U'", '11011 11100 01010', 4],
+    ["L R' L' R U' L R' L' R U R' L R L'", "S' U' S U", '11100 01101 01101', 4],
+    ["L R' L' R U' L R' L' R", 'S U', '01100 01011 11011', 4],
+    ["B L' B' L U R' L R L'", "S' U'", '01100 11011 01011', 3],
+    ["B L' B' L U' L R' L' R U R' L R L' U R' L R L'", "S' U' S' U' S U [Uo]", '01101 01101 01101', 1],
+    ["R B' R' B U' B' R B R' U' B' R B R'", 'H U H U', '01101 01011 01011', 2],
+  ];
+  for (const [setup, formula, mask, target] of cases) {
+    const state = await api.preparePuzzle('fto', formula, setup, 'scramble');
+    const svg = await api.renderSpecialDiagram('fto', state, 'FTO LP', {});
+    assert.equal(ftoColors(svg, '#ffed00'), mask.replaceAll(' ', ''), formula);
+    assert.ok(state.pattern.applyAlg(state.alg).isIdentical(state.kpuzzle.defaultPattern().applyAlg(tcp[target])), formula);
+  }
+});
+
+test('L2C shows only the two centers, with a solid green lower left half', async () => {
+  // Six clockwise upper wedges, three lower right wedges and the solid half.
+  const cases = [
+    ["R U R'", '000011 1001'], ["R U' R'", '000110 0011'],
+    ["R U' R' U' R U R'", '110000 0011'], ["R U R' U R U' R'", '011000 1001'],
+    ["R U' R' U R U R'", '001001 0011'], ["R U R' U' R U' R'", '100100 1001'],
+    ["R U R' U R U R'", '001010 0101'], ["R U R' U' R U R'", '110010 0001'],
+    ["R U' R' U R U' R'", '011010 0001'], ["R U' R' U R U' R' U' R U R'", '000010 1101'],
+    ["R U R' U' R U R' U R U' R'", '000010 0111'], ["R U R' U' R U' R' U R U R'", '010000 1011'],
+    ["R U R' U' R U R' U' R U' R'", '001110 0001'],
+  ];
+  for (const [formula, mask] of cases) {
+    const state = await api.preparePuzzle('fto', formula, '', 'formula');
+    const svg = await api.renderSpecialDiagram('fto', state, 'FTO L2C', {});
+    assert.equal(ftoColors(svg, '#00b050'), mask.replace(' ', ''), formula);
+  }
+});
+
 test('Megaminx expanded native faces, wide turns, slices and rotations match all 132 vendor stickers', async () => {
   const k = await puzzles.megaminx.kpuzzle();
   const actions = api.megaminxActions(k);

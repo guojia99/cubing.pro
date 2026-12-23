@@ -1,5 +1,6 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
 import type { Locale } from "@/i18n";
+import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import { formatSuneLabel } from "./twoByTwoCategories";
 import { getFormulaCaseName } from "./formulaPracticeCases";
 
@@ -48,4 +49,12 @@ function localizedName(alg: AlgItem, locale: Locale): string {
 
 export function getAlgDisplayName(alg: AlgItem, locale: Locale, setName = alg.name.split(" ")[0]): string {
   return formatSuneLabel(getFormulaCaseName(localizedName(alg, locale)), setName);
+}
+
+export function getAlgGroupName(locale: Locale, classId: string, name: string, setName: string): string {
+  if (classId === "FTO LP" && /^LP [0-3]$/.test(name)) {
+    return `${extra(locale, "puzzleExtra.fto.yellowTips")} · ${name.slice(-1)}`;
+  }
+  if (classId === "FTO L2C" && name === "L2C") return extra(locale, "puzzleExtra.fto.lastCenters");
+  return formatSuneLabel(name, setName);
 }

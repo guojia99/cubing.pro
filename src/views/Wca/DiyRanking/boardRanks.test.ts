@@ -45,6 +45,17 @@ test("single and average ranks use separate populations including ties but exclu
   assert.deepEqual(ranksFor("C")["333"].single, { rank: 3, count: 4, best: 721 });
 });
 
+test("world speed targets affect world grades only, leaving board Kinch and ties alone", () => {
+  const withTimes = { "333": { single: { ...pb, world_top_times: { top3: 351, top10: 410, top50: 530, top200: 750, top1000: 900 } } } };
+  const history = ratingHistory([], [], 0);
+  const world = rateRecords(withTimes, history).allEvents[0].single!;
+  assert.ok(world.speed && world.points > 23 && world.points < 25);
+  const ranks = ranksFor("C");
+  const onBoard = rateRecords(withTimes, history, ranks).allEvents[0].single!;
+  assert.equal(onBoard.speed, null);
+  assert.deepEqual(onBoard, rateRecords({ "333": { single: pb } }, history, ranks).allEvents[0].single);
+});
+
 test("board ranks change performance grades without changing PBs, history or the world report", () => {
   const now = new Date("2026-01-10T00:00Z");
   const competitions = [{ id: "Open2025", start_date: "2025-12-01", championship_types: [] }];
@@ -54,16 +65,33 @@ test("board ranks change performance grades without changing PBs, history or the
   assert.equal(cube.single?.best, pb.best);
   assert.equal(cube.single?.score, maxScore);
   assert.equal(cube.average?.score, rankScore(2, 2));
-  assert.equal(cube.single?.countryRank, 0);
+  assert.equal(cube.single?.rank, 1);
   assert.equal(cube.average?.kinch, 805 / 860);
   assert.equal(world.allEvents[0].single?.kinch, 320 / 721);
-  assert.equal(world.allEvents[0].single?.countryRank, 18);
+  assert.equal(world.allEvents[0].single?.rank, pb.world_rank);
   assert.notEqual(local.allEvents[0].score, world.allEvents[0].score);
   assert.notEqual(local.overall.score, world.overall.score);
   // A single covered event can round to the same all-round grade in both scopes.
   for (let i = 0; i < 3; i++) assert.notEqual(local.overall.rows[i].points, world.overall.rows[i].points);
   assert.deepEqual(local.overview.slice(3), world.overview.slice(3));
   assert.deepEqual(playerRating(records, competitions, [], 1, now), world);
+});
+
+test("world blind floors, best-event bonuses and FMC scales stay out of local rankings", () => {
+  const entrant = (id: string, best: number, moves: number) => ({
+    member: { wca_id: id }, records: {
+      "333bf": { single: { ...pb, best, world_participants: 20000 } },
+      "333fm": { average: { ...pb, best: moves } },
+    },
+  });
+  const players = [entrant("A", 1700, 2100), entrant("B", 1800, 2200)];
+  const local = rateRecords(players[1].records, ratingHistory([], [], 0), indexBoardRanks(players)("B"));
+  const blind = local.groups.find(group => group.key === "blind")!;
+  assert.equal(blind.members[0].single?.completion, null);
+  assert.equal(blind.members[0].points, 1);
+  assert.equal(blind.strongest, null);
+  assert.equal(blind.points, 1 / 4);
+  assert.equal(local.groups.find(group => group.key === "fewest")?.points, 1);
 });
 
 test("missing board events and ranks never inherit a world rank", () => {
@@ -97,10 +125,21 @@ test("only the board's leaders and ranks affect local points, including for a wo
   const local = (world_rank: number) => rateRecords({ "333": { single: {
     ...pb, best: 900, world_rank, country_rank: world_rank, world_best: world_rank === 2 ? 899 : 450,
   } } }, ratingHistory([], [], 0), ranksFor("C")).allEvents[0];
-  assert.equal(local(2).score, exScore);
-  assert.notEqual(local(123).score, exScore);
+  assert.notEqual(local(2).score, exScore);
+  assert.equal(local(2).score, local(123).score);
   assert.equal(local(2).points, local(123).points);
   assert.equal(local(2).points, (95 * (2 + 25 * (721 / 900)) + 5 * rankScore(3, 4)) / 100);
+});
+
+test("Ex on the board follows world average rank independently of board points and single rank", () => {
+  const local = (world_rank: number) => rateRecords({ "333": {
+    single: { ...pb, world_rank: 1 }, average: { ...records["333"].average, world_rank },
+  } }, ratingHistory([], [], 0), ranksFor("A")).allEvents[0];
+  assert.equal(local(3).score, exScore);
+  assert.equal(local(3).average?.score, exScore);
+  assert.equal(local(3).single?.score, maxScore);
+  assert.notEqual(local(4).score, exScore);
+  assert.equal(local(3).points, local(4).points);
 });
 
 test("multi-blind uses the encoded tie-break and never ranks an average", () => {
@@ -113,4 +152,9 @@ test("multi-blind uses the encoded tie-break and never ranks an average", () => 
   });
   assert.equal(ranks("1")["333mbf"].single.rank, 1);
   assert.equal(ranks("2")["333mbf"].single.rank, 1);
+  const multi = (world_rank: number) => rateRecords({ "333mbf": {
+    single: { ...players[1].records["333mbf"].single, world_rank },
+  } }, ratingHistory([], [], 0), ranks("1")).allEvents.find(item => item.event === "333mbf");
+  assert.equal(multi(3)?.score, exScore);
+  assert.equal(multi(4)?.score, maxScore);
 });

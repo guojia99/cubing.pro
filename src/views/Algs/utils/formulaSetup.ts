@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { catalogStageSetup } from "@/components/puzzles/practiceSetup";
 import { splitInitialAuf, type InitialAufParts } from "./initialAuf";
 
 interface SetupRequest {
@@ -26,9 +27,10 @@ export async function prepareFormulaSetup({
   if (!puzzle) return null;
   const first = formulas[0] ?? "";
   const parts = splitInitialAuf(cube, classId, first, removeInitialAuf);
-  if (exactSetup !== undefined) {
-    model.applyPuzzleAlg((await model.puzzleLoader(puzzle).kpuzzle()).defaultPattern(), model.parsePuzzleAlg(exactSetup, puzzle, "setup"), puzzle);
-    return { setup: exactSetup, parts };
+  const fixedSetup = exactSetup ?? catalogStageSetup(classId, scrambles?.[0]);
+  if (fixedSetup !== undefined) {
+    model.applyPuzzleAlg((await model.puzzleLoader(puzzle).kpuzzle()).defaultPattern(), model.parsePuzzleAlg(fixedSetup, puzzle, "setup"), puzzle);
+    return { setup: fixedSetup, parts };
   }
   if (puzzle === "square1" && /CS Solved/i.test(groupName ?? "") && !formulas.some((formula) => formula.trim())) {
     return { setup: "", parts };

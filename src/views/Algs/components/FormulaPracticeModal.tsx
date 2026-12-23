@@ -1,5 +1,6 @@
 "use client";
 
+import { getAlgGroupName } from "../utils/algDisplayName";
 import { formatSuneLabel } from "../utils/twoByTwoCategories";
 
 import { Button, CloseButton, Dialog } from "@chakra-ui/react";
@@ -368,7 +369,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
     return list.map((record) => <div className="fp-record" key={record.id}>
       <button type="button" className="fp-record-open" onClick={() => showDetail(record, from)} disabled={locked}>
         {(record.algs[0] || record.scramble || record.image || formulaImages.get(record.formulaKey)) && <span className="fp-record-image" aria-hidden="true"><AlgsCubeDiagram cube={cube} classId={classId} setName={record.setName} groupName={record.groupName} formula={record.algs[0]} scramble={record.scramble} stateSource="scramble" solvedSetup={classId.startsWith("personal:") && !record.scramble} interactive={false} imageSvg={record.image || formulaImages.get(record.formulaKey)} useVisualCube={Boolean(record.algs[0]?.trim() || record.scramble?.trim())} maxWidth={40} maxHeight={48} /></span>}
-        <span className="fp-record-info"><strong>{getFormulaCaseName(record.formulaName)}</strong><small>{record.setName} / {record.groupName}</small></span>
+        <span className="fp-record-info"><strong>{getFormulaCaseName(record.formulaName)}</strong><small>{record.setName} / {getAlgGroupName(locale, classId, record.groupName, record.setName)}</small></span>
         <span className="fp-record-time">{formatPracticeTime(record.timeMs)}</span>
       </button>
       <PracticeProficiency disabled={locked} value={caseProficiency(sourceAlgs.find((item) => formulaKey(item) === record.formulaKey || (item.variants ?? []).some((variant) => legacyFormulaKey(variant) === record.formulaKey)), record.formulaKey, proficiencies)} onChange={(level) => proficiency(record.formulaKey, level)} />
@@ -421,7 +422,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
           {state.phase === "error" && !state.pending && <div className="fp-notice" role="alert">{t("algs.practice.sessionError")} <Button size="sm" disabled={setupBusy} onClick={startPractice}>{t("algs.practice.retry")}</Button></div>}
           {dataError && !active && <div className="fp-notice" role="status">{t("algs.practice.dataError")} <Button size="sm" variant="outline" onClick={() => setRefresh((value) => value + 1)}>{t("algs.practice.retry")}</Button></div>}
 
-          {view === "config" && <PracticeConfiguration config={config} setConfig={setConfig} mode={mode} setMode={setMode}
+          {view === "config" && <PracticeConfiguration classId={classId} config={config} setConfig={setConfig} mode={mode} setMode={setMode}
             items={sourceAlgs} selected={selected} selectedCount={selectedCases.length} setSelected={setSelected} locked={locked} loading={setupBusy || state.phase === "loading"}
             resume={snapshotMatches && !!state.sessionId} onStart={startPractice} />}
 
@@ -438,7 +439,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
                 <div className="fp-question">
                   <div className="fp-question-caption">
                     <span className="fp-scramble-label">{t("algs.practice.scrambleLabel")}</span>
-                    <span title={item ? `${item.setName} / ${item.groupName}` : ""}>{item && formatSuneLabel(item.alg.name, item.setName)}</span>
+                    <span title={item ? `${item.setName} / ${getAlgGroupName(locale, classId, item.groupName, item.setName)}` : ""}>{item && formatSuneLabel(item.alg.name, item.setName)}</span>
                   </div>
                   <p className="fp-scramble" aria-live="polite">{setupBusy ? extra(locale, "puzzleExtra.generatingScramble") : prepared ? displayPracticeScramble(scramble) || t("algs.modal.solvedCube") : t("algs.formulaPractice.noScramble")}</p>
                 </div>
@@ -511,7 +512,7 @@ function PracticeLibrary({ open, onClose, cube, classId, flatAlgs, timer, remove
             </div>
           </section>}
           {view === "detail" && detailItem && <section className="fp-detail">
-            <div className="fp-history-heading"><div><h2>{getFormulaCaseName(detailItem.formulaName)}</h2><p className="fp-meta">{detailItem.setName} / {detailItem.groupName}</p></div>{detailRecord && <strong className="fp-mean">{formatPracticeTime(detailRecord.timeMs)}</strong>}</div>
+            <div className="fp-history-heading"><div><h2>{getFormulaCaseName(detailItem.formulaName)}</h2><p className="fp-meta">{detailItem.setName} / {getAlgGroupName(locale, classId, detailItem.groupName, detailItem.setName)}</p></div>{detailRecord && <strong className="fp-mean">{formatPracticeTime(detailRecord.timeMs)}</strong>}</div>
             {detailRecord && <p className="fp-meta">{new Date(detailRecord.createdAt).toLocaleString(locale)}</p>}
             <p className="fp-scramble">{displayPracticeScramble(detailItem.scramble) || (detail?.kind === "question" ? t("algs.modal.solvedCube") : "")}</p>
             {detail?.kind === "question" || detailItem.algs[0] || detailItem.scramble || detailImage ? <AlgsCubeDiagram cube={cube} classId={classId} setName={detailItem.setName} groupName={detailItem.groupName} formula={detailItem.algs[0]} scramble={detailItem.scramble} stateSource="scramble" solvedSetup={detail?.kind === "question" && !detailItem.scramble} hideSetupDetails interactive imageSvg={detailImage} maxWidth={200} maxHeight={200} /> : <p className="fp-meta">{t("algs.practice.noImage")}</p>}

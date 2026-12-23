@@ -1,6 +1,7 @@
 import type { RatingPB, WCACompetition, WCAResult } from '@/services/cubing-pro/wca/types';
 import { eventOrder, roundSortOrder } from '../utils/events';
 import { get333MBFResult } from '../utils/wca_results';
+import { nextAverageGate, speedGrade, speedScore } from './speedScores';
 import { DAY, eventConsistency, eventTrend } from './ratingTrends';
 
 // Percentile ceilings in basis points. Compare integers before rounding for display.
@@ -79,36 +80,93 @@ function kinchRatio(event: string, best: number, benchmark?: number) {
   return Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : null;
 }
 
-export const worldWeights = { kinch: 60, rank: 25, national: 10, percentile: 5 } as const;
-export const worldKinchTarget = 0.8;
+export const worldWeights = { kinch: 60, rank: 35, percentile: 5 } as const;
+export const fallbackKinchTarget = 0.8;
+
+function fallbackKinchPoints(kinch: number) {
+  return 2 + (maxScore - 2) * Math.min(1, kinch / fallbackKinchTarget);
+}
+
 // A tenfold change costs five points before weighting, independent of event population.
 const placePoints = (place: number) => Math.max(2, maxScore - 5 * Math.log10(Math.max(1, place)));
 
-function performancePoints(onBoard: boolean, rank: number, countryRank: number, percentileScore: number, kinch: number | null) {
-  if (!Number.isSafeInteger(rank) || rank <= 0) return 0;
+// Comparable world placements in the Dec 2026 export anchor the two FMC scales.
+// Between 20 and 22 mean moves, saving one move across three solves earns one point.
+export const fewestMoveScale = [
+  { average: 19, single: 16, points: 27 },
+  { average: 20, single: 17, points: 26 },
+  { average: 22, single: 19, points: 20 },
+  { average: 25, single: 22, points: 17 },
+  { average: 30, single: 25, points: 14 },
+  { average: 35, single: 30, points: 12 },
+  { average: 45, single: 40, points: 10 },
+] as const;
+
+function fewestMovePoints(metric: Metric, best: number) {
+  // WCA stores singles in moves and means in hundredths. Recover the integer
+  // total first so e.g. 21.67 lands exactly at 21 points, even before flooring.
+  const unit = metric === 'average' ? 3 : 1;
+  const moves = metric === 'average' ? Math.round(best * 3 / 100) : best;
+  if (moves <= fewestMoveScale[0][metric] * unit) return maxScore;
+  for (let i = 1; i < fewestMoveScale.length; i++) {
+    const start = fewestMoveScale[i - 1], end = fewestMoveScale[i];
+    if (moves <= end[metric] * unit) {
+      const distance = moves - start[metric] * unit;
+      return start.points - distance * (start.points - end.points) / ((end[metric] - start[metric]) * unit);
+    }
+  }
+  const last = fewestMoveScale[fewestMoveScale.length - 1];
+  return Math.max(1, last.points - (moves - last[metric] * unit) / (10 * unit));
+}
+
+type BlindEvent = typeof groups.blind[number];
+const isBlind = (event: string): event is BlindEvent => groups.blind.some(id => id === event);
+
+// Rounded shares of unique entrants with a PB (2026-12-23 WCA snapshot).
+// Only used for exports without a usable distinct entrant count.
+const blindShares: Record<BlindEvent, Record<Metric, number>> = {
+  '333bf': { single: 0.60, average: 0.18 }, '444bf': { single: 0.59, average: 0.15 },
+  '555bf': { single: 0.52, average: 0.10 }, '333mbf': { single: 0.63, average: 0 },
+};
+
+function blindCompletion(event: BlindEvent, metric: Metric, pb: RatingPB) {
+  const { world_count: count, world_participants: total } = pb;
+  const participants = count && Number.isSafeInteger(count) && count >= pb.world_rank &&
+    total && Number.isSafeInteger(total) && total >= count ? total : null;
+  const share = count && participants ? count / participants : blindShares[event][metric];
+  // Even a very rare finish can only earn A+ on its own. Reserve S and above for performance.
+  return { participants, floor: 2 + 16 * (1 - share) };
+}
+
+function blindPoints(rank: number, count: number | undefined, kinch: number | null, floor: number) {
+  if (rank <= 3) return maxScore;
+  // Absolute rank separates the leaders. The share of the field behind the
+  // competitor tapers that credit to zero even for very small leaderboards.
+  const relative = count && count >= rank ? (count - rank) / (count - 3) : 1;
+  const placement = Math.max(0, 1 - Math.log10(rank / 3) / 5) * relative;
+  const strength = kinch === null ? placement : 0.6 * placement + 0.4 * kinch;
+  return floor + (maxScore - floor) * strength;
+}
+
+function performancePoints(onBoard: boolean, rank: number, percentileScore: number, kinchPoints: number | null) {
   if (rank === 1 || (!onBoard && rank <= 3)) return maxScore;
   // The percentile alone cannot replace a missing board benchmark.
-  if (onBoard && kinch === null) return 0;
-  // The bottom 2% is the only F- bracket, even when NR or Kinch is strong.
+  if (onBoard && kinchPoints === null) return 0;
+  // Only the standard and board scales put the bottom 2% in F-.
   if (percentileScore === 1) return 1;
-  if (kinch === null && !percentileScore && !countryRank) return 0;
+  if (kinchPoints === null && !percentileScore) return 0;
   const w = worldWeights;
   const percentileWeight = percentileScore ? w.percentile : 0;
   let sum = percentileWeight * percentileScore;
   let weight = percentileWeight;
-  if (kinch !== null) {
-    const strength = onBoard ? kinch : Math.min(1, kinch / worldKinchTarget);
+  if (kinchPoints !== null) {
     const kinchWeight = onBoard ? 100 - w.percentile : w.kinch;
-    sum += kinchWeight * (2 + (maxScore - 2) * strength);
+    sum += kinchWeight * kinchPoints;
     weight += kinchWeight;
   }
   if (!onBoard) {
     sum += w.rank * placePoints(rank / 10);
     weight += w.rank;
-    if (countryRank) {
-      sum += w.national * placePoints(countryRank);
-      weight += w.national;
-    }
   }
   // Older API snapshots may lack one or more inputs. Normalize only available terms.
   return weight ? sum / weight : 0;
@@ -120,15 +178,31 @@ function ratePB(event: string, metric: Metric, pb: RatingPB | null | undefined, 
   const scoped = ranks?.[event]?.[metric];
   const rank = ranks ? scoped?.rank ?? 0 : pb.world_rank;
   const count = ranks ? scoped?.count ?? 0 : pb.world_count;
-  const countryRank = !ranks && pb.country_rank && pb.country_rank > 0 ? pb.country_rank : 0;
   const benchmark = rank === 1 ? best : ranks ? scoped?.best : pb.world_best;
   const kinch = kinchRatio(event, best, benchmark);
   const percentileScore = rankScore(rank, count);
   const percentile = count && percentileScore && count >= rank ? 100 * rank / count : null;
-  const points = performancePoints(!!ranks, rank, countryRank, percentileScore, kinch);
-  const worldTop = points && pb.world_rank >= 1 && pb.world_rank <= 3 ? pb.world_rank : null;
-  const score = worldTop ? exScore : compositeScore(points);
-  return { event, metric, best, rank, count, countryRank, benchmark, kinch, points, worldTop, score, percentile };
+  const ranked = Number.isSafeInteger(rank) && rank > 0;
+  const completion = ranked && !ranks && isBlind(event) ? blindCompletion(event, metric, pb) : null;
+  const worldSpeed = ranked && !ranks && !isBlind(event) && event !== '333fm';
+  const speed = worldSpeed && kinch !== null ? speedScore(event, metric, pb) : null;
+  // A legacy snapshot can supply a world rank even when target times are missing.
+  const speedRank = worldSpeed && (speed || (count ?? 0) >= 5000) ? rank : null;
+  let points = 0;
+  if (ranked) {
+    if (completion) points = blindPoints(rank, count, kinch, completion.floor);
+    else if (!ranks && event === '333fm') points = metric === 'single' && rank <= 3 ? maxScore : fewestMovePoints(metric, best);
+    else if (speed) points = rank <= 3 ? maxScore : percentileScore === 1 ? 1 : speed.points;
+    else {
+      const kinchPoints = kinch === null ? null : ranks ? 2 + (maxScore - 2) * kinch : fallbackKinchPoints(kinch);
+      points = performancePoints(!!ranks, rank, percentileScore, kinchPoints);
+    }
+  }
+  const worldTop = points && Number.isSafeInteger(pb.world_rank) && pb.world_rank >= 1 && pb.world_rank <= 3 ? pb.world_rank : null;
+  const exMetric = event === '333mbf' ? 'single' : 'average';
+  const score = worldTop && metric === exMetric ? exScore
+    : speedRank ? speedGrade(speedRank, compositeScore(points)) : compositeScore(points);
+  return { event, metric, best, rank, count, benchmark, kinch, points, worldTop, score, percentile, completion, speed, speedRank };
 }
 export type RatedPB = NonNullable<ReturnType<typeof ratePB>>;
 
@@ -141,13 +215,22 @@ function rateEvent(event: string, records: RatingRecords, ranks?: RatingRanks) {
   const single = ratePB(event, 'single', record?.single, ranks);
   const average = event === '333mbf' ? null : ratePB(event, 'average', record?.average, ranks);
   const both = single?.points && average?.points;
-  const singleWeight = groups.blind.some(id => id === event) ? 70 : 30;
-  const weights = both ? { single: singleWeight, average: 100 - singleWeight }
+  // A first blind mean should never reduce the event score earned by the single.
+  const protectSingle = !ranks && isBlind(event) && single && average && single.points > average.points;
+  const singleWeight = isBlind(event) ? 70 : 30;
+  const weights = protectSingle ? { single: 100, average: 0 }
+    : both ? { single: singleWeight, average: 100 - singleWeight }
     : { single: single?.points ? 100 : 0, average: average?.points ? 100 : 0 };
-  const points = both ? (weights.single * single.points + weights.average * average.points) / 100
+  const limit = both && average.speed?.times.s ? nextAverageGate(average.points)?.points : undefined;
+  const cappedSingle = limit && single && single.points > limit ? limit : null;
+  const points = both && !protectSingle ? (weights.single * (cappedSingle ?? single.points) + weights.average * average.points) / 100
     : single?.points || average?.points || 0;
-  const score = single?.worldTop || average?.worldTop ? exScore : compositeScore(points);
-  return { event, single, average, weights, points, score };
+  // With both PBs the average alone decides the top speed grades, including ties.
+  // Keep the 30/70 score intact for the radius, group means and overall rating.
+  const primary = average?.points ? average : single;
+  const score = primary?.score === exScore ? exScore
+    : primary?.speedRank ? speedGrade(primary.speedRank, compositeScore(points)) : compositeScore(points);
+  return { event, single, average, weights, cappedSingle, points, score };
 }
 
 type Events = Map<string, ReturnType<typeof rateEvent>>;
@@ -162,14 +245,27 @@ function weightedGrade(weighted: number, ceiling: number) {
   return { weighted, score, needsEvent };
 }
 
-function rateGroups(events: Events) {
+export const blindBestWeight = 60;
+
+function blindGroupPoints(best: number, mean: number) {
+  return (blindBestWeight * best + (100 - blindBestWeight) * mean) / 100;
+}
+
+function rateGroups(events: Events, onBoard: boolean) {
   return Object.entries(groups).map(([key, ids]) => {
     const members = ids.map(id => events.get(id)!);
     const coverage = members.filter(item => item.single || item.average).length;
     const mean = members.some(item => (item.single || item.average) && !item.points) ? null
       : members.reduce((sum, item) => sum + item.points, 0) / members.length;
-    const score = members.length === 1 ? members[0].score : compositeScore(mean ?? 0);
-    return { key: key as keyof typeof groups, members, coverage, mean, score };
+    // A perfect specialist can reach A+ (18.9). Filling another slot can only
+    // add points, and reaching S requires a second blind event.
+    const strongest = !onBoard && key === 'blind' && mean
+      ? members.reduce((best, item) => item.points > best.points ? item : best) : null;
+    const points = strongest && mean !== null ? blindGroupPoints(strongest.points, mean) : mean;
+    const score = members.length === 1 ? members[0].score : compositeScore(points ?? 0);
+    const needsEvent = !!strongest && coverage < members.length &&
+      score === compositeScore(blindGroupPoints(maxScore, maxScore * coverage / members.length));
+    return { key: key as keyof typeof groups, members, coverage, mean, strongest, points, score, needsEvent };
   });
 }
 
@@ -408,7 +504,7 @@ export function rateRecords(records: RatingRecords, history: ReturnType<typeof r
   const points = coverage.entries.reduce((sum, item) => sum + item.points, 0) / coverage.total;
   const eventOverall = { points, score: compositeScore(points), count: coverage.count, total: coverage.total };
   const overview = [rateMetric(events, 'single'), rateMetric(events, 'average'), coverage, ...history];
-  return { overall: rateOverall(overview), overview, groups: rateGroups(events), allEvents, eventOverall };
+  return { overall: rateOverall(overview), overview, groups: rateGroups(events, !!ranks), allEvents, eventOverall };
 }
 
 export function playerRating(records: RatingRecords, comps: readonly Competition[], results: readonly Result[],
@@ -419,3 +515,12 @@ export function playerRating(records: RatingRecords, comps: readonly Competition
 export type RatingReport = ReturnType<typeof playerRating>;
 export type OverallRating = ReturnType<typeof rateOverall>;
 export type RatingAxis = ReturnType<typeof playerRating>['overview' | 'groups' | 'allEvents'][number];
+
+// Keep fractional progress visible between grade thresholds on the plot and bars.
+export function ratingRadius(axis: RatingAxis) {
+  if (!axis.score) return 0;
+  if (axis.score === exScore) return 108;
+  const points = 'event' in axis || 'members' in axis ? axis.points ?? 0
+    : 'weighted' in axis ? axis.weighted : axis.score;
+  return 100 * points / maxScore;
+}

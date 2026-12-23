@@ -341,13 +341,14 @@ test('FTO single, wide, slice, rotation and macro actions remain distinct', asyn
     ['Bl Br', 'BL BR'], ['bl br', 'BL 2BL BR 2BR'],
     ['Rw', 'R 2R'], ['Rs', '2R'], ['xr xl y z t', 'Rv Lv Uv Fv T'],
     ['H', "R B' R' B"], ['Z', "R B' R' B"], ['S', "R' L R L'"],
+    ["(U) S' U S U' [Uo]", "U L R' L' R U R' L R L' U' Uv"],
     ["H2'", "B' R B R' B' R B R'"],
   ]) await assertAction('fto', raw, expected);
   const single = await assertAction('fto', 'Bl', 'BL');
   const wide = await assertAction('fto', 'bl', 'BL 2BL');
   assert.equal(single.isIdentical(wide), false, 'Bl must not become BLw');
   await assertAction('fto', 'Bl Br', 'BL BR', 'setup');
-  for (const raw of ['{U,L} R', 'H', 'S', 'Rw', 'Rs', 'xr']) {
+  for (const raw of ['{U,L} R', 'H', 'S', 'Rw', 'Rs', 'xr', '[Uo]']) {
     assert.throws(() => normalizeLibrarySetup(raw, 'fto'), /Unsupported/, raw);
   }
 });

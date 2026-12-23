@@ -5,6 +5,7 @@ export type AlgListItem = {
   name: string;
   image?: string;
   alg?: string;
+  scramble?: string;
   caseCount?: number;
 };
 
@@ -49,7 +50,7 @@ export type AlgClassDetail = {
   [key: string]: unknown;
 };
 
-const CACHE_KEY_MAP = "alg_cubemap_cache_v2";
+const CACHE_KEY_MAP = "alg_cubemap_cache_v3";
 // Refresh pre-set-ID catalogs once while preserving the existing cache lifetime.
 const CACHE_KEY_CLASS_PREFIX = "alg_class_cache_v3_";
 const CACHE_TTL_MAP = 10 * 60 * 1000;
@@ -111,7 +112,7 @@ export async function getAlgCubeMap(): Promise<AlgCubeMap> {
   if (cached) return cached;
 
   const res = await Request.get<AlgCubeMap>("/public/algorithm/");
-  setCached(CACHE_KEY_MAP, res.data);
+  setCached(CACHE_KEY_MAP, res.data, "alg_cubemap_cache_v2");
   return res.data;
 }
 

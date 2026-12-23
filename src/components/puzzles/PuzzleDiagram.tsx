@@ -9,7 +9,7 @@ import type { PuzzleID } from "cubing/twisty";
 import { useI18n } from "@/contexts/I18nProvider";
 import { translatePuzzleExtra as extra } from "@/i18n/messages/puzzle-extra";
 import { puzzleFaceColors, usePuzzlePreferences } from "./preferences";
-import { displayPracticeScramble } from "./practiceSetup";
+import { catalogStageSetup, displayPracticeScramble } from "./practiceSetup";
 import { usesTwoByTwo3D } from "@/views/Algs/utils/twoByTwoCategories";
 
 const TwistyPuzzlePlayer = dynamic(() => import("./TwistyPuzzlePlayer"), { ssr: false });
@@ -77,7 +77,7 @@ function isolateSVGIDs(svg: Element): void {
 
 export default function PuzzleDiagram({
   cube, classId, setName, groupName, formula = "", scramble = "",
-  maxWidth = 180, maxHeight = 180, interactive = false, stateSource = "formula", fallback,
+  maxWidth = 180, maxHeight = 180, interactive = false, stateSource: requestedSource = "formula", fallback,
   hideSetupDetails = false, onPrepared, solvedSetup = false,
 }: PuzzleDiagramProps) {
   const { locale } = useI18n();
@@ -88,12 +88,14 @@ export default function PuzzleDiagram({
   const host = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const stateSource = catalogStageSetup(classId, scramble) ? "scramble" : requestedSource;
   const key = JSON.stringify([cube, classId, setName, groupName, formula, scramble, stateSource, solvedSetup, preferences.bottom, preferences.front, preferences.palette, netView]);
   const prepared = result?.key === key ? result.prepared : undefined;
   const error = result?.key === key ? result.unsupported ? extra(locale, "puzzleExtra.unsupported") : result.error : undefined;
   const twoLayer = prepared?.puzzle === "2x2x2";
   const pbl = twoLayer && usesTwoByTwo3D(classId, setName, groupName);
-  const automatic = twoLayer && !pbl ? "2D" : "3D";
+  const ftoStage = classId === "FTO LP" || classId === "FTO L2C";
+  const automatic = (twoLayer && !pbl) || ftoStage ? "2D" : "3D";
   const mode = override ?? (interactive ? preferences.view === "auto" ? automatic : preferences.view : "2D");
   // Mirrors model.isCubePuzzle; a static model import would pull cubing.js into
   // the initial bundle that this component otherwise lazy-loads per diagram.

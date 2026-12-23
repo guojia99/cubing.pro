@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventOrder } from '../utils/events';
-import { displayOverallBreakdown, displayOverallPoints, exScore, groups, level, maxScore, playerRating, rankScore } from './ratingScores';
+import { displayOverallBreakdown, displayOverallPoints, exScore, groups, level, maxScore, playerRating, rankScore, rateRecords, ratingHistory,
+  ratingRadius, type RatingRecords } from './ratingScores';
 
 type Row = Parameters<typeof playerRating>[2][number];
 const pb = (world_rank: number, world_count = 10000, best = 800) => ({ world_rank, world_count, best });
@@ -51,8 +52,9 @@ test('groups overlap but each active event appears once in the all-events score'
   assert.equal(report.groups.length, 9);
   const [regular, other, short, , , cube3, cube2, big, hand] = report.groups;
   assert.equal(cube3.mean, 8.8);
-  assert.equal(cube3.score, exScore);
+  assert.equal(cube3.score, 8);
   assert.equal(cube2.mean, 27);
+  assert.equal(cube2.score, exScore);
   assert.equal(regular.mean, 62.8 / 7);
   assert.equal(regular.coverage, 3);
   assert.equal(short.mean, 35.8 / 5);
@@ -79,7 +81,7 @@ test('FTO retains the eighteenth spoke without affecting scores until a valid PB
   }
 });
 
-test('blind events weight singles 70%, ordinary events 30%, and multi-blind uses decoded singles alone', () => {
+test('a weaker blind average never takes points from a single, and multi-blind uses decoded singles alone', () => {
   const split = { single: pb(1), average: pb(10000) };
   const multi = { ...pb(100, 1000, 890180000), world_best: 790360000 };
   const { allEvents, groups } = playerRating({
@@ -90,49 +92,297 @@ test('blind events weight singles 70%, ordinary events 30%, and multi-blind uses
   const blind = groups.find(group => group.key === 'blind')!;
   const multiBlind = blind.members[3];
   assert.deepEqual(allEvents[0].weights, { single: 30, average: 70 });
-  assert.deepEqual(blind.members[0].weights, { single: 70, average: 30 });
+  assert.deepEqual(blind.members[0].weights, { single: 100, average: 0 });
   assert.deepEqual(multiBlind.weights, { single: 100, average: 0 });
-  assert.deepEqual(blind.members.slice(0, 3).map(item => item.points), [19.2, 19.2, 19.2]);
+  assert.deepEqual(blind.members.slice(0, 3).map(item => item.points), [27, 27, 27]);
   assert.equal(multiBlind.single?.kinch, 10.5 / 20);
   assert.equal(multiBlind.average, null);
   assert.equal(multiBlind.points, multiBlind.single?.points);
   const fewest = allEvents.find(item => item.event === '333fm')!;
   assert.equal(fewest.single?.kinch, 0.8);
   assert.equal(fewest.average?.kinch, 0.8);
+  assert.deepEqual(fewest.weights, { single: 30, average: 70 });
+  assert.equal(fewest.points, (19 * 30 + 17 * 70) / 100);
 });
 
-const performance = (single: ReturnType<typeof pb> & { country_rank?: number; world_best?: number }) =>
+const worldEvent = (event: string, record: RatingRecords[string]) =>
+  playerRating({ [event]: record }, [], [], 0).allEvents.find(item => item.event === event)!;
+
+test('blind completion uses distinct entrants and the respective single and average populations', () => {
+  const single = { ...pb(100, 100, 6000), world_participants: 200 };
+  const average = { ...pb(25, 25, 8000), world_participants: 200 };
+  for (const event of ['333bf', '444bf', '555bf']) {
+    const rated = worldEvent(event, { single, average });
+    assert.deepEqual(rated.single?.completion, { participants: 200, floor: 10 });
+    assert.equal(rated.single?.points, 10);
+    assert.equal(rated.average?.points, 16);
+    assert.deepEqual(rated.weights, { single: 70, average: 30 });
+    assert.equal(rated.points, 11.8);
+    assert.equal(worldEvent(event, { single: { ...single, world_participants: 100 } }).points, 2);
+    assert.equal(worldEvent(event, { single: { ...single, world_participants: 400 } }).points, 14);
+    assert.equal(worldEvent(event, { single: pb(0, 100) }).score, 0);
+    assert.equal(worldEvent(event, { single: pb(1, 100, -1) }).single, null);
+  }
+  for (const world_participants of [undefined, 0, 99]) {
+    const legacy = worldEvent('333bf', { single: { ...single, world_participants } });
+    assert.deepEqual(legacy.single?.completion, { participants: null, floor: 8.4 });
+  }
+});
+
+test('blind world grades separate the leaders, keep uncapped Kinch and ignore country rank', () => {
+  const three = (rank: number, best: number, country_rank = 1) => worldEvent('333bf', {
+    single: { ...pb(rank, 12522, best), world_participants: 20766, world_best: 1156, country_rank },
+  });
+  assert.deepEqual([three(4, 1279), three(10, 1381), three(100, 1756), three(500, 2887)]
+    .map(item => level(item.score)?.grade), ['SSS', 'SS+', 'S', 'A']);
+  assert.ok(three(10, 1381).points > three(10, 1400).points);
+  assert.equal(three(100, 1756, 1).points, three(100, 1756, 97).points);
+  assert.ok(three(12522, 155900).points > 8);
+});
+
+test('blind group rewards a specialist while all-events stays equally weighted', () => {
+  const report = (n: number) => playerRating(Object.fromEntries(groups.blind.slice(0, n).map(id =>
+    [id, { single: pb(1, 100, id === '333mbf' ? 790360000 : 3000) }])), [], [], 0);
+  const group = (n: number) => report(n).groups.find(group => group.key === 'blind')!;
+  assert.equal(group(0).score, 0);
+  const one = group(1);
+  assert.equal(one.strongest?.event, '333bf');
+  assert.equal(one.mean, 27 / 4);
+  assert.equal(one.points, 18.9);
+  assert.equal(level(one.score)?.grade, 'A+');
+  assert.equal(one.needsEvent, true);
+  assert.ok(Math.abs(ratingRadius(one) - 70) < 1e-12);
+  assert.equal(group(2).points, 21.6);
+  assert.equal(group(4).points, maxScore);
+  assert.equal(report(1).eventOverall.points, 27 / eventOrder.length);
+});
+
+test('fewest moves rewards each third of a move between 22 and 20, independent of country rank', () => {
+  const mean = (best: number, country_rank = 1, rank = 100) => worldEvent('333fm', {
+    average: { ...pb(rank, 6205, best), country_rank, world_best: 1900 },
+  });
+  const top = [2000, 2033, 2067, 2100, 2133, 2167, 2200].map(best => mean(best));
+  assert.deepEqual(top.map(item => item.points), [26, 25, 24, 23, 22, 21, 20]);
+  assert.deepEqual(top.map(item => level(item.score)?.grade), ['SSS', 'SSS-', 'SS+', 'SS', 'SS-', 'S+', 'S']);
+  assert.equal(mean(2167, 60).points, mean(2167).points);
+  assert.equal(mean(2500).points, 17);
+  assert.equal(mean(4500).points, 10);
+  assert.equal(mean(4600).points, 9.9);
+  assert.equal(mean(1933, 1, 2).score, exScore);
+  assert.equal(ratingRadius(mean(1933, 1, 2)), 108);
+  assert.ok(ratingRadius(mean(4600)) > ratingRadius(mean(4700)));
+  let previous = Infinity;
+  for (let total = 57; total <= 198; total++) {
+    const current = mean(Math.round(total * 100 / 3)).points;
+    assert.ok(current < previous, `total of ${total} moves`);
+    previous = current;
+  }
+  const single = (best: number) => worldEvent('333fm', { single: pb(100, 12600, best) }).points;
+  assert.deepEqual([16, 17, 18, 19, 22, 25, 30, 40, 41].map(single), [27, 26, 23, 20, 17, 14, 12, 10, 9.9]);
+});
+
+const performance = (single: NonNullable<RatingRecords[string]['single']>) =>
   playerRating({ '333': { single } }, [], [], 0).allEvents[0];
 
-test('Kinch, world place, NR and percentile carry 60/25/10/5 and event population has limited influence', () => {
+test('without time targets, Kinch, world place and percentile carry 60/35/5 independent of national rank', () => {
   const record = { ...pb(100), country_rank: 10, world_best: 320 };
   assert.equal(performance(record).points, 14.5 * 0.6 + 22 * 0.35 + 21 * 0.05);
   assert.ok(performance({ ...record, best: 700 }).points > performance(record).points);
-  assert.equal(performance({ ...record, country_rank: 1 }).points - performance(record).points, 0.5);
+  for (const country_rank of [1, 100, undefined]) {
+    assert.deepEqual(performance({ ...record, country_rank }), performance(record));
+  }
   const three = { ...pb(500, 265658, 697), world_best: 384, country_rank: 50 };
   const seven = { ...pb(500, 9362, 16169), world_best: 9686, country_rank: 50 };
   assert.ok(performance(three).points - performance({ ...three, world_count: 9362 }).points < 0.4);
   assert.ok(performance(seven).points > performance(three).points);
 });
 
-test('Ex is reserved for a world top-three single or average and F- starts strictly beyond 98%', () => {
+const averageTimes = { top3: 407, top10: 443, top50: 549, top200: 624, top1000: 733 };
+const singleTimes = { top3: 276, top10: 332, top50: 405, top200: 469, top1000: 570 };
+const speedAverage = (best: number, rank = 100, times = averageTimes, record = 351) =>
+  playerRating({ '333': { average: { ...pb(rank, 288445, best), world_best: record, world_top_times: times, country_rank: 10 } } }, [], [], 0).allEvents[0].average!;
+
+test('world positions anchor the same Kinch scale for every region, with no early cap', () => {
+  const ranks = [3, 10, 50, 200, 1000];
+  const entries = Object.values(averageTimes).map((time, i) => speedAverage(time, ranks[i]));
+  assert.deepEqual(entries.map(item => item.points), [27, 26, 25, 23, 22]);
+  assert.equal(entries[0].score, exScore);
+  const fourth = speedAverage(410, 4);
+  assert.ok(fourth.kinch! > 0.8 && fourth.points < maxScore && fourth.points > entries[1].points);
+  assert.equal(speedAverage(549, 48).points, 25); // A tie crossing the top-50 boundary.
+  const between = speedAverage(583);
+  assert.equal(between.kinch, 351 / 583);
+  assert.ok(Math.abs(between.points - (23 + 2 * (351 / 583 - 351 / 624) / (351 / 549 - 351 / 624))) < 1e-12);
+  assert.equal(speedAverage(583, 100, averageTimes, 321).points, between.points);
+  assert.equal(worldEvent('333', { average: { ...pb(100, 288445, 583), world_best: 351,
+    world_top_times: averageTimes, country_rank: 1 } }).points, between.points);
+  assert.ok(speedAverage(582).points - between.points > speedAverage(1582).points - speedAverage(1583).points);
+});
+
+test('speed scores increase continuously with Kinch through both world and training targets', () => {
+  for (const times of [averageTimes, { ...averageTimes, top1000: 1040 }]) {
+    let prev = 27;
+    for (let time = times.top3 + 1; time <= 3000; time++) {
+      const points = speedAverage(time, 100, times).points;
+      assert.ok(points < prev && prev - points < 0.1, `unexpected change at ${time}: ${prev} to ${points}`);
+      prev = points;
+    }
+    assert.equal(speedAverage(1000, 100, times).points, 20);
+    assert.equal(speedAverage(1200, 100, times).points, 18);
+    assert.equal(speedAverage(3000, 100, times).points, 10);
+  }
+  assert.equal(speedAverage(900, 100, { ...averageTimes, top1000: 1040 }).speed?.times.top1000, undefined);
+  assert.equal(speedAverage(4500, 288445).points, 1);
+});
+
+const speedCube = (single: number, average: number) => worldEvent('333', {
+  single: { ...pb(21000, 293851, single), world_best: 251, world_top_times: singleTimes },
+  average: { ...pb(21000, 288445, average), world_best: 351, world_top_times: averageTimes },
+});
+
+test('the top speed grades follow the average world rank without flattening the Kinch curve', () => {
+  const at = (rank: number, best: number, singleRank = 25, singleBest = 360) => playerRating({ '333': {
+    single: { ...pb(singleRank, 293964, singleBest), world_best: 251, world_top_times: { ...singleTimes, top25: 360 } },
+    average: { ...pb(rank, 288557, best), world_best: 351, world_top_times: { ...averageTimes, top25: 520 } },
+  } }, [], [], 0);
+  for (const [rank, time, grade] of [
+    [3, 407, 'Ex'], [4, 417, 'SSS+'], [10, 443, 'SSS+'], [11, 449, 'SSS'],
+    [24, 520, 'SSS'], [25, 520, 'SSS'], [26, 521, 'SSS-'], [50, 549, 'SSS-'],
+  ] as const) {
+    const report = at(rank, time);
+    const item = report.allEvents[0];
+    assert.equal(level(item.average!.score)?.grade, grade);
+    assert.equal(level(item.score)?.grade, grade);
+    assert.equal(level(report.groups.find(g => g.key === 'cube3')!.score)?.grade, grade);
+    assert.equal(item.points, (30 * item.single!.points + 70 * item.average!.points) / 100);
+    assert.equal(item.average!.points, speedAverage(time, rank).points); // top25 is display-only.
+  }
+  const fourth = at(4, 417).allEvents[0], tenth = at(10, 443).allEvents[0];
+  assert.ok(fourth.points > tenth.points && fourth.points < 27);
+  assert.ok(ratingRadius(fourth) > ratingRadius(tenth));
+  assert.equal(level(at(11, 449, 1, 251).allEvents[0].score)?.grade, 'SSS');
+  assert.equal(level(at(51, 550, 1, 251).allEvents[0].score)?.grade, 'SS+');
+  assert.equal(level(at(10, 443, 200, 469).allEvents[0].score)?.grade, 'SSS+');
+});
+
+test('single-only speed grades stop at SSS+ and board positions cannot earn world tiers', () => {
+  for (const [rank, best, grade] of [[1, 251, 'SSS+'], [9, 332, 'SSS+'], [11, 334, 'SSS'], [26, 362, 'SSS-']] as const) {
+    const single = { ...pb(rank, 293964, best), world_best: 251, world_top_times: singleTimes };
+    const item = performance(single);
+    assert.equal(level(item.single?.score ?? 0)?.grade, grade);
+    assert.equal(item.score, item.single?.score);
+    assert.equal(item.single?.speed?.times.top3, undefined);
+    assert.equal(item.single?.speed?.times.top25, undefined);
+  }
+  const legacy = worldEvent('333', { average: pb(11, 288557, 449) });
+  assert.equal(legacy.average?.speed, null);
+  assert.equal(level(legacy.score)?.grade, 'SSS');
+  const local = { rank: 4, count: 50, best: 351 };
+  const board = rateRecords({ '333': { average: pb(10, 288557, 443) } }, ratingHistory([], [], 0, now),
+    { '333': { single: local, average: local } }).allEvents[0];
+  assert.equal(board.average?.speedRank, null);
+  assert.ok(board.score < 25);
+});
+
+test('3×3 progress from B to S uses actual PB scores, with A+ at 10 single and 12 average', () => {
+  for (const [s, a, points] of [[1650, 2000, 14], [1150, 1400, 17], [1000, 1200, 18], [900, 1100, 19], [800, 1000, 20]]) {
+    const cube = speedCube(s, a);
+    assert.equal(cube.single?.points, points);
+    assert.equal(cube.average?.points, points);
+    assert.equal(cube.points, points);
+    assert.equal(cube.score, points);
+    assert.equal(cube.cappedSingle, null);
+    assert.equal(speedCube(s + 1, a).score, points - 1);
+    assert.equal(speedCube(s, a + 1).score, points - 1);
+  }
+  assert.equal(speedCube(1000, -1).score, 18);
+  assert.equal(speedCube(-1, 1000).score, 20);
+  assert.equal(speedCube(990, 1250).score, 17);
+  assert.equal(speedCube(750, 1500).score, 16);
+});
+
+test('a fast single cannot skip the A+, S− or S average gates, even by one hundredth', () => {
+  for (const [average, gate] of [[1200, 18], [1100, 19], [1000, 20]]) {
+    const short = speedCube(500, average + 1);
+    assert.equal(short.score, gate - 1);
+    assert.equal(short.cappedSingle, gate);
+    assert.equal(short.points, (30 * gate + 70 * short.average!.points) / 100);
+    assert.ok(speedCube(500, average).score >= gate);
+  }
+  for (let a = 1201; a <= 1999; a++) assert.ok(speedCube(300, a).points < 18);
+  assert.equal(speedCube(500, 1000).cappedSingle, null);
+});
+
+test('all twelve speed events have distinct single and average training targets in order', () => {
+  for (const event of [...groups.regular, ...groups.other]) {
+    const record = { ...pb(6000, 40000, 600), world_best: 25,
+      world_top_times: { top3: 30, top10: 40, top50: 60, top200: 80, top1000: 100 } };
+    const cube = worldEvent(event, { single: record, average: record });
+    const s = cube.single!.speed!.times, a = cube.average!.speed!.times;
+    for (const [key, score] of [['s', 20], ['sMinus', 19], ['aPlus', 18], ['a', 17], ['b', 14]] as const) {
+      assert.ok(s[key]! < a[key]!);
+      assert.equal(worldEvent(event, { single: { ...record, best: s[key]! }, average: { ...record, best: a[key]! } }).points, score);
+    }
+  }
+});
+
+test('world tiers retain 30/70 weighting, exclude blind and FMC, and degrade safely for old snapshots', () => {
+  const single = { ...pb(50, 293851, 405), world_best: 251, world_top_times: singleTimes };
+  const average = { ...pb(200, 288445, 624), world_best: 351, world_top_times: averageTimes };
+  const { allEvents } = playerRating({ '333': { single, average }, '333bf': { single }, '333fm': { single }, FTO: { single } }, [], [], 0);
+  const cube = allEvents[0];
+  assert.equal(cube.single?.points, 25);
+  assert.equal(cube.average?.points, 23);
+  assert.equal(cube.points, (30 * cube.single!.points + 70 * cube.average!.points) / 100);
+  assert.equal(allEvents.find(item => item.event === '333bf')?.single?.speed, null);
+  assert.equal(allEvents.find(item => item.event === '333fm')?.single?.speed, null);
+  const fto = allEvents.find(item => item.event === 'fto')!.single!;
+  assert.equal(fto.speed?.points, 25);
+  assert.equal(fto.speed?.times.s, undefined);
+  for (const top1000 of [0, 468, 469, NaN]) {
+    const fallback = performance({ ...single, world_top_times: { ...singleTimes, top1000 } });
+    assert.equal(fallback.single?.speed, null);
+    assert.equal(fallback.points, performance({ ...pb(50, 293851, 405), world_best: 251 }).points);
+  }
+});
+
+test('Ex requires a world top-three average, except for multi-blind singles', () => {
   for (const place of [1, 2, 3]) {
     const event = performance(pb(place, 0));
     assert.equal(event.points, maxScore);
-    assert.equal(level(event.score)?.grade, 'Ex');
-    assert.equal(event.single?.score, exScore);
-    const combined = playerRating({ '333': { single: pb(10000), average: pb(place) } }, [], [], 0).allEvents[0];
+    assert.equal(level(event.score)?.grade, 'SSS+');
+    assert.equal(event.single?.score, maxScore);
+    const { allEvents } = playerRating({
+      '333': { single: pb(10000), average: pb(place) },
+      '333bf': { single: pb(place), average: pb(4) },
+      '444bf': { single: pb(place) },
+      '555bf': { average: pb(place) },
+      '333mbf': { single: pb(place, 1000, 790360000) },
+    }, [], [], 0);
+    const combined = allEvents[0];
+    assert.equal(combined.average?.score, exScore);
     assert.equal(combined.score, exScore);
     assert.equal(combined.points, 19.2);
+    assert.deepEqual(allEvents.filter(item => item.score === exScore).map(item => item.event),
+      ['333', '555bf', '333mbf']);
+    assert.equal(allEvents.find(item => item.event === '333mbf')?.single?.score, exScore);
   }
+  const fourth = playerRating({
+    '333': { single: pb(1), average: pb(4) },
+    '333mbf': { single: pb(4, 1000, 790360000), average: pb(1) },
+  }, [], [], 0);
+  assert.ok(fourth.allEvents.every(item => item.score !== exScore));
+});
+
+test('F- starts strictly beyond 98%', () => {
   assert.equal(performance({ ...pb(4, 100000), country_rank: 1, world_best: 700 }).score, maxScore);
   assert.ok(performance(pb(9800)).score > 1);
   assert.equal(performance({ ...pb(9801), world_best: 700, country_rank: 1 }).score, 1);
   assert.equal(performance(pb(10000)).points, 1);
 });
 
-// Legacy inputs only carry the two ranking fields. Re-normalize their 25:5 weights.
-const legacy750 = (25 * (27 - 5 * Math.log10(75)) + 5 * 17) / 30;
+// Legacy inputs only carry the two ranking fields. Re-normalize their 35:5 weights.
+const legacy750 = (35 * (27 - 5 * Math.log10(75)) + 5 * 17) / 40;
 
 test('single and average reward the three leaders but keep every ranked result in the mean', () => {
   for (const metric of [0, 1]) {
@@ -141,7 +391,7 @@ test('single and average reward the three leaders but keep every ranked result i
     const weaker = ratings([1, 750, 750, 10000])[metric];
     assert.ok('pbs' in specialist && 'pbs' in weaker && 'pbs' in balanced);
     assert.ok(Math.abs(balanced.mean - legacy750) < 1e-12);
-    assert.equal(specialist.mean, (27 + 3 * legacy750) / 4);
+    assert.ok(Math.abs(specialist.mean - (27 + 3 * legacy750) / 4) < 1e-12);
     assert.ok(Math.abs(specialist.weighted - (27 * 0.4 + 0.6 * legacy750)) < 1e-12);
     assert.ok(Math.abs(weaker.weighted - (27 * 0.4 + 0.5 * legacy750 + 0.1)) < 1e-12);
     assert.ok(specialist.weighted > specialist.mean && specialist.score < maxScore);
@@ -155,7 +405,7 @@ test('one outstanding event stays outstanding as a PB and leaves room for other 
   const [one] = ratings([1]);
   const [two] = ratings([1, 1]);
   assert.ok('pbs' in one && 'pbs' in two);
-  assert.equal(one.pbs[0].score, exScore);
+  assert.equal(one.pbs[0].score, maxScore);
   assert.equal(one.score, 18);
   assert.equal(two.score, 24);
   assert.ok(one.needsEvent && two.needsEvent);
@@ -168,15 +418,20 @@ test('one outstanding event stays outstanding as a PB and leaves room for other 
     'magic': { single: pb(1) }, '555': { average: pb(1, 10000, -1) },
   }, [], [], 0).overview;
   assert.ok('pbs' in single && 'pbs' in average);
-  assert.deepEqual(single.pbs.map(pb => pb.event), ['333fm', '333mbf', '222']);
+  assert.deepEqual(single.pbs.map(pb => pb.event), ['333fm', '222', '333mbf']);
   assert.deepEqual(average.pbs.map(pb => pb.event), ['333fm', '222']);
 });
 
 test('all-round rewards both breadth and proficiency without rounding intermediate scores', () => {
-  const weak = ratings(eventOrder.map(() => 10000))[2];
+  const weak = playerRating(Object.fromEntries(eventOrder.map(id => [id, {
+    single: pb(10000, 10000, id === '333fm' ? 60 : 60000),
+    average: pb(10000, 10000, id === '333fm' ? 6300 : 65000),
+  }])), [], [], 0).overview[2];
   const strong = ratings(eventOrder.map(() => 1))[2];
   const partial = ratings([1, 1, 1])[2];
-  assert.equal(weak.score, 11);
+  assert.ok('covered' in weak && weak.covered === eventOrder.length);
+  assert.ok(Math.abs(weak.weighted - (0.4 * maxScore + 0.6 * weak.mean)) < 1e-12);
+  assert.equal(weak.score, Math.floor(weak.weighted));
   assert.equal(strong.score, maxScore);
   assert.equal(partial.score, 4);
   assert.ok('covered' in partial && partial.needsEvent);

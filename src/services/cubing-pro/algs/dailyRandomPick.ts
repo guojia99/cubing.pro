@@ -13,6 +13,7 @@ export interface PickedOption {
   className: string;
   image?: string;
   alg?: string;
+  scramble?: string;
 }
 
 export interface DailyPickState {

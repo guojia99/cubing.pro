@@ -45,6 +45,7 @@ function collectOptions(
           className: cls.name,
           image: cls.image,
           alg: cls.alg,
+          scramble: cls.scramble,
         });
       }
     });
@@ -305,6 +306,7 @@ export default function RandomPickModal({
                           groupName=""
                           imageSvg={opt.image}
                           formula={opt.alg}
+                          scramble={opt.scramble}
                           useVisualCube
                           maxWidth={120}
                           maxHeight={160}

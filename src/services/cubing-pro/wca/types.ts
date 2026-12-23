@@ -413,12 +413,16 @@ interface PersonalRecord {
   best: number;
   world_rank: number;
   world_count?: number;
+  world_participants?: number;
   world_best?: number;
+  /** World PB cutoffs in centiseconds for this event and metric. */
+  world_top_times?: Record<'top3' | 'top10' | 'top50' | 'top200' | 'top1000', number> & { top25?: number };
   continent_rank: number;
   country_rank: number;
 }
 
-export type RatingPB = Pick<PersonalRecord, 'best' | 'world_rank' | 'world_count' | 'world_best'> & Partial<Pick<PersonalRecord, 'country_rank'>>;
+export type RatingPB = Pick<PersonalRecord, 'best' | 'world_rank' | 'world_count' | 'world_participants' | 'world_best' | 'world_top_times'>
+  & Partial<Pick<PersonalRecord, 'country_rank'>>;
 
 export interface EventRecords {
   single?: PersonalRecord;

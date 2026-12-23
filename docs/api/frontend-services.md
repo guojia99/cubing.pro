@@ -189,6 +189,10 @@
 | `getWCAPersons(query)` | GET | `/wca/players/{query}` | Yes | WCA 选手搜索 |
 | `getPersonBestRanks(wcaID)` | GET | `/wca/player/{wcaID}/best_ranks` | Yes | 最佳排名 |
 
+速拧项目在 `getWCAPersonProfile` 和 `apiDiyRatingRoster` 的单次、平均个人最佳成绩中分别提供可选的 `world_top_times`。其中 `top3`、`top10`、`top25`、`top50`、`top200`、`top1000` 是对应世界名次的用时上限，单位为百分之一秒。并列跨过第 N 名时取第 N 位选手的成绩。`top25` 只用于展示 SSS 的时间门槛，旧响应缺少它时仍可按 `world_rank` 定档。该项目该类成绩不足 5,000 人时省略 `world_top_times`。示例见[速拧成绩阶梯](../features/detail/wca-player-rating.md#速拧成绩阶梯)。
+
+`getWCAPersonProfile` 和 `apiDiyRatingRoster` 返回的盲拧个人最佳成绩可包含 `world_participants`，表示实际尝试过该项目的去重选手数，含全 DNF，排除仅 DNS。`world_count` 仍分别统计单次或平均有世界排名的人数。字段缺失时的处理见[雷达图世界评分](../features/detail/wca-player-rating.md)。
+
 ---
 
 ## wca/wca_api.ts

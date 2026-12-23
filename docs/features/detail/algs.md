@@ -131,7 +131,8 @@ cube/classId 按各服务既有编码规则生成；旧冒号分隔的历史与�
 - 默认正阶配色为 D 白、U 黄、F 红、B 橙、R 绿、L 蓝。底色与前色必须相邻，其余四面由 24 种实物旋转推导；不随站点明暗主题改变。
 - 默认自动模式：缩略图为 2D，交互详情为 3D；用户可选择默认 2D/3D，或在详情临时切换。
 - 二阶例外：非 PBL 分类使用上游 VisualCube `view: plan, puzzleSize: 2` 绘制四格单顶面及侧面色条，cubing.js 负责公式校验、展开与求逆，自动模式详情默认 2D。PBL 直接用原生 `TwistyPlayer` 的 `puzzle: 2x2x2, visualization: 3D`：缩略图缓存原生 Canvas 截图，详情默认交互 3D，不再使用静态 SVG 立体投影。两种状态来源（公式反推、setup）使用相同分类规则。
-- 其余正阶使用上游 VisualCube 的分类 preset：OLL/PLL/COLL/CMLL 顶层识别图、F2L 和 ZBLS 的专用视图、高阶 L2E 完整立体识别图。五魔使用上游 `MEGAMINX_TOP`，金字塔使用 `renderPuzzleIsoSvg`，Skewb 使用 25 多边形扇形图，SQ1 使用堆叠分层 SVG，FTO 使用 EIF 全面图。只引入绘图依赖闭包，不引入上游账户、API 或公式数据。
+- 其余正阶使用上游 VisualCube 的分类 preset：OLL/PLL/COLL/CMLL 顶层识别图、F2L 和 ZBLS 的专用视图、高阶 L2E 完整立体识别图。五魔使用上游 `MEGAMINX_TOP`，金字塔使用 `renderPuzzleIsoSvg`，Skewb 使用 25 多边形扇形图，SQ1 使用堆叠分层 SVG，FTO 默认使用 EIF 全面图。只引入绘图依赖闭包，不引入上游账户、API 或公式数据。
+- FTO LP 使用顶层俯视图，按外侧黄角数量分组。公式执行后进入 TCP，列表、详情、练习与导出都使用题库中对应的起始打乱，保留同一解法的不同图态。FTO L2C 只显示后二中心的两个六边形。
 - 不同引擎之间按完整贴纸动作验证记号转换，包括五魔 `Br/Bl` 与 `BR/BL` 的差异、旋转及宽转。正阶首次证明的动作按阶数缓存，保留每条 setup/pattern 和最终全贴纸一致性校验。SQ1 阶段优先读取 setName（CP/EP 不从 CPEP 猜拆），CS 单色形状图，其他阶段保留本地配色。Skewb 内嵌通用 CSS 转为局部 polygon 属性，避免污染同页其他 SVG。
 - 二阶原生播放器采用最多两个可复用槽（截图一个、交互一个），避免重复创建原生 viewer 的资源增长；停放时暂停并移出视口。弹窗交互区同步层级、滚动裁剪及局部 Tab 边界，退出后恢复焦点；其余魔方维持原受控 viewer 路径。
 - 原生弹窗的裁剪遍历止于 dialog，不再读取锁滚后 body 的页面坐标，避免滚到后续公式时把 fixed 3D 误隐藏。截图及交互分别串行排队，10 秒超时会终止当前 generation；过期任务不能写回共享状态或缓存。初始化失败不缓存 rejected Promise，WebGL context 恢复后允许后续请求重试；无订阅的排队缩略图取消，不继续消耗渲染资源。

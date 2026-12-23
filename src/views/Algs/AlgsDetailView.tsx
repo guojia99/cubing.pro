@@ -87,9 +87,8 @@ import {
 import { useReleaseOverlayOnUnmount } from "@/lib/overlayCleanup";
 import { isVisualCubeCube } from "./utils/visualCubeCube";
 import { selectedFormula } from "./utils/selectedFormula";
-import { formatSuneLabel } from "./utils/twoByTwoCategories";
 import { splitInitialAuf } from "./utils/initialAuf";
-import { getAlgDisplayName } from "./utils/algDisplayName";
+import { getAlgDisplayName, getAlgGroupName } from "./utils/algDisplayName";
 import { getCustomAlgs } from "@/services/cubing-pro/algs/customAlgs";
 import { collectFormulaVariantKeys, collectVisibleFormulaKeys, collectVisibleRawFormulaKeys } from "./utils/algsFormulaFilter";
 import { groupFormulaItemsByCase, legacyFormulaKey } from "./utils/formulaPracticeCases";
@@ -349,7 +348,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
       const algs = group.algs.filter((alg) => {
         const custom = getCustomAlgs(buildAlgsKey(cube, classId, group.setName, group.groupName, alg.name));
         const formulas = [...alg.algs, ...custom];
-        return [group.setName, group.groupName, formatSuneLabel(group.groupName, group.setName), alg.name,
+        return [group.setName, group.groupName, getAlgGroupName(locale, classId, group.groupName, group.setName), alg.name,
           getAlgDisplayName(alg, locale, group.setName), ...formulas,
           ...formulas.map((text) => splitInitialAuf(cube, classId, text, removeInitialAuf).formula)]
           .some((value) => value.toLocaleLowerCase().includes(query));
@@ -570,6 +569,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
   }, [loading, data]);
 
   const formulaGroups = useMemo(() => displayedGroups.map((group, index) => {
+    const label = getAlgGroupName(locale, classId, group.groupName, group.setName);
     return (
       <Fragment key={`${group.setId ?? group.setColorIndex}::${group.groupId ?? group.groupName}`}>
         {data!.sets.length > 1 && (index === 0 || displayedGroups[index - 1].setColorIndex !== group.setColorIndex) && (
@@ -608,9 +608,9 @@ export function AlgsDetailView({ cube, classId }: Props) {
               color="fg.muted"
               lineHeight="22px"
               truncate
-              title={formatSuneLabel(group.groupName, group.setName)}
+              title={label}
             >
-              {formatSuneLabel(group.groupName, group.setName)}
+              {label}
             </Heading>
             {group.groupId && <DiscussionButton kind="group" id={group.groupId} />}
             <Text fontSize="11px" lineHeight="22px" color="fg.muted" ml="auto" flexShrink={0}>
@@ -682,7 +682,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
       </Card.Root>
       </Fragment>
     );
-  }), [data, displayedGroups, columnsPerRow, cube, classId, formulaFontSize, formulaFontFamily, useVisualCube, diagramSize, hideFormulaDiagram, hideAltFormulas, removeInitialAuf, refreshVersion, handleOpenModal]);
+  }), [data, displayedGroups, columnsPerRow, cube, classId, locale, formulaFontSize, formulaFontFamily, useVisualCube, diagramSize, hideFormulaDiagram, hideAltFormulas, removeInitialAuf, refreshVersion, handleOpenModal]);
 
   const showVisualCubeSwitch = isVisualCubeCube(cube);
   const showHideAltFormulas = columnsPerRow === 1;
@@ -780,7 +780,9 @@ export function AlgsDetailView({ cube, classId }: Props) {
               {data.name}
             </Heading>
             {data.sets.length === 1 && <HStack id={data.sets[0].setId ? `set-${data.sets[0].setId}` : undefined} scrollMarginTop="24" flexWrap="wrap" gap={2}>
-              {data.sets[0].name !== data.name && <Text fontWeight="medium">{data.sets[0].name}</Text>}
+              {classId === "FTO LP" ? <Link href="/algs/fto/FTO%20TCP">→ FTO TCP</Link>
+                : classId === "FTO L2C" ? <Text fontWeight="medium">{extra(locale, "puzzleExtra.fto.lastCenters")}</Text>
+                  : data.sets[0].name !== data.name && <Text fontWeight="medium">{data.sets[0].name}</Text>}
               <SetDiscussionButton id={data.sets[0].setId} name={data.sets[0].name} />
             </HStack>}
           </HStack>
@@ -809,6 +811,16 @@ export function AlgsDetailView({ cube, classId }: Props) {
         </header>
 
         <VStack ref={contentRef} id="algs-formula-pane" className="algs-detail-content" align="stretch" gap={3} minW={0}>
+          {classId === "FTO LP" && (
+            <Box bg="accent.soft" borderRadius="lg" px={3} py={2} fontSize="sm">
+              <Text>{extra(locale, "puzzleExtra.fto.lpGuide")}</Text>
+              <Flex mt={1} columnGap={6} rowGap={1} wrap="wrap" fontFamily="mono" fontWeight="semibold">
+                {["S = R' L R L'", "S' = L R' L' R", "H = R B' R' B", "H' = B' R B R'"].map(moves => (
+                  <Text key={moves} as="code" whiteSpace="nowrap">{moves}</Text>
+                ))}
+              </Flex>
+            </Box>
+          )}
           <Text fontSize="xs" color="fg.muted" aria-live="polite">
             {displayedCount} / {totalFormulas} {t("algs.detail.statFormulas")}
           </Text>
@@ -953,7 +965,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                               document.getElementById(anchor)?.scrollIntoView({ block: "start" });
                             });
                           }}>
-                            <span>{group.setName} · {formatSuneLabel(group.groupName, group.setName)}</span><span>{group.algs.length}</span>
+                            <span>{group.setName} · {getAlgGroupName(locale, classId, group.groupName, group.setName)}</span><span>{group.algs.length}</span>
                           </a>
                         );
                       })}
@@ -1220,7 +1232,7 @@ export function AlgsDetailView({ cube, classId }: Props) {
                               transition="background 0.15s"
                             >
                               <Text fontSize="sm" color="fg.muted">
-                                {formatSuneLabel(group.name, set.name)}
+                                {getAlgGroupName(locale, classId, group.name, set.name)}
                               </Text>
                               <Badge
                                 variant="outline"

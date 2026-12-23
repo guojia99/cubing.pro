@@ -166,6 +166,8 @@
 .rating-ring { fill: none; }
 .rating-ring:nth-of-type(odd) { fill: color-mix(in srgb, var(--accent) 1.8%, transparent); }
 .rating-ring:first-of-type { stroke: color-mix(in srgb, var(--accent) 50%, transparent); stroke-width: 1.4; }
+.rating-ring.rating-s-gate { stroke: var(--grade); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.rating-s-label { font-size: 9px; font-weight: 700; fill: var(--grade); stroke: var(--card); stroke-width: 2px; paint-order: stroke; }
 .rating-shape { stroke: var(--accent); stroke-width: 2.25; stroke-linejoin: round; }
 .rating-radar circle { fill: var(--card); stroke: var(--accent); stroke-width: 2.25; }
 .rating-radar circle.rating-ex-point {
@@ -356,6 +358,14 @@
 .rating-history th:first-child { text-align: left; overflow-wrap: anywhere; }
 .rating-history thead, .rating-history th span { color: var(--muted-foreground); font-weight: 400; }
 .rating-history td { white-space: nowrap; }
+.rating-event[data-speed] .rating-event-score { grid-row: 1; }
+.rating-event[data-speed] .rating-event-rank { grid-column: 1 / -1; text-wrap: pretty; }
+.rating-speed .rating-grade { display: inline-block; min-width: 44px; font-size: 15px; }
+.rating-speed [data-gate] { background: var(--accent-soft); border-top: 2px solid var(--accent); }
+.rating-speed [data-gate] th span, .player-rating-modal .rating-single-cap { color: var(--foreground); font-weight: 600; }
+.rating-speed tbody :is(th, td) { padding-block: 6px; }
+.rating-speed :is(td b, small) { color: var(--accent); }
+.rating-speed small { display: block; font-size: 12px; }
 .rating-breakdown .rating-grade { font-size: 16px; margin-inline-start: 4px; }
 .rating-breakdown td:last-child { color: var(--foreground); font-weight: 600; }
 .rating-championship span { overflow-wrap: anywhere; }

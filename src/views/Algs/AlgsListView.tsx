@@ -67,7 +67,7 @@ function AlgsSetCard({
   item: AlgListItem;
   onClick: () => void;
 }) {
-  const { tf } = useI18n();
+  const { tf, locale } = useI18n();
 
   return (
     <Card.Root
@@ -106,7 +106,7 @@ function AlgsSetCard({
               setName=""
               groupName=""
               imageSvg={item.image}
-              scramble=""
+              scramble={item.scramble}
               formula={item.alg}
               useVisualCube
               maxWidth={130}
@@ -122,6 +122,8 @@ function AlgsSetCard({
             minH="2.5em"
           >
             {item.name}
+            {item.name === "FTO LP" && " → TCP"}
+            {item.name === "FTO L2C" && ` · ${extra(locale, "puzzleExtra.fto.lastCenters")}`}
           </Text>
         </VStack>
         {(item.caseCount ?? 0) > 0 ? (
