@@ -16,12 +16,15 @@ const players = Array.from({ length: 125 }, (_, index) => {
   };
 });
 
+const boardPlace = rank => rank === 6 || rank === 21 ? rank - 1 : rank;
+
 function profile(id) {
   const member = players.find(player => player.wca_id === id);
-  const pb = { best: member.score, world_rank: member.rank === 42 ? 1 : 123, world_count: 10000 };
+  const best = 500 + 25 * boardPlace(member.rank);
+  const pb = { best, world_rank: member.rank === 42 ? 1 : 123, world_count: 10000, country_rank: 8, world_best: best * 0.4 };
   return {
     wcaId: id, name: member.name, competition_count: 1,
-    personal_records: { "333": { single: pb, average: { ...pb, best: pb.best + 100 } } },
+    personal_records: { "333": { single: pb, average: { ...pb, best: best + 100, world_best: (best + 100) * 0.4 } } },
   };
 }
 
@@ -79,7 +82,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
     }
     if (path === `diy_static/diy_rankings/${board}`) {
       return json({ "333": roster.map(player => ({
-        BestPersonWCAID: player.wca_id, BestRank: player.rank, AvgPersonWCAID: player.wca_id, AvgRank: player.rank,
+        BestPersonWCAID: player.wca_id, BestRank: boardPlace(player.rank), AvgPersonWCAID: player.wca_id, AvgRank: boardPlace(player.rank),
       })) });
     }
     if (endpoint === "stats") {
@@ -266,12 +269,12 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.notEqual(colors[0][0], colors[1][0], "different grade bands have different score colors");
   assert.deepEqual((await ids()).slice(0, 3), players.slice(0, 3).map(player => player.wca_id));
   assert.deepEqual((await ranks()).slice(0, 7), ["#1", "#2", "#3", "#4", "#5", "#5", "#7"]);
-  assert.equal(grades[1], grades[2]);
+  assert.equal(grades[2], grades[3]);
   const boardScores = await scores();
   assert.equal(boardScores.length, 20);
-  assert.deepEqual(boardScores.slice(0, 3), [1300, 889, 843]);
+  assert.deepEqual(boardScores.slice(0, 3), [1300, 1235, 1191]);
   assert.ok((await cards.locator(".rating-points").allTextContents()).every(score => /^\d+$/.test(score)));
-  assert.ok(boardScores[1] > boardScores[2], "actual points decide the order within a grade");
+  assert.ok(boardScores[2] > boardScores[3], "actual points decide the order within a grade");
   assert.deepEqual(boardScores, [...boardScores].sort((a, b) => b - a));
   await toolbar.getByText("全世界", { exact: true }).click();
   assert.equal((await ids())[0], players[41].wca_id, "a competitor from the final page can become the new leader");
@@ -284,6 +287,26 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.deepEqual(await scores(), boardScores);
   assert.equal(ratingBatches.length, 2, "scope changes reuse profiles and history");
 
+  await toolbar.getByText("项目分组", { exact: true }).click();
+  assert.equal(await cards.locator(".rating-axis").count(), 20 * 9);
+  assert.deepEqual(await scores(), boardScores);
+  await toolbar.getByText("全项目", { exact: true }).click();
+  assert.equal(await cards.locator(".rating-axis").count(), 20 * 18);
+  assert.deepEqual((await scores()).slice(0, 3), [159, 151, 145]);
+  await cards.first().click();
+  await dialog.locator('.player-rating-layout[data-view="allEvents"]').waitFor();
+  assert.equal(await dialog.locator(".rating-row").count(), 18);
+  assert.equal(await dialog.locator(".rating-points").textContent(), "159");
+  await dialog.getByText("全世界", { exact: true }).click();
+  assert.equal((await ids())[0], players[41].wca_id);
+  assert.equal(await cards.first().locator(".rating-ex-point").count(), 1);
+  await dialog.getByText("当前榜单", { exact: true }).click();
+  await dialog.getByText("综合能力", { exact: true }).click();
+  await dialog.locator(".ant-modal-close").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await scores(), boardScores);
+  assert.equal(ratingBatches.length, 2, "views share the same roster and PBs");
+
   const ranksForPreviousPage = (await ranks()).at(-1);
   await page.locator(".ant-pagination-item-2").click();
   await cards.first().filter({ hasText: players[20].wca_id }).locator(".rating-shape").waitFor();
@@ -294,22 +317,22 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await search.fill(players[20].wca_id.toLowerCase());
   assert.equal(await cards.count(), 1);
   assert.deepEqual(await ranks(), [pageTwoRank], "search preserves the roster rank");
-  assert.deepEqual(await scores(), [523]);
+  assert.deepEqual(await scores(), [772]);
   await cards.first().click();
   await dialog.getByRole("link", { name: players[20].wca_id, exact: true }).waitFor();
   assert.equal(await dialog.locator(".diy-roster-rank").textContent(), pageTwoRank);
   const overall = dialog.locator(".rating-overall");
-  assert.equal(await overall.locator(".rating-points").textContent(), "523");
+  assert.equal(await overall.locator(".rating-points").textContent(), "772");
   await overall.click();
   const summary = page.locator(".player-rating-modal .rating-summary");
-  assert.match(await summary.innerText(), /加权分 523 \/ 2700/);
+  assert.match(await summary.innerText(), /加权分 772 \/ 2700/);
   await page.keyboard.press("Escape");
   await summary.waitFor({ state: "hidden" });
   const single = dialog.locator('.rating-row[data-axis="single"]');
   await single.click();
   const rank = page.locator(".player-rating-modal .rating-event-rank");
   await rank.waitFor();
-  assert.match(await rank.textContent(), /榜内排名 #21 \/ 42/, "search and pagination do not affect the comparison population");
+  assert.match(await rank.textContent(), /榜内排名 #20 \/ 42/, "search and pagination do not affect the comparison population");
   await page.keyboard.press("Escape");
   await rank.waitFor({ state: "hidden" });
   await dialog.getByText("全世界", { exact: true }).click();
@@ -317,7 +340,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.equal(await dialog.getByRole("link", { name: players[20].wca_id, exact: true }).count(), 1);
   const singleWorldPoints = await dialog.locator(".rating-shape").getAttribute("points");
   const worldScore = await overall.locator(".rating-points").textContent();
-  assert.notEqual(worldScore, "523");
+  assert.notEqual(worldScore, "772");
   await single.click();
   await rank.waitFor();
   assert.match(await rank.textContent(), /世界排名 #123 \/ 10,000/);
@@ -349,6 +372,8 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   failNextBatch = true;
   await page.goto(`${url}?board=small&tab=persons`, { waitUntil: "domcontentloaded" });
   const warning = page.locator(".diy-roster .ant-alert");
+  await warning.waitFor();
+  assert.equal(await cards.locator(".rating-points").count(), 0, "a failed batch with both leaders leaves grades pending");
   await warning.getByRole("button").click();
   await warning.waitFor({ state: "hidden" });
   await cards.first().filter({ hasText: players[0].wca_id }).locator(".rating-shape").waitFor();

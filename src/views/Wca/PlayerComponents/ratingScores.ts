@@ -1,12 +1,13 @@
-import type { EventRecords, WCACompetition, WCAResult } from '@/services/cubing-pro/wca/types';
+import type { RatingPB, WCACompetition, WCAResult } from '@/services/cubing-pro/wca/types';
 import { eventOrder, roundSortOrder } from '../utils/events';
+import { get333MBFResult } from '../utils/wca_results';
 import { DAY, eventConsistency, eventTrend } from './ratingTrends';
 
 // Percentile ceilings in basis points. Compare integers before rounding for display.
 export const gradeBands = [
-  ['SSS', 1, 3, 5], ['SS', 10, 20, 50], ['S', 100, 200, 300],
-  ['A', 500, 750, 1000], ['B', 1500, 2000, 2500], ['C', 3000, 4000, 5000],
-  ['D', 5500, 6000, 6500], ['E', 7000, 7500, 8000], ['F', 9000, 9500, 10000],
+  ['SSS', 1, 3, 6], ['SS', 12, 25, 50], ['S', 100, 200, 350],
+  ['A', 500, 750, 1100], ['B', 1550, 2100, 2700], ['C', 3400, 4200, 5000],
+  ['D', 5800, 6550, 7250], ['E', 7900, 8500, 9000], ['F', 9500, 9800, 10000],
 ] as const;
 const levels = gradeBands.flatMap(([band, plus, middle, minus]) => [
   { grade: `${band}+`, band, limit: plus }, { grade: band, band, limit: middle },
@@ -36,16 +37,22 @@ export function displayOverallBreakdown(overall: OverallRating) {
   return rows;
 }
 
-export const level = (score: number): (typeof levels)[number] | undefined => levels[maxScore - score];
+// Ex is an event distinction. Aggregates always use the regular 1..27 point scale.
+export const exScore = maxScore + 1;
+const ex = { grade: 'Ex', band: 'Ex' } as const;
+export const level = (score: number): (typeof levels)[number] | typeof ex | undefined =>
+  score === exScore ? ex : levels[maxScore - score];
+export const ratingEventIds = [...new Set([...eventOrder, 'fto'])];
 export const groups = {
-  cube3: ['333'], cube2: ['222'], big: ['444', '555', '666', '777'], oneHand: ['333oh'],
-  blind: ['333bf', '444bf', '555bf', '333mbf'], fewest: ['333fm'],
+  regular: ['222', '333', '444', '555', '666', '777', '333oh'],
   other: ['minx', 'pyram', 'skewb', 'clock', 'sq1'],
+  short: ['222', '333', 'pyram', 'skewb', 'clock'],
+  blind: ['333bf', '444bf', '555bf', '333mbf'], fewest: ['333fm'],
+  cube3: ['333'], cube2: ['222'], big: ['444', '555', '666', '777'], oneHand: ['333oh'],
 } as const;
 export type Metric = 'single' | 'average';
-export type RatingRanks = Record<string, Record<Metric, { rank: number; count: number }>>;
-type PB = Pick<NonNullable<EventRecords['single']>, 'best' | 'world_rank' | 'world_count'>;
-type Records = Record<string, Partial<Record<Metric, PB | null>>>;
+export type RatingRanks = Record<string, Record<Metric, { rank: number; count: number; best?: number }>>;
+export type RatingRecords = Record<string, Partial<Record<Metric, RatingPB | null>>>;
 type Result = Pick<WCAResult, 'id' | 'competition_id' | 'competition_time' | 'event_id' | 'round_type_id' |
   'best' | 'average' | 'pos' | 'attempts'> & {
   regional_single_record?: string | null;
@@ -59,26 +66,89 @@ export function rankScore(rank: number, count?: number): number {
   return maxScore - levels.findIndex(({ limit }) => rank * 10000 <= limit * count);
 }
 
-function ratePB(event: string, metric: Metric, pb: PB | null | undefined, ranks?: RatingRanks) {
+// Multi-blind PBs are encoded as DDTTTTTMM. Use net cubes plus the unused
+// fraction of an hour, never a ratio of the raw encoded integers.
+function multiBlindValue(best: number) {
+  const { solved, attempted, seconds } = get333MBFResult(best);
+  return 2 * solved - attempted + Math.max(0, 1 - seconds / 3600);
+}
+
+function kinchRatio(event: string, best: number, benchmark?: number) {
+  if (!benchmark || benchmark <= 0) return null;
+  const ratio = event === '333mbf' ? multiBlindValue(best) / multiBlindValue(benchmark) : benchmark / best;
+  return Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : null;
+}
+
+export const worldWeights = { kinch: 60, rank: 25, national: 10, percentile: 5 } as const;
+export const worldKinchTarget = 0.8;
+// A tenfold change costs five points before weighting, independent of event population.
+const placePoints = (place: number) => Math.max(2, maxScore - 5 * Math.log10(Math.max(1, place)));
+
+function performancePoints(onBoard: boolean, rank: number, countryRank: number, percentileScore: number, kinch: number | null) {
+  if (!Number.isSafeInteger(rank) || rank <= 0) return 0;
+  if (rank === 1 || (!onBoard && rank <= 3)) return maxScore;
+  // A failed roster batch may contain the leader. Wait for its PB instead of
+  // assigning the entire score to the 5% percentile component until retry.
+  if (onBoard && kinch === null) return 0;
+  // The bottom 2% is the only F- bracket, even when NR or Kinch is strong.
+  if (percentileScore === 1) return 1;
+  if (kinch === null && !percentileScore && !countryRank) return 0;
+  const w = worldWeights;
+  const percentileWeight = percentileScore ? w.percentile : 0;
+  let sum = percentileWeight * percentileScore;
+  let weight = percentileWeight;
+  if (kinch !== null) {
+    const strength = onBoard ? kinch : Math.min(1, kinch / worldKinchTarget);
+    const kinchWeight = onBoard ? 100 - w.percentile : w.kinch;
+    sum += kinchWeight * (2 + (maxScore - 2) * strength);
+    weight += kinchWeight;
+  }
+  if (!onBoard) {
+    sum += w.rank * placePoints(rank / 10);
+    weight += w.rank;
+    if (countryRank) {
+      sum += w.national * placePoints(countryRank);
+      weight += w.national;
+    }
+  }
+  // Older API snapshots may lack one or more inputs. Normalize only available terms.
+  return weight ? sum / weight : 0;
+}
+
+function ratePB(event: string, metric: Metric, pb: RatingPB | null | undefined, ranks?: RatingRanks) {
   if (!pb || !(pb.best > 0)) return null;
   const { best } = pb;
-  // A PB missing from a scoped leaderboard must never inherit its world rank.
-  const { rank, count } = ranks ? ranks[event]?.[metric] ?? { rank: 0, count: 0 }
-    : { rank: pb.world_rank, count: pb.world_count };
-  const score = rankScore(rank, count);
-  const percentile = count && score && count >= rank ? 100 * rank / count : null;
-  return { event, metric, best, rank, count, score, percentile };
+  const scoped = ranks?.[event]?.[metric];
+  const rank = ranks ? scoped?.rank ?? 0 : pb.world_rank;
+  const count = ranks ? scoped?.count ?? 0 : pb.world_count;
+  const countryRank = !ranks && pb.country_rank && pb.country_rank > 0 ? pb.country_rank : 0;
+  const benchmark = rank === 1 ? best : ranks ? scoped?.best : pb.world_best;
+  const kinch = kinchRatio(event, best, benchmark);
+  const percentileScore = rankScore(rank, count);
+  const percentile = count && percentileScore && count >= rank ? 100 * rank / count : null;
+  const points = performancePoints(!!ranks, rank, countryRank, percentileScore, kinch);
+  const worldTop = points && pb.world_rank >= 1 && pb.world_rank <= 3 ? pb.world_rank : null;
+  const score = worldTop ? exScore : compositeScore(points);
+  return { event, metric, best, rank, count, countryRank, benchmark, kinch, points, worldTop, score, percentile };
 }
 export type RatedPB = NonNullable<ReturnType<typeof ratePB>>;
 
-function rateEvent(event: string, records: Records, ranks?: RatingRanks) {
-  const single = ratePB(event, 'single', records[event]?.single, ranks);
-  const average = event === '333mbf' ? null : ratePB(event, 'average', records[event]?.average, ranks);
-  // The overview can use a lone ranked result. Groups require a leaderboard for every PB.
-  const strengthTenths = single?.score && average?.score ? 3 * single.score + 7 * average.score
-    : 10 * (single?.score || average?.score || 0);
-  const tenths = single?.score === 0 || average?.score === 0 ? null : strengthTenths;
-  return { event, single, average, tenths, strengthTenths };
+export function ratingRecord(records: RatingRecords | undefined, event: string) {
+  return records?.[event] ?? (event === 'fto' ? records?.FTO : undefined);
+}
+
+function rateEvent(event: string, records: RatingRecords, ranks?: RatingRanks) {
+  const record = ratingRecord(records, event);
+  const single = ratePB(event, 'single', record?.single, ranks);
+  const average = event === '333mbf' ? null : ratePB(event, 'average', record?.average, ranks);
+  const both = single?.points && average?.points;
+  const singleWeight = groups.blind.some(id => id === event) ? 70 : 30;
+  const weights = both ? { single: singleWeight, average: 100 - singleWeight }
+    : { single: single?.points ? 100 : 0, average: average?.points ? 100 : 0 };
+  const points = both ? (weights.single * single.points + weights.average * average.points) / 100
+    : single?.points || average?.points || 0;
+  const score = single?.worldTop || average?.worldTop ? exScore : compositeScore(points);
+  return { event, single, average, weights, points, score };
 }
 
 type Events = Map<string, ReturnType<typeof rateEvent>>;
@@ -97,9 +167,9 @@ function rateGroups(events: Events) {
   return Object.entries(groups).map(([key, ids]) => {
     const members = ids.map(id => events.get(id)!);
     const coverage = members.filter(item => item.single || item.average).length;
-    const mean = members.some(item => item.tenths === null) ? null
-      : members.reduce((sum, item) => sum + item.tenths!, 0) / (10 * members.length);
-    const score = compositeScore(mean ?? 0);
+    const mean = members.some(item => (item.single || item.average) && !item.points) ? null
+      : members.reduce((sum, item) => sum + item.points, 0) / members.length;
+    const score = members.length === 1 ? members[0].score : compositeScore(mean ?? 0);
     return { key: key as keyof typeof groups, members, coverage, mean, score };
   });
 }
@@ -110,12 +180,12 @@ export const breadthWeight = 40;
 
 function rateMetric(events: Events, key: Metric) {
   const pbs = [...events.values()].map(item => item[key]).filter(pb => pb !== null)
-    .sort((a, b) => b.score - a.score || (a.percentile ?? Infinity) - (b.percentile ?? Infinity));
-  const rated = pbs.filter(pb => pb.score > 0);
-  const sum = rated.reduce((total, pb) => total + pb.score, 0);
+    .sort((a, b) => b.points - a.points || (a.percentile ?? Infinity) - (b.percentile ?? Infinity));
+  const rated = pbs.filter(pb => pb.points > 0);
+  const sum = rated.reduce((total, pb) => total + pb.points, 0);
   const count = rated.length;
   // Missing top slots stay empty. All ranked events, including the leaders, share the mean weight.
-  const top = topWeights.reduce((total, weight, i) => total + weight * (rated[i]?.score ?? 0), 0);
+  const top = topWeights.reduce((total, weight, i) => total + weight * (rated[i]?.points ?? 0), 0);
   // Divide once so an exact grade boundary cannot be rounded down by floating-point addition.
   const weighted = count ? (top * count + meanWeight * sum) / (100 * count) : 0;
   const availableWeight = topWeights.slice(0, count).reduce((sum, weight) => sum + weight, meanWeight);
@@ -125,15 +195,15 @@ function rateMetric(events: Events, key: Metric) {
 function allRound(events: Events) {
   const entries = [...events.values()];
   const covered = entries.filter(item => item.single || item.average).length;
-  const ranked = entries.filter(item => item.strengthTenths > 0);
+  const ranked = entries.filter(item => item.points > 0);
   const count = ranked.length;
-  const sum = ranked.reduce((total, item) => total + item.strengthTenths, 0);
+  const sum = ranked.reduce((total, item) => total + item.points, 0);
   // Award breadth for every valid PB, but never extrapolate a single leaderboard to unranked events.
-  const mean = count ? sum / (10 * count) : 0;
-  const breadth = breadthWeight * maxScore * 10 * covered;
-  const pointsAt = (tenths: number) => (breadth + (100 - breadthWeight) * tenths) / (1000 * events.size);
+  const mean = count ? sum / count : 0;
+  const breadth = breadthWeight * maxScore * covered;
+  const pointsAt = (points: number) => (breadth + (100 - breadthWeight) * points) / (100 * events.size);
   return { key: 'coverage' as const, entries, covered, total: events.size, count, mean,
-    ...weightedGrade(count ? pointsAt(sum) : 0, pointsAt(count * maxScore * 10)) };
+    ...weightedGrade(count ? pointsAt(sum) : 0, pointsAt(count * maxScore)) };
 }
 
 function ratioPoints(rate: number) {
@@ -198,7 +268,7 @@ function recentHistory(comps: readonly Competition[], results: readonly Result[]
 export const sampleSize = 20;
 
 function stability(recent: readonly Result[]) {
-  const samples = new Map(eventOrder.map(event => [event, { attempts: 0, competitions: new Map<string, number[]>() }]));
+  const samples = new Map(ratingEventIds.map(event => [event, { attempts: 0, competitions: new Map<string, number[]>() }]));
   for (const row of recent) {
     const sample = samples.get(row.event_id);
     if (!sample) continue;
@@ -239,7 +309,7 @@ function stability(recent: readonly Result[]) {
 
 function improvement(recent: readonly Result[], dates: Map<string, number>, today: number) {
   // Maps retain newest-first competition order, even when several rounds contribute.
-  const samples = new Map(eventOrder.map(event => [event, {
+  const samples = new Map(ratingEventIds.map(event => [event, {
     single: new Map<string, number>(), average: new Map<string, number>(),
   }]));
   for (const row of recent) {
@@ -329,17 +399,24 @@ export function ratingHistory(comps: readonly Competition[], results: readonly R
 }
 
 // Reuse the five history axes across comparison scopes, without retaining raw results for every card.
-export function rateRecords(records: Records, history: ReturnType<typeof ratingHistory>, ranks?: RatingRanks) {
-  const events = new Map(eventOrder.map(event => [event, rateEvent(event, records, ranks)]));
-  const overview = [rateMetric(events, 'single'), rateMetric(events, 'average'), allRound(events), ...history];
-  return { overall: rateOverall(overview), overview, groups: rateGroups(events) };
+export function rateRecords(records: RatingRecords, history: ReturnType<typeof ratingHistory>, ranks?: RatingRanks) {
+  // Groups may overlap. The all-events score counts each event exactly once,
+  // keeping an empty FTO spoke without reducing anyone's current score.
+  const allEvents = ratingEventIds.map(event => ({ ...rateEvent(event, records, ranks), key: `event-${event}` as const }));
+  const events = new Map(allEvents.filter(item => item.event !== 'fto' || item.single || item.average)
+    .map(item => [item.event, item]));
+  const coverage = allRound(events);
+  const points = coverage.entries.reduce((sum, item) => sum + item.points, 0) / coverage.total;
+  const eventOverall = { points, score: compositeScore(points), count: coverage.count, total: coverage.total };
+  const overview = [rateMetric(events, 'single'), rateMetric(events, 'average'), coverage, ...history];
+  return { overall: rateOverall(overview), overview, groups: rateGroups(events), allEvents, eventOverall };
 }
 
-export function playerRating(records: Records, comps: readonly Competition[], results: readonly Result[],
+export function playerRating(records: RatingRecords, comps: readonly Competition[], results: readonly Result[],
   competitionCount: number, now = new Date()) {
   return rateRecords(records, ratingHistory(comps, results, competitionCount, now));
 }
 
 export type RatingReport = ReturnType<typeof playerRating>;
 export type OverallRating = ReturnType<typeof rateOverall>;
-export type RatingAxis = ReturnType<typeof playerRating>['overview' | 'groups'][number];
+export type RatingAxis = ReturnType<typeof playerRating>['overview' | 'groups' | 'allEvents'][number];

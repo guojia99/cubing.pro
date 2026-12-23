@@ -1,7 +1,7 @@
 import { AuthHeader } from "@/services/cubing-pro/auth/token";
 import { Request, type ApiRequestConfig } from "@/services/cubing-pro/request";
 import type { KinChSorResult, StaticAPI } from "@/services/cubing-pro/statistics/typings";
-import type { EventRecords, WCACompetition, WCAPerson, WCAResult } from "@/services/cubing-pro/wca/types";
+import type { RatingPB, WCACompetition, WCAPerson, WCAResult } from "@/services/cubing-pro/wca/types";
 
 type DiyRankingResponse<T> = { data: StaticAPI.DiyRankingPage<T> };
 type DiyRankingFilter = StaticAPI.DiyRankingPageRequest & { events: string[] };
@@ -107,7 +107,6 @@ export async function apiDiyRankingPersons(key: string, config?: ApiRequestConfi
   return response.data;
 }
 
-type RatingPB = Pick<NonNullable<EventRecords["single"]>, "best" | "world_rank" | "world_count">;
 export type DiyRatingInput = {
   personal_records: Record<string, { single?: RatingPB; average?: RatingPB }>;
   competition_count: number;

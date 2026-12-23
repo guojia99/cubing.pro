@@ -3,9 +3,8 @@ import { useIntlMessage } from '@/hooks/useIntlMessage';
 import { getIntlLocale } from '@/i18n/locales';
 import type { RatingMessage } from '@/i18n/messages/wca-player-rating';
 import { formatRankingResult } from '../CustomRanking/ranking';
-import { eventOrder } from '../utils/events';
 import { breadthWeight, championshipPoints, displayOverallBreakdown, displayOverallPoints, experienceTargets, gradeBands, level, maxScore, meanWeight, milestones,
-  overallScale, overallWeights, sampleSize, topWeights, type OverallRating, type RatedPB, type RatingAxis } from './ratingScores';
+  overallScale, overallWeights, sampleSize, topWeights, worldWeights, worldKinchTarget, type OverallRating, type RatedPB, type RatingAxis, type RatingReport } from './ratingScores';
 import { curveLimits, trendLimits } from './ratingTrends';
 
 export function Grade({ score }: { score: number }) {
@@ -13,7 +12,7 @@ export function Grade({ score }: { score: number }) {
   return <strong className="rating-grade rating-band" data-band={grade?.band}>{grade?.grade ?? '—'}</strong>;
 }
 
-export function OverallPoints({ overall }: { overall: OverallRating }) {
+export function OverallPoints({ overall }: { overall: RatingReport['overall' | 'eventOverall'] }) {
   if (!overall.score) return null;
   return <span className="rating-points rating-band" data-band={level(overall.score)?.band}>{displayOverallPoints(overall)}</span>;
 }
@@ -39,6 +38,7 @@ export function useRatingText() {
   const rate = (value: number | null) => value === null ? '—' : percent.format(value);
   const change = (value: number | null) => value === null ? '—' : signed.format(value);
   const event = (id: string) => CubesCn(id, locale);
+  const axisName = (axis: RatingAxis) => 'event' in axis ? event(axis.event) : t(axis.key);
   const tierName = (tier: keyof typeof championshipPoints) => formatMessage({ id: `wca.grandSlam.${tier}Championship` });
 
   function rule(key: RatingAxis['key']) {
@@ -46,7 +46,7 @@ export function useRatingText() {
       case 'single': case 'average': return t('metricRule', {
         first: pct(topWeights[0]), second: pct(topWeights[1]), third: pct(topWeights[2]), mean: pct(meanWeight),
       });
-      case 'coverage': return t('coverageRule', { n: eventOrder.length, breadth: pct(breadthWeight), strength: pct(100 - breadthWeight) });
+      case 'coverage': return t('coverageRule', { breadth: pct(breadthWeight), strength: pct(100 - breadthWeight) });
       case 'stability': return t('stabilityRule', {
         n: sampleSize, min: curveLimits.minimum, tolerance: rate(curveLimits.tolerance), cap: rate(curveLimits.cap),
         across: rate(curveLimits.competitionWeight), singles: rate(1 - curveLimits.competitionWeight),
@@ -67,13 +67,23 @@ export function useRatingText() {
   function rank(pb: RatedPB, onBoard: boolean) {
     const position = pb.rank > 0 ? `#${num(pb.rank)}` : '—';
     const top = pb.percentile === null ? '' : ` · ${t('top', { pct: pct(pb.percentile) })}`;
-    return `${t(onBoard ? 'board' : 'world')} ${position} / ${pb.count ? num(pb.count) : '—'}${top}`;
+    const nr = pb.countryRank ? ` · NR #${num(pb.countryRank)}` : '';
+    const worldTop = onBoard && pb.worldTop ? ` · ${t('world')} #${pb.worldTop}` : '';
+    const kinch = pb.kinch === null || !pb.benchmark ? '' : ` · Kinch ${rate(pb.kinch)} (${formatRankingResult(pb.benchmark, pb.event, pb.metric)})`;
+    return `${t(onBoard ? 'board' : 'world')} ${position} / ${pb.count ? num(pb.count) : '—'}${top}${nr}${worldTop}${kinch}`;
   }
 
-  function evidence(axis: RatingAxis) {
+  function evidence(axis: RatingAxis, includePBs = true) {
+    if ('event' in axis) {
+      if (!axis.single && !axis.average) return [t(axis.event === 'fto' ? 'ftoEmpty' : 'noPB')];
+      const lines = !includePBs ? [] : [axis.single, axis.average].flatMap(pb => pb ? [
+        `${t(pb.metric)} ${formatRankingResult(pb.best, pb.event, pb.metric)} · ${level(pb.score)?.grade ?? '—'}`,
+      ] : []);
+      return [...lines, axis.score ? `${t('weighted')} ${num(displayPoints(axis.points))} / ${maxScore}` : t('noRank')];
+    }
     if ('members' in axis) {
       const coverage = t('covered', { n: axis.coverage, total: axis.members.length });
-      return [coverage, axis.mean === null ? t('noRank') : `${t('mean')} ${num(axis.mean)} / ${maxScore}`];
+      return [coverage, axis.mean === null ? t('noRank') : `${t('mean')} ${num(displayPoints(axis.mean))} / ${maxScore}`];
     }
     if ('weighted' in axis) {
       const lines = axis.key === 'coverage' ? [t('covered', { n: axis.covered, total: axis.total })] : [];
@@ -121,13 +131,14 @@ export function useRatingText() {
 
   function next(axis: RatingAxis) {
     if (!axis.score) return '';
-    if (axis.score === maxScore) return t('highest');
+    if (axis.score === maxScore && ('event' in axis || ('members' in axis && axis.members.length === 1))) return t('exRule');
+    if (axis.score >= maxScore) return t('highest');
     if ('needsEvent' in axis && axis.needsEvent) return t('moreEvents');
     const grade = level('nextScore' in axis ? axis.nextScore : axis.score + 1)!.grade;
     let gap: string;
-    if ('weighted' in axis || 'members' in axis) {
-      const value = 'weighted' in axis ? displayPoints(axis.weighted) : axis.mean!;
-      gap = t('points', { n: num(axis.score + 1 - value) });
+    if ('weighted' in axis || 'members' in axis || 'event' in axis) {
+      const value = 'weighted' in axis ? axis.weighted : 'event' in axis ? axis.points : axis.mean!;
+      gap = t('points', { n: num(Math.max(0.0001, axis.score + 1 - displayPoints(value))) });
     } else if ('gap' in axis) {
       const unit = axis.key === 'honors' ? 'points' : 'comps';
       gap = t(unit, { n: axis.gap });
@@ -138,11 +149,11 @@ export function useRatingText() {
     }
     return t('next', { grade, gap });
   }
-  return { t, num, pct, rate, change, tierName, event, rule, rank, evidence, next };
+  return { t, num, pct, rate, change, tierName, event, axisName, rule, rank, evidence, next };
 }
 
 export function RatingRules({ onBoard }: { onBoard: boolean }) {
-  const { t, pct, rule } = useRatingText();
+  const { t, pct, rule, rate } = useRatingText();
   const dimensions = Object.keys(overallWeights) as (keyof typeof overallWeights)[];
   return (
     <div className="rating-guide">
@@ -152,13 +163,18 @@ export function RatingRules({ onBoard }: { onBoard: boolean }) {
       <p>{dimensions.map(key => `${t(key)} ${pct(overallWeights[key])}`).join(' · ')}</p>
       <h3>{t('single')} / {t('average')}</h3>
       <p>{rule('single')}</p>
-      <p>{t(onBoard ? 'boardRankRule' : 'rankRule')}</p>
+      <p>{onBoard ? t('boardRankRule', { kinch: pct(100 - worldWeights.percentile), percentile: pct(worldWeights.percentile) })
+        : t('rankRule', { kinch: pct(worldWeights.kinch), rank: pct(worldWeights.rank), national: pct(worldWeights.national),
+          percentile: pct(worldWeights.percentile), target: rate(worldKinchTarget) })}</p>
+      <p>{t('kinchRule')}</p>
+      <p><Grade score={maxScore + 1} /> {t('exRule')}</p>
+      <p>{t('percentileRule')}</p>
       <table aria-label={t(onBoard ? 'board' : 'world')}>
         <tbody>
           {gradeBands.map(([band, ...limits], i) => (
             <tr key={band}>
               {limits.map((limit, j) => (
-                <td key={limit}><Grade score={maxScore - i * 3 - j} /> <span>≤ {pct(limit / 100)}</span></td>
+                <td key={limit}><Grade score={maxScore - i * 3 - j} /> <span>{limit === 10000 ? `> ${pct(98)}` : `≤ ${pct(limit / 100)}`}</span></td>
               ))}
             </tr>
           ))}
@@ -170,6 +186,33 @@ export function RatingRules({ onBoard }: { onBoard: boolean }) {
       {otherAxes.map(key => <p key={key}><b>{t(key)}</b> {rule(key)}</p>)}
       <h3>{t('groups')}</h3>
       <p>{t('groupRule')}</p>
+      <h3>{t('eventOverall')}</h3>
+      <p>{t('allEventsRule')}</p>
+    </div>
+  );
+}
+
+export function EventOverallDetails({ ratings }: { ratings: RatingReport }) {
+  const { t, event, num } = useRatingText();
+  const overall = ratings.eventOverall;
+  return (
+    <div className="rating-detail">
+      <div className="rating-summary">
+        {overall.score > 0 && <div>{t('eventOverall')} <OverallPoints overall={overall} /> / {maxScore * overallScale}</div>}
+        {t('covered', { n: overall.count, total: overall.total })}
+      </div>
+      <p>{t('allEventsRule')}</p>
+      <table className="rating-history rating-breakdown" aria-label={t('eventOverall')}>
+        <thead><tr><th>{t('event')}</th><th>{t('single')}</th><th>{t('average')}</th><th>{t('weighted')}</th></tr></thead>
+        <tbody>{ratings.allEvents.map(item => (
+          <tr key={item.key}>
+            <th scope="row">{event(item.event)}</th>
+            <td><Grade score={item.single?.score ?? 0} /></td>
+            <td><Grade score={item.average?.score ?? 0} /></td>
+            <td>{item.points ? num(displayPoints(item.points)) : '—'}</td>
+          </tr>
+        ))}</tbody>
+      </table>
     </div>
   );
 }
@@ -207,13 +250,14 @@ export function OverallDetails({ overall }: { overall: OverallRating }) {
 export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: boolean }) {
   const { t, event, rank, num, pct, rate, change, tierName, evidence, next, rule } = useRatingText();
   const gap = next(axis);
+  const members = 'members' in axis ? axis.members : 'event' in axis && (axis.single || axis.average) ? [axis] : [];
   return (
     <div className="rating-detail">
       <div className="rating-summary">
-        {evidence(axis).map(line => <div key={line}>{line}</div>)}
+        {evidence(axis, false).map(line => <div key={line}>{line}</div>)}
         {gap && <strong>{gap}</strong>}
       </div>
-      <p>{rule(axis.key)}</p>
+      {!('event' in axis) && <p>{rule(axis.key)}</p>}
       {'pbs' in axis && axis.pbs.map((pb, i) => (
         <div className="rating-event" key={pb.event}>
           <div>
@@ -221,13 +265,13 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
             {pb.score > 0 && i < topWeights.length && <span className="rating-bonus">+{pct(topWeights[i])}</span>}
           </div>
           <span className="rating-event-rank">{rank(pb, onBoard)}</span>
-          <span className="rating-event-score">{pb.score > 0 && t('points', { n: pb.score })} <Grade score={pb.score} /></span>
+          <span className="rating-event-score">{pb.score > 0 && t('points', { n: num(displayPoints(pb.points)) })} <Grade score={pb.score} /></span>
         </div>
       ))}
       {axis.key === 'coverage' && axis.entries.map(item => (
         <div key={item.event} className="rating-trend">
           <span>{event(item.event)}</span>
-          {item.strengthTenths ? <b>{t('points', { n: num(item.strengthTenths / 10) })}</b>
+          {item.points ? <b>{t('points', { n: num(displayPoints(item.points)) })}</b>
             : <span>{t(item.single || item.average ? 'noRank' : 'noPB')}</span>}
         </div>
       ))}
@@ -259,17 +303,19 @@ export function RatingDetails({ axis, onBoard }: { axis: RatingAxis; onBoard: bo
           <span>{item.name}</span><b>{tierName(item.tier)} · {t('points', { n: championshipPoints[item.tier] })}</b>
         </div>
       ))}
-      {'members' in axis && axis.members.map(member => (
+      {members.map(member => (
         <section key={member.event} className="rating-member">
-          <header>
-            <b>{event(member.event)}</b>
-            <span>{t('weighted')} {member.tenths === null ? '—' : `${num(member.tenths / 10)} / ${maxScore}`}</span>
-          </header>
+          {'members' in axis && <header>
+            <b>{event(member.event)} <Grade score={member.score} /></b>
+            <span>{t('weighted')} {member.points ? `${num(displayPoints(member.points))} / ${maxScore}` : '—'}</span>
+          </header>}
           {!member.single && !member.average ? <span>{t('noPB')}</span> : [member.single, member.average].map(pb => pb && (
-            <div className="rating-pb" key={pb.metric}>
-              <span>{t(pb.metric)} <b>{formatRankingResult(pb.best, pb.event, pb.metric)}</b></span>
-              <span>{rank(pb, onBoard)}</span>
-              <Grade score={pb.score} />
+            <div className="rating-event rating-pb" key={pb.metric}>
+              <span>{t(pb.metric)} <b>{formatRankingResult(pb.best, pb.event, pb.metric)}</b>
+                <span className="rating-bonus">{pct(member.weights[pb.metric])}</span>
+              </span>
+              <span className="rating-event-rank">{rank(pb, onBoard)}</span>
+              <span className="rating-event-score">{pb.score > 0 && t('points', { n: num(displayPoints(pb.points)) })} <Grade score={pb.score} /></span>
             </div>
           ))}
         </section>

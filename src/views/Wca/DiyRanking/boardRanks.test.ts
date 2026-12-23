@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { StaticAPI } from "@/services/cubing-pro/statistics/typings";
-import { displayOverallPoints, maxScore, playerRating, rankScore, rateRecords, ratingHistory } from "../PlayerComponents/ratingScores";
+import { displayOverallPoints, exScore, maxScore, playerRating, rankScore, rateRecords, ratingHistory } from "../PlayerComponents/ratingScores";
 import { indexBoardRanks, rankByPoints } from "./boardRanks";
 
 test("overall rankings compare raw points before rounding, keep ties and skip unrated players", () => {
@@ -24,17 +24,28 @@ const board = {
   "222": [row("A", 1), row("B", 2)],
   "444": [],
 };
-const ranksFor = indexBoardRanks(board);
-const pb = { best: 721, world_rank: 123, world_count: 10000 };
+const pb = { best: 721, world_rank: 123, world_count: 10000, country_rank: 18, world_best: 320 };
 const records = { "333": { single: pb, average: { ...pb, best: 860 } } };
+
+const ranksFor = indexBoardRanks(board, new Map([
+  ["A", { records }], ["C", { records: { "333": { average: { ...pb, best: 805 } } } }],
+]));
+
+test("FTO uses the board leader's PB even when the event key differs in case", () => {
+  const players = new Map([["A", { records: { FTO: { single: pb } } }]]);
+  const ranks = indexBoardRanks({ fto: [row("A", 1), row("B", 2), row("C", 3)] }, players)("B");
+  const report = rateRecords({ fto: { single: { ...pb, best: 900 } } }, ratingHistory([], [], 0), ranks);
+  assert.equal(report.eventOverall.total, 18);
+  assert.equal(report.allEvents[17].single?.kinch, pb.best / 900);
+});
 
 test("single and average ranks use separate populations including ties but not padding", () => {
   const ranks = ranksFor("A");
-  assert.deepEqual(ranks["333"], { single: { rank: 1, count: 4 }, average: { rank: 2, count: 2 } });
-  assert.deepEqual(ranks["222"].average, { rank: 0, count: 0 });
-  assert.deepEqual(ranks["444"].single, { rank: 0, count: 0 });
-  assert.deepEqual(ranksFor("B")["333"].average, { rank: 0, count: 2 });
-  assert.deepEqual(ranksFor("C")["333"].single, { rank: 3, count: 4 });
+  assert.deepEqual(ranks["333"], { single: { rank: 1, count: 4, best: 721 }, average: { rank: 2, count: 2, best: 805 } });
+  assert.deepEqual(ranks["222"].average, { rank: 0, count: 0, best: undefined });
+  assert.deepEqual(ranks["444"].single, { rank: 0, count: 0, best: undefined });
+  assert.deepEqual(ranksFor("B")["333"].average, { rank: 0, count: 2, best: 805 });
+  assert.deepEqual(ranksFor("C")["333"].single, { rank: 3, count: 4, best: 721 });
 });
 
 test("board ranks change performance grades without changing PBs, history or the world report", () => {
@@ -42,12 +53,15 @@ test("board ranks change performance grades without changing PBs, history or the
   const competitions = [{ id: "Open2025", start_date: "2025-12-01", championship_types: [] }];
   const world = playerRating(records, competitions, [], 1, now);
   const local = rateRecords(records, ratingHistory(competitions, [], 1, now), ranksFor("A"));
-  const cube = local.groups[0].members[0];
+  const cube = local.allEvents[0];
   assert.equal(cube.single?.best, pb.best);
   assert.equal(cube.single?.score, maxScore);
   assert.equal(cube.average?.score, rankScore(2, 2));
-  assert.equal(world.groups[0].members[0].single?.score, rankScore(pb.world_rank, pb.world_count));
-  assert.notEqual(local.groups[0].score, world.groups[0].score);
+  assert.equal(cube.single?.countryRank, 0);
+  assert.equal(cube.average?.kinch, 805 / 860);
+  assert.equal(world.allEvents[0].single?.kinch, 320 / 721);
+  assert.equal(world.allEvents[0].single?.countryRank, 18);
+  assert.notEqual(local.allEvents[0].score, world.allEvents[0].score);
   assert.notEqual(local.overall.score, world.overall.score);
   // A single covered event can round to the same all-round grade in both scopes.
   for (let i = 0; i < 3; i++) assert.notEqual(local.overall.rows[i].points, world.overall.rows[i].points);
@@ -58,11 +72,35 @@ test("board ranks change performance grades without changing PBs, history or the
 test("missing board events and ranks never inherit a world rank", () => {
   for (const ranks of [{}, ranksFor("absent")]) {
     const report = rateRecords(records, ratingHistory([], [], 0), ranks);
-    const cube = report.groups[0].members[0];
+    const cube = report.allEvents[0];
     assert.equal(cube.single?.rank, 0);
     assert.equal(cube.single?.percentile, null);
     assert.equal(cube.average?.score, 0);
     assert.equal(report.groups[0].mean, null);
     assert.equal(report.overall.score, 0);
   }
+});
+
+test("a missing board leader does not turn the percentile alone into a performance score", () => {
+  const players = new Map([["C", { records }]]);
+  const history = ratingHistory([], [], 0);
+  const report = () => rateRecords(records, history, indexBoardRanks(board, players)("C"));
+  const pending = report().allEvents[0];
+  assert.equal(pending.single?.rank, 3);
+  assert.equal(pending.single?.points, 0);
+  assert.deepEqual(pending.weights, { single: 0, average: 100 });
+  players.set("B", { records }); // Also first in singles, so its PB is sufficient.
+  const recovered = report().allEvents[0];
+  assert.ok(recovered.single!.points > 0);
+  assert.deepEqual(recovered.weights, { single: 30, average: 70 });
+});
+
+test("only the board's leaders and ranks affect local points, including for a world medallist", () => {
+  const local = (world_rank: number) => rateRecords({ "333": { single: {
+    ...pb, best: 900, world_rank, country_rank: world_rank, world_best: world_rank === 2 ? 899 : 450,
+  } } }, ratingHistory([], [], 0), ranksFor("C")).allEvents[0];
+  assert.equal(local(2).score, exScore);
+  assert.notEqual(local(123).score, exScore);
+  assert.equal(local(2).points, local(123).points);
+  assert.equal(local(2).points, (95 * (2 + 25 * (721 / 900)) + 5 * rankScore(3, 4)) / 100);
 });

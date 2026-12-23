@@ -61,6 +61,7 @@
 
 /* One palette for numeric scores, letter grades and bars. */
 .rating-band { --grade: var(--faint-foreground); }
+.rating-band[data-band='Ex'] { --grade: #670918; }
 .rating-band[data-band='SSS'] { --grade: #b47a00; }
 .rating-band[data-band='SS'] { --grade: #da4830; }
 .rating-band[data-band='S'] { --grade: #c56010; }
@@ -70,6 +71,7 @@
 .rating-band[data-band='D'] { --grade: #248252; }
 .rating-band[data-band='E'] { --grade: #56768b; }
 .rating-band[data-band='F'] { --grade: #687480; }
+.dark .rating-band[data-band='Ex'] { --grade: #fc7784; }
 .dark .rating-band[data-band='SSS'] { --grade: #ffd268; }
 .dark .rating-band[data-band='SS'] { --grade: #ff886c; }
 .dark .rating-band[data-band='S'] { --grade: #ffae61; }
@@ -87,6 +89,17 @@
   color: var(--grade);
 }
 
+.rating-grade[data-band='Ex'] {
+  color: var(--grade);
+  background: linear-gradient(145deg, #200108 15%, #990619 65%, #40020b);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  padding-inline: .08em;
+}
+.dark .rating-grade[data-band='Ex'] {
+  background-image: linear-gradient(145deg, #ff9b9d, #f95366 65%, #98061e);
+}
+
 .rating-toolbar {
   grid-area: toolbar;
   display: flex;
@@ -97,8 +110,28 @@
   padding-inline: 6px;
 }
 
-.wca-page .rating-toolbar .view-mode-toggle { border-radius: 11px; }
-.rating-toolbar .toggle-option { padding: 5px 12px; font-weight: 600; }
+.view-mode-toggle.rating-view-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  background: var(--muted);
+  border: 1px solid var(--border-default);
+  padding: 3px;
+  border-radius: 11px;
+}
+.rating-view-switch .toggle-option {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.rating-view-switch .toggle-option:is(:hover, .active) { color: var(--accent); }
+.rating-view-switch .toggle-option.active { background: var(--card); box-shadow: var(--shadow-card); }
 .rating-axis, .rating-row, .rating-help {
   border: 0;
   background: transparent;
@@ -132,6 +165,11 @@
 .rating-ring:first-of-type { stroke: color-mix(in srgb, var(--accent) 50%, transparent); stroke-width: 1.4; }
 .rating-shape { stroke: var(--accent); stroke-width: 2.25; stroke-linejoin: round; }
 .rating-radar circle { fill: var(--card); stroke: var(--accent); stroke-width: 2.25; }
+.rating-radar circle.rating-ex-point {
+  fill: #780518;
+  stroke: #e43e4f;
+  filter: drop-shadow(0 0 3px #d0153599);
+}
 .rating-axis {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -238,6 +276,50 @@
 }
 .rating-track > span { display: block; height: 100%; background: var(--grade); }
 
+/* With eighteen spokes, the symbols fit around the plot and the full event
+   names stay available in the two-column list and accessible button labels. */
+.player-rating-layout[data-view='allEvents'] .rating-plot {
+  --rating-label-x: 30px;
+  --rating-label-y: 31px;
+  width: min(calc(100% - 94px), 264px);
+}
+.player-rating-layout[data-view='allEvents'] .rating-axis {
+  min-height: 34px;
+  min-width: 30px;
+  gap: 1px;
+  padding: 1px;
+}
+.player-rating-layout[data-view='allEvents'] .cubing-icon { font-size: 17px; }
+.player-rating-layout[data-view='allEvents'] .rating-axis .rating-grade { font-size: 14px; }
+.player-rating-compact[data-view='allEvents'] .rating-card-chart {
+  --rating-label-x: 24px;
+  --rating-label-y: 24px;
+  width: min(calc(100% - 78px), 168px);
+}
+.player-rating-compact[data-view='allEvents'] .cubing-icon { font-size: 14px; }
+.player-rating-compact[data-view='allEvents'] .rating-axis .rating-grade { font-size: 12px; }
+.player-rating-layout[data-view='allEvents'] .rating-bars {
+  --event-name-width: min(48%, 7em);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+}
+.player-rating-layout[data-view='allEvents'] .rating-bars:is(:lang(zh), :lang(yue)) {
+  --event-name-width: 3em;
+}
+.player-rating-layout[data-view='allEvents'] .rating-row {
+  grid-column: auto;
+  grid-template-columns: minmax(0, var(--event-name-width)) minmax(22px, 1fr) 38px;
+  padding-inline: 3px;
+  font-size: 13px;
+}
+.player-rating-layout[data-view='allEvents'] .rating-axis-name {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.player-rating-layout[data-view='allEvents'] .rating-track { margin-inline: 7px 3px; height: 6px; }
+.player-rating-layout[data-view='allEvents'] .rating-row .rating-grade { grid-column: 3; font-size: 15px; }
+
 .player-rating-modal .ant-modal-body {
   overflow-y: auto;
   max-height: 70vh;
@@ -275,9 +357,8 @@
 .rating-breakdown td:last-child { color: var(--foreground); font-weight: 600; }
 .rating-championship span { overflow-wrap: anywhere; }
 .rating-championship b { margin-inline-start: auto; }
-.rating-member > span, .rating-pb > span:nth-child(2) { color: var(--muted-foreground); font-size: 13px; }
-.rating-pb { display: grid; grid-template-columns: minmax(135px, 1fr) auto 48px; align-items: center; gap: 6px; padding-block: 3px; }
-.rating-pb .rating-grade { text-align: right; font-size: 16px; }
+.rating-member > span { color: var(--muted-foreground); font-size: 13px; }
+.rating-pb { border-top: 0; padding-block: 5px; }
 .rating-guide h3 { font-size: 15px; font-weight: 700; margin-top: 16px; }
 .rating-guide b { margin-right: 5px; }
 .rating-guide table { width: 100%; border-collapse: collapse; text-align: center; border-radius: 8px; overflow: hidden; }
@@ -315,6 +396,17 @@
   .rating-bars { grid-template-columns: max-content 1fr max-content 42px; }
   .rating-track { margin-inline: 12px 8px; }
 }
+@container (max-width: 320px) {
+  .player-rating-layout[data-view='allEvents'] .rating-plot {
+    --rating-label-x: 26px;
+    --rating-label-y: 33px;
+    width: calc(100% - 78px);
+  }
+  .player-rating-layout[data-view='allEvents'] .rating-axis { min-height: 28px; min-width: 24px; padding: 0; }
+  .player-rating-layout[data-view='allEvents'] .cubing-icon { font-size: 14px; }
+  .player-rating-layout[data-view='allEvents'] .rating-axis .rating-grade { font-size: 12px; }
+  .player-rating-layout[data-view='allEvents'] .rating-row { font-size: 12px; }
+}
 @container (max-width: 290px) {
   .rating-axis, .rating-toolbar .toggle-option, .rating-help { font-size: 11px; }
   .rating-toolbar .toggle-option { padding-inline: 6px; }
@@ -327,9 +419,6 @@
   .rating-history th span { display: block; }
   .wca-player-container .ant-card .ant-card-body { padding: 16px 12px; }
   .rating-guide td :is(.rating-grade, span) { display: block; text-align: center; }
-  .rating-pb { grid-template-columns: 1fr auto; gap: 0; }
-  .rating-pb > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
-  .rating-pb .rating-grade { grid-area: 1 / 2; }
   .rating-event-score { grid-row: 1; }
   .rating-event-rank { grid-column: 1 / -1; }
 }

@@ -413,9 +413,12 @@ interface PersonalRecord {
   best: number;
   world_rank: number;
   world_count?: number;
+  world_best?: number;
   continent_rank: number;
   country_rank: number;
 }
+
+export type RatingPB = Pick<PersonalRecord, 'best' | 'world_rank' | 'world_count' | 'world_best'> & Partial<Pick<PersonalRecord, 'country_rank'>>;
 
 export interface EventRecords {
   single?: PersonalRecord;
