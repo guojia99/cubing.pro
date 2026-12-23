@@ -34,11 +34,6 @@ export function rankScore(rank: number, count?: number): number {
   return maxScore - levels.findIndex(({ limit }) => rank * 10000 <= limit * count);
 }
 
-export function nextRank(score: number, count: number) {
-  if (score >= maxScore) return 1;
-  return Math.max(1, Math.floor(level(score + 1)!.limit * count / 10000));
-}
-
 function ratePB(event: string, metric: Metric, pb?: PB | null) {
   if (!pb || !(pb.best > 0)) return null;
   const { best, world_rank: rank, world_count: count } = pb;
@@ -51,33 +46,66 @@ export type RatedPB = NonNullable<ReturnType<typeof ratePB>>;
 function rateEvent(event: string, records: Records) {
   const single = ratePB(event, 'single', records[event]?.single);
   const average = event === '333mbf' ? null : ratePB(event, 'average', records[event]?.average);
-  // A PB without a usable leaderboard must not be treated as a missing event.
-  // Keep integer tenths through the group sum, then round only the final grade.
-  const tenths = single?.score === 0 || average?.score === 0 ? null
-    : single && average ? 3 * single.score + 7 * average.score
-    : 10 * (single?.score ?? average?.score ?? 0);
-  return { event, single, average, tenths };
+  // The overview can use a lone ranked result. Groups require a leaderboard for every PB.
+  const strengthTenths = single?.score && average?.score ? 3 * single.score + 7 * average.score
+    : 10 * (single?.score || average?.score || 0);
+  const tenths = single?.score === 0 || average?.score === 0 ? null : strengthTenths;
+  return { event, single, average, tenths, strengthTenths };
 }
 
-function rateGroups(events: Map<string, ReturnType<typeof rateEvent>>) {
+type Events = Map<string, ReturnType<typeof rateEvent>>;
+
+function compositeScore(points: number) {
+  return points > 0 ? Math.max(1, Math.floor(points)) : 0;
+}
+
+function weightedGrade(weighted: number, ceiling: number) {
+  const score = compositeScore(weighted);
+  const needsEvent = score > 0 && score < maxScore && score === compositeScore(ceiling);
+  return { weighted, score, needsEvent };
+}
+
+function rateGroups(events: Events) {
   return Object.entries(groups).map(([key, ids]) => {
     const members = ids.map(id => events.get(id)!);
     const coverage = members.filter(item => item.single || item.average).length;
     const mean = members.some(item => item.tenths === null) ? null
       : members.reduce((sum, item) => sum + item.tenths!, 0) / (10 * members.length);
-    const score = mean ? Math.max(1, Math.floor(mean)) : 0;
+    const score = compositeScore(mean ?? 0);
     return { key: key as keyof typeof groups, members, coverage, mean, score };
   });
 }
 
-function bestMetric(events: Map<string, ReturnType<typeof rateEvent>>, key: Metric) {
-  let best: RatedPB | null = null;
-  for (const item of events.values()) {
-    const pb = item[key];
-    if (pb && (!best || pb.score > best.score || (pb.score === best.score &&
-      (pb.percentile ?? Infinity) < (best.percentile ?? Infinity)))) best = pb;
-  }
-  return { key, best, score: best?.score ?? 0 };
+export const topWeights = [30, 20, 10] as const;
+export const meanWeight = 100 - topWeights.reduce((sum, weight) => sum + weight, 0);
+export const breadthWeight = 40;
+
+function rateMetric(events: Events, key: Metric) {
+  const pbs = [...events.values()].map(item => item[key]).filter(pb => pb !== null)
+    .sort((a, b) => b.score - a.score || (a.percentile ?? Infinity) - (b.percentile ?? Infinity));
+  const rated = pbs.filter(pb => pb.score > 0);
+  const sum = rated.reduce((total, pb) => total + pb.score, 0);
+  const count = rated.length;
+  // Missing top slots stay empty. All ranked events, including the leaders, share the mean weight.
+  const top = topWeights.reduce((total, weight, i) => total + weight * (rated[i]?.score ?? 0), 0);
+  // Divide once so an exact grade boundary cannot be rounded down by floating-point addition.
+  const weighted = count ? (top * count + meanWeight * sum) / (100 * count) : 0;
+  const availableWeight = topWeights.slice(0, count).reduce((sum, weight) => sum + weight, meanWeight);
+  return { key, pbs, count, mean: count ? sum / count : 0, ...weightedGrade(weighted, maxScore * availableWeight / 100) };
+}
+
+function allRound(events: Events) {
+  const entries = [...events.values()];
+  const covered = entries.filter(item => item.single || item.average).length;
+  const ranked = entries.filter(item => item.strengthTenths > 0);
+  const count = ranked.length;
+  const sum = ranked.reduce((total, item) => total + item.strengthTenths, 0);
+  // Award breadth for every valid PB, but never extrapolate a single leaderboard to unranked events.
+  const mean = count ? sum / (10 * count) : 0;
+  const breadth = breadthWeight * maxScore * 10 * covered;
+  const pointsAt = (tenths: number) => (breadth + (100 - breadthWeight) * tenths) / (1000 * events.size);
+  return { key: 'coverage' as const, entries, covered, total: events.size, count, mean,
+    ...weightedGrade(count ? pointsAt(sum) : 0, pointsAt(count * maxScore * 10)) };
 }
 
 function ratioScore(value: number, target: number) {
@@ -86,17 +114,14 @@ function ratioScore(value: number, target: number) {
 }
 
 export const milestones = { activity: 24, experience: 100, honors: 100 } as const;
-// A single new event, competition or point can skip several grades at once.
-function wholeSteps(value: number, target: number, available: boolean, scale: (n: number) => number) {
-  const scoreAt = (n: number) => ratioScore(scale(n), scale(target));
+// A single competition or point can skip several grades at once.
+function milestone<K extends keyof typeof milestones>(key: K, value: number, available: boolean) {
+  const target = milestones[key];
+  const scoreAt = (n: number) => ratioScore(Math.sqrt(n / target), 1);
   const score = available ? scoreAt(value) : 0;
   let next = value;
   while (score && next < target && scoreAt(next) === score) next++;
-  return { score, gap: next - value, nextScore: available ? scoreAt(next) : 0 };
-}
-
-function milestone<K extends keyof typeof milestones>(key: K, value: number, available: boolean) {
-  return { key, value, ...wholeSteps(value, milestones[key], available, Math.log1p) };
+  return { key, value, score, gap: next - value, nextScore: available ? scoreAt(next) : 0 };
 }
 
 function honorPoints(results: readonly Result[]) {
@@ -141,18 +166,24 @@ function recentHistory(comps: readonly Competition[], results: readonly Result[]
   return { dates, active, recent };
 }
 
+export const sampleSize = 20;
+
 function stability(recent: readonly Result[]) {
-  let successes = 0, attempts = 0;
+  const samples = new Map(eventOrder.map(event => [event, { event, attempts: 0, successes: 0 }]));
   for (const row of recent) {
+    const sample = samples.get(row.event_id);
+    if (!sample || sample.attempts >= sampleSize) continue;
     const values = row.attempts ?? [];
-    for (let i = values.length - 1; i >= 0 && attempts < 100; i--) {
-      if (values[i] > 0) successes++;
-      if (values[i] > 0 || values[i] === -1) attempts++;
+    for (let i = values.length - 1; i >= 0 && sample.attempts < sampleSize; i--) {
+      if (values[i] > 0) sample.successes++;
+      if (values[i] > 0 || values[i] === -1) sample.attempts++;
     }
-    if (attempts === 100) break;
   }
-  const score = attempts < 20 ? 0 : ratioScore(10 * successes - 7 * attempts, 3 * attempts);
-  return { key: 'stability' as const, successes, attempts, score };
+  const breakdown = [...samples.values()].filter(sample => sample.attempts > 0);
+  const successes = breakdown.reduce((sum, sample) => sum + sample.successes, 0);
+  const attempts = breakdown.reduce((sum, sample) => sum + sample.attempts, 0);
+  const score = attempts < sampleSize ? 0 : ratioScore(successes ** 2, attempts ** 2);
+  return { key: 'stability' as const, successes, attempts, breakdown, score };
 }
 
 function improvement(recent: readonly Result[]) {
@@ -183,20 +214,24 @@ function improvement(recent: readonly Result[]) {
     trends.push({ event, metric, wins });
     points += wins;
   }
+  // Until three events have enough history, give empty slots a neutral (tied) result.
   const total = 9 * trends.length;
-  return { key: 'improvement' as const, trends, points, total, score: total ? ratioScore(points, total) : 0 };
+  const neutral = 9 * Math.max(0, 3 - trends.length);
+  const adjusted = points + neutral / 2;
+  const rate = adjusted / (total + neutral);
+  const score = total ? ratioScore(adjusted, total + neutral) : 0;
+  const needsEvent = neutral > 0 && score === ratioScore(total + neutral / 2, total + neutral);
+  return { key: 'improvement' as const, trends, points, total, rate, score, needsEvent };
 }
 
 export function playerRating(records: Records, comps: readonly Competition[], results: readonly Result[],
   competitionCount: number, now = new Date()) {
   const events = new Map(eventOrder.map(event => [event, rateEvent(event, records)]));
-  const covered = [...events.values()].filter(item => item.single || item.average).length;
   const { dates, active, recent } = recentHistory(comps, results, now);
   const career = competitionCount || dates.size;
   const { medals, records: recordPoints } = honorPoints(results);
   const overview = [
-    bestMetric(events, 'single'), bestMetric(events, 'average'),
-    { key: 'coverage' as const, covered, total: events.size, ...wholeSteps(covered, events.size, covered > 0, n => n) },
+    rateMetric(events, 'single'), rateMetric(events, 'average'), allRound(events),
     stability(recent), improvement(recent),
     milestone('activity', active, dates.size > 0), milestone('experience', career, career > 0),
     { ...milestone('honors', medals + recordPoints, results.length > 0), medals, recordPoints },

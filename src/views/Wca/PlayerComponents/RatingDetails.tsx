@@ -4,14 +4,21 @@ import { getIntlLocale } from '@/i18n/locales';
 import type { RatingMessage } from '@/i18n/messages/wca-player-rating';
 import { formatRankingResult } from '../CustomRanking/ranking';
 import { eventOrder } from '../utils/events';
-import { gradeBands, level, maxScore, milestones, nextRank, rankScore, type RatedPB, type RatingAxis } from './ratingScores';
+import { breadthWeight, gradeBands, level, maxScore, meanWeight, milestones, sampleSize, topWeights,
+  type RatedPB, type RatingAxis } from './ratingScores';
 
 export function Grade({ score }: { score: number }) {
   const grade = level(score);
   return <strong className="rating-grade" data-band={grade?.band}>{grade?.grade ?? '—'}</strong>;
 }
 
-const otherAxes = ['coverage', 'stability', 'improvement', 'activity', 'experience', 'honors'] as const;
+const otherAxes = ['stability', 'improvement', 'activity', 'experience', 'honors'] as const;
+
+// Keep extra precision when rounding would show the next grade and a zero gap.
+function displayPoints(value: number) {
+  const rounded = Math.round(value * 100) / 100;
+  return Math.floor(rounded) > Math.floor(value) ? value : rounded;
+}
 
 export function useRatingText() {
   const { locale, formatMessage } = useIntlMessage();
@@ -24,9 +31,12 @@ export function useRatingText() {
 
   function rule(key: RatingAxis['key']) {
     switch (key) {
-      case 'single': case 'average': return t('rankRule');
-      case 'coverage': return t('coverageRule', { n: eventOrder.length });
-      case 'stability': case 'improvement': return t(`${key}Rule`);
+      case 'single': case 'average': return t('metricRule', {
+        first: pct(topWeights[0]), second: pct(topWeights[1]), third: pct(topWeights[2]), mean: pct(meanWeight),
+      });
+      case 'coverage': return t('coverageRule', { n: eventOrder.length, breadth: pct(breadthWeight), strength: pct(100 - breadthWeight) });
+      case 'stability': return t('stabilityRule', { n: sampleSize });
+      case 'improvement': return t('improvementRule');
       case 'activity': case 'experience': case 'honors': return t(`${key}Rule`, { n: milestones[key] });
       default: return t('groupRule');
     }
@@ -43,19 +53,25 @@ export function useRatingText() {
       const coverage = t('covered', { n: axis.coverage, total: axis.members.length });
       return [coverage, axis.mean === null ? t('noRank') : `${t('mean')} ${num(axis.mean)} / ${maxScore}`];
     }
-    if ('best' in axis) {
-      const pb = axis.best;
-      if (!pb) return [t('noPB')];
-      const lines = [`${event(pb.event)} · ${formatRankingResult(pb.best, pb.event, pb.metric)}`, rank(pb)];
-      if (!pb.score) lines.push(t('noRank'));
+    if ('weighted' in axis) {
+      const lines = axis.key === 'coverage' ? [t('covered', { n: axis.covered, total: axis.total })] : [];
+      if (!axis.count) {
+        const hasPB = 'pbs' in axis ? axis.pbs.length : axis.covered;
+        return [...lines, t(hasPB ? 'noRank' : 'noPB')];
+      }
+      lines.push(`${t('weighted')} ${num(displayPoints(axis.weighted))} / ${maxScore}`,
+        `${t('events', { n: axis.count })} · ${t('eventMean')} ${num(displayPoints(axis.mean))}`);
+      if ('pbs' in axis) {
+        lines.push(axis.pbs.slice(0, Math.min(topWeights.length, axis.count))
+          .map(pb => `${event(pb.event)} ${level(pb.score)!.grade}`).join(' · '));
+      }
       return lines;
     }
     switch (axis.key) {
-      case 'coverage': return [t('covered', { n: axis.covered, total: axis.total })];
       case 'stability': return axis.attempts ? [t('solved', { n: axis.successes, total: axis.attempts }),
         pct(100 * axis.successes / axis.attempts)] : [t('noAttempts')];
       case 'improvement': return axis.total ? [t('trends', { n: axis.trends.length, points: num(axis.points), total: axis.total }),
-        pct(100 * axis.points / axis.total)] : [t('noTrend')];
+        `${t('progressRate')} ${pct(100 * axis.rate)}`] : [t('noTrend')];
       case 'activity': return [axis.score ? t('recent', { n: axis.value }) : t('noHistory')];
       case 'experience': return [axis.score ? t('career', { n: axis.value }) : t('noHistory')];
       case 'honors': return axis.score ? [t('points', { n: axis.value }),
@@ -66,24 +82,19 @@ export function useRatingText() {
   function next(axis: RatingAxis) {
     if (!axis.score) return '';
     if (axis.score === maxScore) return t('highest');
-    if ('best' in axis) {
-      const pb = axis.best;
-      if (!pb?.count) return '';
-      const rank = nextRank(axis.score, pb.count);
-      const grade = level(rankScore(rank, pb.count))!.grade;
-      return t('rankGap', { grade, rank: num(rank), gap: pb.rank - rank });
-    }
+    if ('needsEvent' in axis && axis.needsEvent) return t('moreEvents');
     const grade = level('nextScore' in axis ? axis.nextScore : axis.score + 1)!.grade;
     let gap: string;
-    if ('members' in axis) {
-      gap = t('points', { n: num(axis.score + 1 - axis.mean!) });
+    if ('weighted' in axis || 'members' in axis) {
+      const value = 'weighted' in axis ? displayPoints(axis.weighted) : axis.mean!;
+      gap = t('points', { n: num(axis.score + 1 - value) });
     } else if ('gap' in axis) {
-      const unit = axis.key === 'coverage' ? 'events' : axis.key === 'honors' ? 'points' : 'comps';
+      const unit = axis.key === 'honors' ? 'points' : 'comps';
       gap = t(unit, { n: axis.gap });
     } else {
       const target = axis.score / (maxScore - 1);
-      const delta = axis.key === 'stability' ? 70 + 30 * target - 100 * axis.successes / axis.attempts
-        : 100 * (target - axis.points / axis.total);
+      const delta = axis.key === 'stability' ? 100 * (Math.sqrt(target) - axis.successes / axis.attempts)
+        : 100 * (target - axis.rate);
       gap = t('pctPoints', { n: Math.ceil(delta * 100) / 100 });
     }
     return t('next', { grade, gap });
@@ -97,6 +108,7 @@ export function RatingRules() {
     <div className="rating-guide">
       <p>{t('custom')}</p>
       <h3>{t('single')} / {t('average')}</h3>
+      <p>{rule('single')}</p>
       <p>{t('rankRule')}</p>
       <table aria-label={t('world')}>
         <tbody>
@@ -110,6 +122,7 @@ export function RatingRules() {
         </tbody>
       </table>
       <h3>{t('overview')}</h3>
+      <p><b>{t('coverage')}</b> {rule('coverage')}</p>
       <p>{t('scaleRule')}</p>
       {otherAxes.map(key => <p key={key}><b>{t(key)}</b> {rule(key)}</p>)}
       <h3>{t('groups')}</h3>
@@ -119,7 +132,7 @@ export function RatingRules() {
 }
 
 export function RatingDetails({ axis }: { axis: RatingAxis }) {
-  const { t, event, rank, num, evidence, next, rule } = useRatingText();
+  const { t, event, rank, num, pct, evidence, next, rule } = useRatingText();
   const gap = next(axis);
   return (
     <div className="rating-detail">
@@ -128,9 +141,28 @@ export function RatingDetails({ axis }: { axis: RatingAxis }) {
         {gap && <strong>{gap}</strong>}
       </div>
       <p>{rule(axis.key)}</p>
-      {'best' in axis && axis.score > 0 && axis.best?.rank !== 1 && (
-        <div className="rating-cutoff"><Grade score={axis.score} /> ≤ {num(level(axis.score)!.limit / 100)}%</div>
-      )}
+      {'pbs' in axis && axis.pbs.map((pb, i) => (
+        <div className="rating-event" key={pb.event}>
+          <div>
+            <b>{event(pb.event)}</b> {formatRankingResult(pb.best, pb.event, pb.metric)}
+            {pb.score > 0 && i < topWeights.length && <span className="rating-bonus">+{pct(topWeights[i])}</span>}
+          </div>
+          <span className="rating-event-rank">{rank(pb)}</span>
+          <span className="rating-event-score">{pb.score > 0 && t('points', { n: pb.score })} <Grade score={pb.score} /></span>
+        </div>
+      ))}
+      {axis.key === 'coverage' && axis.entries.map(item => (
+        <div key={item.event} className="rating-trend">
+          <span>{event(item.event)}</span>
+          {item.strengthTenths ? <b>{t('points', { n: num(item.strengthTenths / 10) })}</b>
+            : <span>{t(item.single || item.average ? 'noRank' : 'noPB')}</span>}
+        </div>
+      ))}
+      {axis.key === 'stability' && axis.breakdown.map(sample => (
+        <div key={sample.event} className="rating-trend">
+          <span>{event(sample.event)}</span><b>{t('solved', { n: sample.successes, total: sample.attempts })}</b>
+        </div>
+      ))}
       {'members' in axis && axis.members.map(member => (
         <section key={member.event} className="rating-member">
           <header>

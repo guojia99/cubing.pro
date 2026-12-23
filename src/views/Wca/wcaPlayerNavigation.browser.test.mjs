@@ -180,12 +180,36 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await card.waitFor();
   assert.equal(await axes.count(), 8);
   assert.equal(await rows.count(), 8);
-  assert.equal(await rows.first().locator('.rating-grade').textContent(), 'SSS+');
+  const grades = ['SS', 'A+', 'B-', 'SS+', 'C+', 'A-', 'C', 'C-'];
+  assert.deepEqual(await rows.locator('.rating-grade').allTextContents(), grades);
+  assert.deepEqual(await axes.locator('.rating-grade').allTextContents(), grades);
   const initialRequests = [...apiRequests];
   await rows.nth(1).hover();
-  await page.getByRole('tooltip').filter({ hasText: '1.6667%' }).waitFor();
+  const tooltip = page.getByRole('tooltip').filter({ hasText: '加权分 18.3 / 27' });
+  await tooltip.waitFor();
+  assert.match(await tooltip.innerText(), /4 个项目 · 项目均分 17.25/);
+  assert.match(await tooltip.innerText(), /升至 S- 还需 0.7 分/);
+  assert.doesNotMatch(await tooltip.innerText(), /需世界第/);
   await rows.nth(1).click();
-  assert.match(await modal.innerText(), /1,800/);
+  assert.equal(await modal.locator('.rating-event').count(), 4);
+  assert.deepEqual(await modal.locator('.rating-bonus').allTextContents(), ['+30%', '+20%', '+10%']);
+  assert.match(await modal.innerText(), /1.6667%/);
+  assert.match(await modal.innerText(), /#3,000 \/ 180,000/);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await rows.nth(2).click();
+  assert.match(await modal.innerText(), /11\/17/);
+  assert.match(await modal.innerText(), /加权分 13.92/);
+  assert.equal(await modal.locator('.rating-trend').count(), 17);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await rows.nth(3).click();
+  assert.match(await modal.innerText(), /成功 19\/20 次/);
+  assert.match(await modal.innerText(), /升至 SSS- 还需 1.08 个百分点/);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await rows.nth(4).click();
+  assert.match(await modal.innerText(), /计分比例 44.4444%/);
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await switcher.last().click();
@@ -203,6 +227,8 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await modal.waitFor({ state: 'hidden' });
   await page.locator('.rating-help').click();
   await modal.getByText(/Cubing Pro 自定义评级/).waitFor();
+  assert.match(await modal.innerText(), /30%、20%、10%/);
+  assert.match(await modal.innerText(), /均分，占 40%/);
   assert.equal(await modal.locator('td').count(), 27);
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
@@ -222,6 +248,14 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     }));
     assert.ok(chart <= bars);
     assert.equal(width, viewport);
+    if (view === 0) {
+      await axes.first().click();
+      assert.equal(await modal.locator('.rating-event').count(), 11);
+      assert.equal(await modal.locator('.rating-event').first().locator('.rating-grade').textContent(), 'SSS+');
+      assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.keyboard.press('Escape');
+      await modal.waitFor({ state: 'hidden' });
+    }
   }
   await rows.nth(5).click();
   assert.match(await modal.innerText(), /30\.67/);
@@ -234,10 +268,10 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   results[0].attempts = null;
   await page.reload();
   await card.waitFor();
-  assert.deepEqual((await rows.locator('.rating-grade').allTextContents()).slice(0, 5), ['SSS+', '—', 'F', '—', '—']);
+  assert.deepEqual((await rows.locator('.rating-grade').allTextContents()).slice(0, 5), ['A+', '—', 'F-', '—', '—']);
   await rows.first().click();
-  await modal.getByText('已达最高等级').waitFor();
-  assert.equal(await modal.locator('.rating-cutoff').count(), 0);
+  await modal.getByText('升级还需要更多项目达到评分条件').waitFor();
+  assert.equal(await modal.locator('.rating-event .rating-grade').textContent(), 'SSS+');
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await rows.nth(1).click();
@@ -245,6 +279,18 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await rows.nth(2).click();
-  await modal.getByText('升至 E- 还需 1 个项目').waitFor();
+  await modal.getByText('升级还需要更多项目达到评分条件').waitFor();
+
+  // The all-round score is just below 4, so two decimals would incorrectly show a zero gap.
+  const ranked = world_rank => ({ best: 800, world_rank, world_count: 10000 });
+  player.personal_records = {
+    333: { single: ranked(3), average: ranked(5) },
+    222: { single: ranked(750) }, 444: { single: ranked(750) },
+  };
+  await page.reload();
+  await card.waitFor();
+  await rows.nth(2).click();
+  assert.match(await modal.innerText(), /加权分 3.9988 \/ 27/);
+  assert.match(await modal.innerText(), /升至 E- 还需 0.0012 分/);
   assert.deepEqual(errors, []);
 });
