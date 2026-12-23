@@ -16,9 +16,10 @@ const levels = gradeBands.flatMap(([band, plus, middle, minus]) => [
 ]);
 export const maxScore = levels.length;
 export const overallScale = 100;
+export type RatingTotal = { points: number; score: number };
 
 // Only the presentation uses integer points. Never round up into an unearned grade.
-export function displayOverallPoints({ points, score }: Pick<OverallRating, 'points' | 'score'>) {
+export function displayOverallPoints({ points, score }: RatingTotal) {
   return Math.min(Math.round(points * overallScale), (score + 1) * overallScale - 1);
 }
 
@@ -237,6 +238,12 @@ type Events = Map<string, ReturnType<typeof rateEvent>>;
 
 function compositeScore(points: number) {
   return points > 0 ? Math.max(1, Math.floor(points)) : 0;
+}
+
+// Keep every axis in the denominator. Use raw points even for groups with an Ex grade.
+function meanRating(axes: readonly { points: number | null }[]): RatingTotal {
+  const points = axes.reduce((sum, axis) => sum + (axis.points ?? 0), 0) / axes.length;
+  return { points, score: compositeScore(points) };
 }
 
 function weightedGrade(weighted: number, ceiling: number) {
@@ -501,10 +508,13 @@ export function rateRecords(records: RatingRecords, history: ReturnType<typeof r
   const events = new Map(allEvents.filter(item => item.event !== 'fto' || item.single || item.average)
     .map(item => [item.event, item]));
   const coverage = allRound(events);
-  const points = coverage.entries.reduce((sum, item) => sum + item.points, 0) / coverage.total;
-  const eventOverall = { points, score: compositeScore(points), count: coverage.count, total: coverage.total };
   const overview = [rateMetric(events, 'single'), rateMetric(events, 'average'), coverage, ...history];
-  return { overall: rateOverall(overview), overview, groups: rateGroups(events, !!ranks), allEvents, eventOverall };
+  const groupRatings = rateGroups(events, !!ranks);
+  return {
+    overview, overall: rateOverall(overview),
+    groups: groupRatings, groupOverall: meanRating(groupRatings),
+    allEvents, eventOverall: { ...meanRating(coverage.entries), count: coverage.count, total: coverage.total },
+  };
 }
 
 export function playerRating(records: RatingRecords, comps: readonly Competition[], results: readonly Result[],

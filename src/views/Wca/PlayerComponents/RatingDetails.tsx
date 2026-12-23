@@ -5,7 +5,7 @@ import type { RatingMessage } from '@/i18n/messages/wca-player-rating';
 import { secondTimeFormat } from '../utils/wca_results';
 import { formatRankingResult } from '../CustomRanking/ranking';
 import { blindBestWeight, breadthWeight, championshipPoints, displayOverallBreakdown, displayOverallPoints, experienceTargets, fewestMoveScale, gradeBands, level, maxScore, meanWeight, milestones,
-  overallScale, overallWeights, sampleSize, topWeights, worldWeights, fallbackKinchTarget, type OverallRating, type RatedPB, type RatingAxis, type RatingReport } from './ratingScores';
+  overallScale, overallWeights, sampleSize, topWeights, worldWeights, fallbackKinchTarget, type OverallRating, type RatedPB, type RatingAxis, type RatingReport, type RatingTotal } from './ratingScores';
 import type { RatingSnapshot } from '@/services/cubing-pro/wca/types';
 import { competitiveGate, nextAverageGate, speedRankTiers } from './speedScores';
 import { eventTargets, resultGap, type TargetEvent } from './ratingTargets';
@@ -16,7 +16,7 @@ export function Grade({ score }: { score: number }) {
   return <strong className="rating-grade rating-band" data-band={grade?.band}>{grade?.grade ?? '—'}</strong>;
 }
 
-export function OverallPoints({ overall }: { overall: RatingReport['overall' | 'eventOverall'] }) {
+export function OverallPoints({ overall }: { overall: RatingTotal }) {
   if (!overall.score) return null;
   return <span className="rating-points rating-band" data-band={level(overall.score)?.band}>{displayOverallPoints(overall)}</span>;
 }
@@ -224,8 +224,8 @@ export function RatingRules({ onBoard }: { onBoard: boolean }) {
       <p><b>{t('coverage')}</b> {rule('coverage')}</p>
       <p>{t('scaleRule')}</p>
       {otherAxes.map(key => <p key={key}><b>{t(key)}</b> {rule(key)}</p>)}
-      <h3>{t('groups')}</h3>
-      <p>{t('sharedOverall')}</p>
+      <h3>{t('groupOverall')}</h3>
+      <p>{t('groupOverallRule')}</p>
       <p>{t('groupRule')}</p>
       {!onBoard && <p>{t('blindGroupRule', { best: pct(blindBestWeight), mean: pct(100 - blindBestWeight) })}</p>}
       <h3>{t('eventOverall')}</h3>
@@ -259,21 +259,47 @@ export function EventOverallDetails({ ratings }: { ratings: RatingReport }) {
   );
 }
 
-export function OverallDetails({ overall }: { overall: OverallRating }) {
-  const { t, rate } = useRatingText();
+function OverallSummary({ overall, label }: { overall: RatingTotal; label: string }) {
+  const { t } = useRatingText();
   const { score } = overall;
   const total = displayOverallPoints(overall);
   return (
+    <div className="rating-summary">
+      {score ? <>
+        <div>{label} <OverallPoints overall={overall} /> / {maxScore * overallScale}</div>
+        <strong>{score === maxScore ? t('highest') : t('next', {
+          grade: level(score + 1)!.grade, gap: t('points', { n: (score + 1) * overallScale - total }),
+        })}</strong>
+      </> : t('noRank')}
+    </div>
+  );
+}
+
+export function GroupOverallDetails({ ratings }: { ratings: RatingReport }) {
+  const { t, num } = useRatingText();
+  return (
     <div className="rating-detail">
-      <div className="rating-summary">
-        {score ? <>
-          <div>{t('weighted')} <OverallPoints overall={overall} /> / {maxScore * overallScale}</div>
-          <strong>{score === maxScore ? t('highest') : t('next', {
-            grade: level(score + 1)!.grade, gap: t('points', { n: (score + 1) * overallScale - total }),
-          })}</strong>
-        </> : t('noRank')}
-      </div>
-      <p>{t('sharedOverall')}</p>
+      <OverallSummary overall={ratings.groupOverall} label={t('groupOverall')} />
+      <p>{t('groupOverallRule')}</p>
+      <table className="rating-history rating-breakdown" aria-label={t('groupOverall')}>
+        <thead><tr><th>{t('groups')}</th><th>{t('groupCoverage')}</th><th>{t('score')} / {maxScore}</th></tr></thead>
+        <tbody>{ratings.groups.map(group => (
+          <tr key={group.key}>
+            <th scope="row">{t(group.key)} <Grade score={group.score} /></th>
+            <td>{group.coverage}/{group.members.length}</td>
+            <td>{num(displayPoints(group.points ?? 0))}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function OverallDetails({ overall }: { overall: OverallRating }) {
+  const { t, rate } = useRatingText();
+  return (
+    <div className="rating-detail">
+      <OverallSummary overall={overall} label={t('weighted')} />
       <table className="rating-history rating-breakdown" aria-label={t('overall')}>
         <thead><tr><th>{t('dimension')}</th><th>{t('score')}</th><th>{t('weight')}</th><th>{t('weighted')}</th></tr></thead>
         <tbody>{displayOverallBreakdown(overall).map(row => (

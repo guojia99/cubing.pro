@@ -23,7 +23,8 @@ function profile(id) {
   const best = 500 + 25 * boardPlace(member.rank);
   const pb = { best, world_rank: member.rank === 42 ? 1 : 123, world_count: 10000, country_rank: 8, world_best: best * 0.4 };
   return {
-    wcaId: id, name: member.name, competition_count: 1,
+    // Extra experience puts player 8 ahead of player 7 only in the overview.
+    wcaId: id, name: member.name, competition_count: member.rank === 8 ? 4 : 1,
     personal_records: { "333": { single: pb, average: { ...pb, best: best + 100, world_best: (best + 100) * 0.4 } } },
   };
 }
@@ -271,7 +272,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.deepEqual(boardScores, [...boardScores].sort((a, b) => b - a));
   await toolbar.getByText("全世界", { exact: true }).click();
   assert.equal((await ids())[0], players[41].wca_id, "a competitor from the final page can become the new leader");
-  assert.deepEqual((await ranks()).slice(0, 3), ["#1", "#2", "#2"]);
+  assert.deepEqual((await ranks()).slice(0, 4), ["#1", "#2", "#3", "#3"]);
   assert.notEqual(await cards.filter({ hasText: players[0].wca_id }).locator(".rating-shape").getAttribute("points"), first);
   assert.notEqual(await cards.filter({ hasText: players[1].wca_id }).locator(".rating-shape").getAttribute("points"), second);
   await toolbar.getByText("当前榜单", { exact: true }).click();
@@ -280,14 +281,25 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.deepEqual(await scores(), boardScores);
   assert.equal(boardRequests.length, 1, "scope changes reuse profiles and history");
 
-  const overviewIds = await ids();
-  const overviewRanks = await ranks();
+  assert.deepEqual((await ids()).slice(6, 8), [players[7].wca_id, players[6].wca_id]);
   await toolbar.getByText("项目分组", { exact: true }).click();
   assert.equal(await cards.locator(".rating-axis").count(), 20 * 9);
-  assert.deepEqual(await scores(), boardScores);
-  assert.deepEqual(await ids(), overviewIds);
-  assert.deepEqual(await ranks(), overviewRanks);
-  assert.deepEqual(await cards.locator(".rating-overall-value .rating-grade").allTextContents(), grades);
+  assert.equal(await cards.first().locator(".rating-overall-label > span").first().textContent(), "项目分组评分");
+  assert.deepEqual((await scores()).slice(0, 3), [403, 382, 368]);
+  assert.deepEqual((await ids()).slice(6, 8), [players[6].wca_id, players[7].wca_id]);
+  assert.deepEqual((await ranks()).slice(4, 8), ["#5", "#5", "#7", "#8"]);
+  assert.equal(await cards.first().locator(".rating-overall-value .rating-grade").textContent(), "E-");
+  await cards.first().click();
+  await dialog.locator('.player-rating-layout[data-view="groups"]').waitFor();
+  assert.equal(await dialog.locator(".rating-points").textContent(), "403");
+  await dialog.locator(".rating-overall").click();
+  const groupTable = page.locator('.player-rating-modal table[aria-label="项目分组评分"]');
+  await groupTable.waitFor();
+  assert.equal(await groupTable.locator("tbody tr").count(), 9);
+  await page.keyboard.press("Escape");
+  await groupTable.waitFor({ state: "hidden" });
+  await dialog.locator(".ant-modal-close").click();
+  await dialog.waitFor({ state: "hidden" });
   await toolbar.getByText("全项目", { exact: true }).click();
   assert.equal(await cards.locator(".rating-axis").count(), 20 * 18);
   assert.deepEqual((await scores()).slice(0, 3), [159, 151, 145]);
@@ -309,11 +321,13 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await page.locator(".ant-pagination-item-2").click();
   await cards.first().filter({ hasText: players[20].wca_id }).locator(".rating-shape").waitFor();
   assert.equal(await cards.count(), 20);
-  const pageTwoIds = await ids();
   await toolbar.getByText("项目分组", { exact: true }).click();
-  assert.deepEqual(await ids(), pageTwoIds, "switching between views with the same score preserves the page");
+  assert.equal((await ranks())[0], "#1", "switching scores starts at the top of the new standings");
+  assert.equal((await scores())[0], 403);
   await toolbar.getByText("综合能力", { exact: true }).click();
-  assert.deepEqual(await ids(), pageTwoIds);
+  assert.deepEqual(await scores(), boardScores);
+  await page.locator(".ant-pagination-item-2").click();
+  await cards.first().filter({ hasText: players[20].wca_id }).locator(".rating-shape").waitFor();
   const pageTwoRank = (await ranks())[0];
   assert.equal(pageTwoRank, ranksForPreviousPage, "ties span page boundaries");
   const search = toolbar.getByRole("textbox");
@@ -339,7 +353,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await page.keyboard.press("Escape");
   await rank.waitFor({ state: "hidden" });
   await dialog.getByText("全世界", { exact: true }).click();
-  assert.equal(await dialog.locator(".diy-roster-rank").textContent(), "#2");
+  assert.equal(await dialog.locator(".diy-roster-rank").textContent(), "#3");
   assert.equal(await dialog.getByRole("link", { name: players[20].wca_id, exact: true }).count(), 1);
   const singleWorldPoints = await dialog.locator(".rating-shape").getAttribute("points");
   const worldScore = await overall.locator(".rating-points").textContent();
@@ -353,7 +367,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await points(0), singleWorldPoints, "the scope chosen in details also updates the card");
   assert.equal(await cards.first().locator(".rating-points").textContent(), worldScore);
-  assert.deepEqual(await ranks(), ["#2"]);
+  assert.deepEqual(await ranks(), ["#3"]);
   await search.clear();
   await selectOption("页码", "100 条/页");
   await cards.first().locator(".rating-shape").waitFor();

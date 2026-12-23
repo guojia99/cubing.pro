@@ -71,6 +71,7 @@ test("board ranks change performance grades without changing PBs, history or the
   assert.equal(world.allEvents[0].single?.rank, pb.world_rank);
   assert.notEqual(local.allEvents[0].score, world.allEvents[0].score);
   assert.notEqual(local.overall.score, world.overall.score);
+  assert.notEqual(local.groupOverall.points, world.groupOverall.points);
   // A single covered event can round to the same all-round grade in both scopes.
   for (let i = 0; i < 3; i++) assert.notEqual(local.overall.rows[i].points, world.overall.rows[i].points);
   assert.deepEqual(local.overview.slice(3), world.overview.slice(3));
@@ -102,6 +103,7 @@ test("missing board events and ranks never inherit a world rank", () => {
     assert.equal(cube.single?.percentile, null);
     assert.equal(cube.average?.score, 0);
     assert.equal(report.groups[0].mean, null);
+    assert.deepEqual(report.groupOverall, { points: 0, score: 0 });
     assert.equal(report.overall.score, 0);
   }
 });

@@ -65,7 +65,7 @@ export function Roster({ controls }: { controls: RankingControls }) {
     ...player, points: player.report[scoreKey].points,
   }))), [reports, scoreKey]);
   const changeView = (value: RatingView) => {
-    if (scoreKeyByView[value] !== scoreKey) setPage(1);
+    if (value !== view) setPage(1);
     setView(value);
   };
   if (loading) return (

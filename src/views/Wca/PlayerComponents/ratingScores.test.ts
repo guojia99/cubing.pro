@@ -61,8 +61,20 @@ test('groups overlap but each active event appears once in the all-events score'
   assert.equal(other.coverage, 0);
   assert.equal(big.mean, 27 / 4);
   assert.equal(hand.score, 0);
+  const groupMean = (62.8 / 7 + 35.8 / 5 + 8.8 + 27 + 27 / 4) / 9;
+  assert.deepEqual(report.groupOverall, { points: groupMean, score: Math.floor(groupMean) });
   assert.equal(report.eventOverall.points, 62.8 / 17);
   assert.equal(report.eventOverall.count, 3);
+});
+
+test('competition history affects the overview independently of the nine event groups', () => {
+  const records = { '333': { single: pb(1) } };
+  const newPlayer = playerRating(records, [], [], 1, now);
+  const veteran = playerRating(records, [], [], 100, now);
+  assert.notEqual(veteran.overall.points, newPlayer.overall.points);
+  assert.deepEqual(veteran.groupOverall, newPlayer.groupOverall);
+  assert.equal(displayOverallPoints(veteran.groupOverall), 403);
+  assert.deepEqual(playerRating({}, [], [], 100, now).groupOverall, { points: 0, score: 0 });
 });
 
 test('FTO retains the eighteenth spoke without affecting scores until a valid PB exists', () => {
@@ -70,11 +82,13 @@ test('FTO retains the eighteenth spoke without affecting scores until a valid PB
   const empty = playerRating(records, [], [], 0);
   assert.deepEqual(empty.allEvents.map(row => row.event), [...eventOrder, 'fto']);
   assert.equal(empty.allEvents[17].score, 0);
+  assert.deepEqual(empty.groupOverall, { points: 27, score: 27 });
   assert.deepEqual(empty.eventOverall, { count: 17, total: 17, points: 27, score: 27 });
   assert.deepEqual(playerRating({ ...records, fto: { single: pb(1, 5, -1) } }, [], [], 0).eventOverall, empty.eventOverall);
   for (const key of ['fto', 'FTO']) {
     const full = playerRating({ ...records, [key]: { average: pb(10000) } }, [], [], 0);
     assert.equal(full.allEvents[17].score, 1);
+    assert.deepEqual(full.groupOverall, empty.groupOverall);
     assert.deepEqual(full.eventOverall, { count: 18, total: 18, points: 460 / 18, score: 25 });
     const coverage = full.overview[2];
     assert.ok('covered' in coverage && coverage.total === 18 && coverage.covered === 18);
@@ -154,6 +168,7 @@ test('blind group rewards a specialist while all-events stays equally weighted',
   assert.ok(Math.abs(ratingRadius(one) - 70) < 1e-12);
   assert.equal(group(2).points, 21.6);
   assert.equal(group(4).points, maxScore);
+  assert.equal(report(1).groupOverall.points, 18.9 / 9);
   assert.equal(report(1).eventOverall.points, 27 / eventOrder.length);
 });
 

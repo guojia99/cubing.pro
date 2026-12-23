@@ -404,10 +404,10 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
       }
     }
   };
-  const assertScore = async () => {
-    assert.equal(await overall.locator('.rating-overall-label > span').first().textContent(), '综合评分');
-    assert.equal(await overall.locator('.rating-points').textContent(), '1653');
-    assert.equal(await overall.locator('.rating-grade').textContent(), 'A-');
+  const assertScore = async (label, points, grade) => {
+    assert.equal(await overall.locator('.rating-overall-label > span').first().textContent(), label);
+    assert.equal(await overall.locator('.rating-points').textContent(), points);
+    assert.equal(await overall.locator('.rating-grade').textContent(), grade);
     const color = selector => overall.locator(selector).evaluate(el => getComputedStyle(el).color);
     assert.equal(await color('.rating-points'), await color('.rating-grade'));
   };
@@ -424,9 +424,8 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   assert.deepEqual(await rows.locator('.rating-grade').allTextContents(), grades);
   assert.deepEqual(await axes.locator('.rating-grade').allTextContents(), grades);
   const initialRequests = [...apiRequests];
-  await assertScore();
+  await assertScore('综合评分', '1653', 'A-');
   await overall.click();
-  const overviewDetails = await modal.locator('.rating-detail').innerText();
   assert.match(await modal.innerText(), /加权分 1653 \/ 2700/);
   assert.match(await modal.innerText(), /升至 A 还需 47 分/);
   const breakdown = await modal.locator('.rating-breakdown td:is(:nth-child(2), :nth-child(4))').allTextContents();
@@ -487,10 +486,17 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await switcher.nth(1).click();
   assert.equal(await axes.count(), 9);
   assert.equal(await rows.count(), 9);
-  await assertScore();
+  await assertScore('项目分组评分', '1352', 'B-');
+  const groupGrades = await axes.locator('.rating-grade').allTextContents();
+  const groupNames = await rows.locator('.rating-axis-name').allTextContents();
   await overall.click();
-  assert.match(await modal.innerText(), /「综合能力」和「项目分组」共用同一份综合评分/);
-  assert.equal(await modal.locator('.rating-detail').innerText(), overviewDetails);
+  assert.match(await modal.innerText(), /项目分组评分 1352 \/ 2700/);
+  assert.match(await modal.innerText(), /升至 B 还需 48 分/);
+  assert.match(await modal.innerText(), /九个分组等权/);
+  const groupTable = modal.locator('table[aria-label="项目分组评分"]');
+  assert.deepEqual(await groupTable.locator('tbody th').allTextContents(), groupNames.map((name, i) => `${name} ${groupGrades[i]}`));
+  assert.deepEqual(await groupTable.locator('tbody tr').nth(3).locator('td').allTextContents(), ['1/4', '10.47']);
+  assert.doesNotMatch(await groupTable.innerText(), /权重/);
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   assert.equal(await rows.nth(7).locator('.rating-grade').textContent(), 'A-');
@@ -516,9 +522,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   assert.equal(await rows.count(), 18);
   await assertEventAlignment();
   assert.equal(await axes.locator('.cubing-icon').count(), 18);
-  assert.equal(await overall.locator('.rating-overall-label > span').first().textContent(), '全项目评分');
-  assert.equal(await overall.locator('.rating-points').textContent(), '1052');
-  assert.equal(await overall.locator('.rating-grade').textContent(), 'C-');
+  await assertScore('全项目评分', '1052', 'C-');
   assert.equal(await axes.nth(2).locator('.rating-grade').textContent(), 'SSS+');
   assert.equal(await card.locator('.rating-ex-point').count(), 0);
   await axes.first().click();
@@ -546,6 +550,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await page.locator('.rating-help').click();
   await modal.getByText(/Cubing Pro 自定义评级/).waitFor();
   assert.match(await modal.innerText(), /单次 20% · 平均 25% · 全能 15%/);
+  assert.match(await modal.innerText(), /九个分组等权/);
   assert.match(await modal.innerText(), /30%、20%、10%/);
   assert.match(await modal.innerText(), /均分，占 40%/);
   assert.match(await modal.innerText(), /Kinch 60%、世界名次 35%、世界排名比例 5%/);
@@ -561,13 +566,14 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await switcher.first().click();
+  await assertScore('综合评分', '1653', 'A-');
   assert.equal(page.url(), url);
   assert.deepEqual(apiRequests, initialRequests);
   await page.setViewportSize({ width: 375, height: 844 });
   await page.reload();
   await card.waitFor();
   await page.locator('html.dark').waitFor();
-  await assertScore();
+  await assertScore('综合评分', '1653', 'A-');
   for (const view of [0, 1, 2]) {
     await switcher.nth(view).click();
     const { chart, bars, viewport, width } = await page.evaluate(() => ({
@@ -579,9 +585,9 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     assert.equal(width, viewport);
     if (view === 2) await assertEventAlignment();
     if (view === 1) {
-      await assertScore();
+      await assertScore('项目分组评分', '1352', 'B-');
       await overall.click();
-      assert.deepEqual(await modal.locator('tbody .rating-grade').allTextContents(), grades);
+      assert.deepEqual(await modal.locator('tbody .rating-grade').allTextContents(), groupGrades);
       assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));
       await page.keyboard.press('Escape');
       await modal.waitFor({ state: 'hidden' });

@@ -6,7 +6,7 @@ import { useI18n } from '@/contexts/I18nProvider';
 import type { RatingSnapshot, WCACompetition, WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
 import { exScore, gradeBands, level, maxScore, playerRating, ratingRadius, type RatingAxis, type RatingReport } from './ratingScores';
 import { competitiveGate } from './speedScores';
-import { EventOverallDetails, Grade, OverallDetails, OverallPoints, RatingDetails, RatingRules, useRatingText } from './RatingDetails';
+import { EventOverallDetails, Grade, GroupOverallDetails, OverallDetails, OverallPoints, RatingDetails, RatingRules, useRatingText } from './RatingDetails';
 import './PlayerRating.css';
 
 type Props = {
@@ -15,8 +15,7 @@ type Props = {
   competitions: WCACompetition[];
   children: ReactNode;
 };
-// Groups overlap. Switching to the group radar keeps the same eight-axis score and rank.
-export const scoreKeyByView = { overview: 'overall', groups: 'overall', allEvents: 'eventOverall' } as const;
+export const scoreKeyByView = { overview: 'overall', groups: 'groupOverall', allEvents: 'eventOverall' } as const;
 export type RatingView = keyof typeof scoreKeyByView;
 const views = Object.keys(scoreKeyByView) as RatingView[];
 
@@ -212,7 +211,9 @@ function RatingPanel({ ratings, targets, onBoard = false, children, view: contro
       </div>
       <Modal open={dialog !== null} onCancel={() => setDialog(null)} footer={null} width={600} centered
         className="player-rating-modal" title={title}>
-        {dialog === 'overall' && (scoreKey === 'eventOverall' ? <EventOverallDetails ratings={ratings} /> : <OverallDetails overall={ratings[scoreKey]} />)}
+        {dialog === 'overall' && scoreKey === 'overall' && <OverallDetails overall={ratings.overall} />}
+        {dialog === 'overall' && scoreKey === 'groupOverall' && <GroupOverallDetails ratings={ratings} />}
+        {dialog === 'overall' && scoreKey === 'eventOverall' && <EventOverallDetails ratings={ratings} />}
         {selection && <RatingDetails axis={selection} onBoard={onBoard} targets={targets} />}
         {dialog === 'rules' && <RatingRules onBoard={onBoard} />}
       </Modal>
