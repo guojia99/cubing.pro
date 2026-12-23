@@ -120,6 +120,9 @@ export interface WCAUserRoleResponse {
  * WCA 比赛信息结构体
  */
 export interface WCACompetition {
+  /** WCA championships hosted here. Empty for ordinary events, absent on older snapshots. */
+  championship_types?: string[] | null;
+
   /**
    * 比赛唯一 ID
    */

@@ -1,5 +1,6 @@
 import type { EventRecords, WCACompetition, WCAResult } from '@/services/cubing-pro/wca/types';
 import { eventOrder, roundSortOrder } from '../utils/events';
+import { DAY, eventConsistency, eventTrend } from './ratingTrends';
 
 // Percentile ceilings in basis points. Compare integers before rounding for display.
 export const gradeBands = [
@@ -26,7 +27,7 @@ type Result = Pick<WCAResult, 'id' | 'competition_id' | 'competition_time' | 'ev
   regional_single_record?: string | null;
   regional_average_record?: string | null;
 };
-type Competition = Pick<WCACompetition, 'id' | 'start_date'>;
+type Competition = Pick<WCACompetition, 'id' | 'start_date' | 'championship_types'> & Partial<Pick<WCACompetition, 'name'>>;
 
 export function rankScore(rank: number, count?: number): number {
   if (rank === 1) return maxScore;
@@ -113,7 +114,7 @@ function ratioScore(value: number, target: number) {
   return 1 + Math.floor((maxScore - 1) * Math.max(0, value) / target);
 }
 
-export const milestones = { activity: 24, experience: 100, honors: 100 } as const;
+export const milestones = { activity: 24, honors: 100 } as const;
 // A single competition or point can skip several grades at once.
 function milestone<K extends keyof typeof milestones>(key: K, value: number, available: boolean) {
   const target = milestones[key];
@@ -139,7 +140,6 @@ function honorPoints(results: readonly Result[]) {
   return { medals, records };
 }
 
-const DAY = 86400000;
 function dateValue(date?: string) {
   const parts = date?.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   return parts ? Date.UTC(+parts[1], +parts[2] - 1, +parts[3]) : NaN;
@@ -163,30 +163,52 @@ function recentHistory(comps: readonly Competition[], results: readonly Result[]
     dates.get(b.competition_id)! - dates.get(a.competition_id)! ||
     b.competition_id.localeCompare(a.competition_id) ||
     (roundSortOrder[a.round_type_id] ?? 10) - (roundSortOrder[b.round_type_id] ?? 10) || b.id - a.id);
-  return { dates, active, recent };
+  return { dates, active, recent, today };
 }
 
 export const sampleSize = 20;
 
 function stability(recent: readonly Result[]) {
-  const samples = new Map(eventOrder.map(event => [event, { event, attempts: 0, successes: 0 }]));
+  const samples = new Map(eventOrder.map(event => [event, { attempts: 0, competitions: new Map<string, number[]>() }]));
   for (const row of recent) {
     const sample = samples.get(row.event_id);
-    if (!sample || sample.attempts >= sampleSize) continue;
+    if (!sample) continue;
     const values = row.attempts ?? [];
-    for (let i = values.length - 1; i >= 0 && sample.attempts < sampleSize; i--) {
-      if (values[i] > 0) sample.successes++;
+    for (let i = values.length - 1; i >= 0; i--) {
+      if (values[i] > 0) {
+        const solves = sample.competitions.get(row.competition_id) ?? [];
+        solves.push(values[i]);
+        sample.competitions.set(row.competition_id, solves);
+      }
       if (values[i] > 0 || values[i] === -1) sample.attempts++;
     }
   }
-  const breakdown = [...samples.values()].filter(sample => sample.attempts > 0);
-  const successes = breakdown.reduce((sum, sample) => sum + sample.successes, 0);
-  const attempts = breakdown.reduce((sum, sample) => sum + sample.attempts, 0);
-  const score = attempts < sampleSize ? 0 : ratioScore(successes ** 2, attempts ** 2);
-  return { key: 'stability' as const, successes, attempts, breakdown, score };
+  // Use the complete series, but limit each event's influence on both means.
+  const breakdown = [];
+  let attempts = 0, successes = 0, completionSum = 0, completionWeight = 0, curveSum = 0, curveWeight = 0;
+  for (const [event, sample] of samples) {
+    if (!sample.attempts) continue;
+    const stats = eventConsistency(event, sample.competitions);
+    breakdown.push({ event, attempts: sample.attempts, ...stats });
+    attempts += sample.attempts;
+    successes += stats.successes;
+    const weight = Math.min(sampleSize, sample.attempts);
+    completionSum += weight * stats.successes / sample.attempts;
+    completionWeight += weight;
+    if (stats.curve !== null) {
+      const solvedWeight = Math.min(sampleSize, stats.successes);
+      curveSum += solvedWeight * stats.curve;
+      curveWeight += solvedWeight;
+    }
+  }
+  const completion = completionWeight ? completionSum / completionWeight : 0;
+  const curve = curveWeight ? curveSum / curveWeight : null;
+  const rate = (curve ?? 0) * completion;
+  const score = attempts >= sampleSize && (curve !== null || !successes) ? ratioScore(rate, 1) : 0;
+  return { key: 'stability' as const, successes, attempts, breakdown, completion, curve, rate, score };
 }
 
-function improvement(recent: readonly Result[]) {
+function improvement(recent: readonly Result[], dates: Map<string, number>, today: number) {
   // Maps retain newest-first competition order, even when several rounds contribute.
   const samples = new Map(eventOrder.map(event => [event, {
     single: new Map<string, number>(), average: new Map<string, number>(),
@@ -202,38 +224,61 @@ function improvement(recent: readonly Result[]) {
     }
   }
   const trends = [];
-  let points = 0;
   for (const [event, sample] of samples) {
-    const metric: Metric = sample.average.size >= 6 ? 'average' : 'single';
-    if (sample[metric].size < 6) continue;
-    const values = [...sample[metric].values()].slice(0, 6);
-    let wins = 0;
-    for (const current of values.slice(0, 3)) {
-      for (const previous of values.slice(3)) wins += current < previous ? 1 : current === previous ? 0.5 : 0;
-    }
-    trends.push({ event, metric, wins });
-    points += wins;
+    const trend = eventTrend(event, sample, dates, today);
+    if (trend) trends.push(trend);
   }
-  // Until three events have enough history, give empty slots a neutral (tied) result.
-  const total = 9 * trends.length;
-  const neutral = 9 * Math.max(0, 3 - trends.length);
-  const adjusted = points + neutral / 2;
-  const rate = adjusted / (total + neutral);
-  const score = total ? ratioScore(adjusted, total + neutral) : 0;
-  const needsEvent = neutral > 0 && score === ratioScore(total + neutral / 2, total + neutral);
-  return { key: 'improvement' as const, trends, points, total, rate, score, needsEvent };
+  // Until three events have enough history, give empty slots a neutral trend.
+  const neutral = Math.max(0, 3 - trends.length);
+  const total = trends.length + neutral;
+  const rate = (trends.reduce((sum, trend) => sum + trend.rate, 0) + neutral / 2) / total;
+  const score = trends.length ? ratioScore(rate, 1) : 0;
+  const needsEvent = neutral > 0 && score === ratioScore(trends.length + neutral / 2, total);
+  return { key: 'improvement' as const, trends, rate, score, needsEvent };
+}
+
+export const experienceTargets = { career: 100, majors: 20, careerWeight: 0.8 } as const;
+export const championshipPoints = { world: 4, continent: 2, country: 1 } as const;
+type Tier = keyof typeof championshipPoints;
+
+function experience(comps: readonly Competition[], dates: Map<string, number>, value: number) {
+  const majors = new Map<string, { name: string; tier: Tier }>();
+  let hasData = false;
+  for (const { id, name, championship_types: types } of comps) {
+    if (!dates.has(id) || !types) continue;
+    hasData = true;
+    for (const type of types) {
+      if (!type) continue;
+      // Same WCA categories as the Grand Slam ranking, including greater_china.
+      const tier = type === 'world' ? 'world' : type.startsWith('_') ? 'continent' : 'country';
+      const previous = majors.get(id);
+      if (!previous || championshipPoints[tier] > championshipPoints[previous.tier]) {
+        majors.set(id, { name: name || id, tier });
+      }
+    }
+  }
+  const championships = [...majors].map(([id, item]) => ({ id, ...item }))
+    .sort((a, b) => dates.get(b.id)! - dates.get(a.id)!);
+  const points = championships.reduce((sum, item) => sum + championshipPoints[item.tier], 0);
+  const { career, majors: target, careerWeight } = experienceTargets;
+  const attendance = Math.min(1, Math.sqrt(value / career));
+  const majorRate = Math.min(1, Math.sqrt(points / target));
+  // Older API responses lack this information. Preserve the attendance-only grade
+  // in that case, rather than claiming the player has attended zero championships.
+  const rate = hasData ? attendance * careerWeight + majorRate * (1 - careerWeight) : attendance;
+  return { key: 'experience' as const, value, championships, hasData, points, rate, score: value ? ratioScore(rate, 1) : 0 };
 }
 
 export function playerRating(records: Records, comps: readonly Competition[], results: readonly Result[],
   competitionCount: number, now = new Date()) {
   const events = new Map(eventOrder.map(event => [event, rateEvent(event, records)]));
-  const { dates, active, recent } = recentHistory(comps, results, now);
+  const { dates, active, recent, today } = recentHistory(comps, results, now);
   const career = competitionCount || dates.size;
   const { medals, records: recordPoints } = honorPoints(results);
   const overview = [
     rateMetric(events, 'single'), rateMetric(events, 'average'), allRound(events),
-    stability(recent), improvement(recent),
-    milestone('activity', active, dates.size > 0), milestone('experience', career, career > 0),
+    stability(recent), improvement(recent, dates, today),
+    milestone('activity', active, dates.size > 0), experience(comps, dates, career),
     { ...milestone('honors', medals + recordPoints, results.length > 0), medals, recordPoints },
   ];
   return { overview, groups: rateGroups(events) };

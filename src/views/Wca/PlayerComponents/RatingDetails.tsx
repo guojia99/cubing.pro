@@ -4,8 +4,9 @@ import { getIntlLocale } from '@/i18n/locales';
 import type { RatingMessage } from '@/i18n/messages/wca-player-rating';
 import { formatRankingResult } from '../CustomRanking/ranking';
 import { eventOrder } from '../utils/events';
-import { breadthWeight, gradeBands, level, maxScore, meanWeight, milestones, sampleSize, topWeights,
+import { breadthWeight, championshipPoints, experienceTargets, gradeBands, level, maxScore, meanWeight, milestones, sampleSize, topWeights,
   type RatedPB, type RatingAxis } from './ratingScores';
+import { curveLimits, trendLimits } from './ratingTrends';
 
 export function Grade({ score }: { score: number }) {
   const grade = level(score);
@@ -27,7 +28,13 @@ export function useRatingText() {
   const numbers = new Intl.NumberFormat(getIntlLocale(locale), { maximumFractionDigits: 4 });
   const num = numbers.format;
   const pct = (value: number) => `${num(value)}%`;
+  const percentOptions = { maximumFractionDigits: 2, style: 'percent' } as const;
+  const percent = new Intl.NumberFormat(getIntlLocale(locale), percentOptions);
+  const signed = new Intl.NumberFormat(getIntlLocale(locale), { ...percentOptions, signDisplay: 'exceptZero' });
+  const rate = (value: number | null) => value === null ? '—' : percent.format(value);
+  const change = (value: number | null) => value === null ? '—' : signed.format(value);
   const event = (id: string) => CubesCn(id, locale);
+  const tierName = (tier: keyof typeof championshipPoints) => formatMessage({ id: `wca.grandSlam.${tier}Championship` });
 
   function rule(key: RatingAxis['key']) {
     switch (key) {
@@ -35,9 +42,19 @@ export function useRatingText() {
         first: pct(topWeights[0]), second: pct(topWeights[1]), third: pct(topWeights[2]), mean: pct(meanWeight),
       });
       case 'coverage': return t('coverageRule', { n: eventOrder.length, breadth: pct(breadthWeight), strength: pct(100 - breadthWeight) });
-      case 'stability': return t('stabilityRule', { n: sampleSize });
-      case 'improvement': return t('improvementRule');
-      case 'activity': case 'experience': case 'honors': return t(`${key}Rule`, { n: milestones[key] });
+      case 'stability': return t('stabilityRule', {
+        n: sampleSize, min: curveLimits.minimum, tolerance: rate(curveLimits.tolerance), cap: rate(curveLimits.cap),
+        across: rate(curveLimits.competitionWeight), singles: rate(1 - curveLimits.competitionWeight),
+      });
+      case 'improvement': return t('improvementRule', {
+        days: trendLimits.days, n: trendLimits.periods, min: trendLimits.recentPeriods, cap: rate(trendLimits.cap),
+        long: rate(trendLimits.longWeight), recent: rate(1 - trendLimits.longWeight),
+      });
+      case 'experience': return t('experienceRule', {
+        n: experienceTargets.career, target: experienceTargets.majors, ...championshipPoints,
+        career: rate(experienceTargets.careerWeight), majors: rate(1 - experienceTargets.careerWeight),
+      });
+      case 'activity': case 'honors': return t(`${key}Rule`, { n: milestones[key] });
       default: return t('groupRule');
     }
   }
@@ -68,12 +85,30 @@ export function useRatingText() {
       return lines;
     }
     switch (axis.key) {
-      case 'stability': return axis.attempts ? [t('solved', { n: axis.successes, total: axis.attempts }),
-        pct(100 * axis.successes / axis.attempts)] : [t('noAttempts')];
-      case 'improvement': return axis.total ? [t('trends', { n: axis.trends.length, points: num(axis.points), total: axis.total }),
-        `${t('progressRate')} ${pct(100 * axis.rate)}`] : [t('noTrend')];
+      case 'stability': {
+        if (!axis.attempts) return [t('noAttempts')];
+        const solved = t('solved', { n: num(axis.successes), total: num(axis.attempts) });
+        if (!axis.score) return [solved, t('noCurve')];
+        return [`${t('curve')} ${rate(axis.curve)} · ${t('completion')} ${rate(axis.completion)}`,
+          `${solved} · ${t('progressRate')} ${rate(axis.rate)}`];
+      }
+      case 'improvement': {
+        if (!axis.trends.length) return [t('noTrend', { n: trendLimits.periods })];
+        const recent = axis.trends.filter(trend => trend.recentChange !== null);
+        const rising = (changes: (number | null)[]) => changes.length
+          ? t('rising', { n: changes.filter(value => value !== null && value > 0).length, total: changes.length }) : '—';
+        return [`${t('events', { n: axis.trends.length })} · ${t('progressRate')} ${rate(axis.rate)}`,
+          `${t('longTerm')} ${rising(axis.trends.map(trend => trend.longChange))} · ${t('pastYear')} ${rising(recent.map(trend => trend.recentChange))}`];
+      }
       case 'activity': return [axis.score ? t('recent', { n: axis.value }) : t('noHistory')];
-      case 'experience': return [axis.score ? t('career', { n: axis.value }) : t('noHistory')];
+      case 'experience': {
+        if (!axis.score) return [t('noHistory')];
+        const career = `${t('career', { n: axis.value })} · ${t('progressRate')} ${rate(axis.rate)}`;
+        if (!axis.hasData) return [career, t('noChampionships')];
+        const tiers = Object.keys(championshipPoints) as (keyof typeof championshipPoints)[];
+        return [career, t('majors', { n: axis.championships.length, points: axis.points }),
+          tiers.map(tier => `${tierName(tier)} ${axis.championships.filter(item => item.tier === tier).length}`).join(' · ')];
+      }
       case 'honors': return axis.score ? [t('points', { n: axis.value }),
         t('honorPoints', { medals: axis.medals, records: axis.recordPoints })] : [t('noHistory')];
     }
@@ -93,13 +128,12 @@ export function useRatingText() {
       gap = t(unit, { n: axis.gap });
     } else {
       const target = axis.score / (maxScore - 1);
-      const delta = axis.key === 'stability' ? 100 * (Math.sqrt(target) - axis.successes / axis.attempts)
-        : 100 * (target - axis.rate);
+      const delta = 100 * (target - axis.rate);
       gap = t('pctPoints', { n: Math.ceil(delta * 100) / 100 });
     }
     return t('next', { grade, gap });
   }
-  return { t, num, pct, event, rule, rank, evidence, next };
+  return { t, num, pct, rate, change, tierName, event, rule, rank, evidence, next };
 }
 
 export function RatingRules() {
@@ -132,7 +166,7 @@ export function RatingRules() {
 }
 
 export function RatingDetails({ axis }: { axis: RatingAxis }) {
-  const { t, event, rank, num, pct, evidence, next, rule } = useRatingText();
+  const { t, event, rank, num, pct, rate, change, tierName, evidence, next, rule } = useRatingText();
   const gap = next(axis);
   return (
     <div className="rating-detail">
@@ -158,9 +192,32 @@ export function RatingDetails({ axis }: { axis: RatingAxis }) {
             : <span>{t(item.single || item.average ? 'noRank' : 'noPB')}</span>}
         </div>
       ))}
-      {axis.key === 'stability' && axis.breakdown.map(sample => (
-        <div key={sample.event} className="rating-trend">
-          <span>{event(sample.event)}</span><b>{t('solved', { n: sample.successes, total: sample.attempts })}</b>
+      {axis.key === 'stability' && axis.breakdown.length > 0 && (
+        <table className="rating-history">
+          <thead><tr><th>{t('event')}</th><th>{t('across')}</th><th>{t('single')}</th><th>{t('successes')}</th></tr></thead>
+          <tbody>{axis.breakdown.map(sample => (
+            <tr key={sample.event}>
+              <th scope="row">{event(sample.event)}</th>
+              <td>{rate(sample.across)}</td><td>{rate(sample.singles)}</td>
+              <td>{num(sample.successes)}/{num(sample.attempts)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {axis.key === 'improvement' && axis.trends.length > 0 && (
+        <table className="rating-history">
+          <thead><tr><th>{t('event')}</th><th>{t('periods')}</th><th>{t('longTerm')}</th><th>{t('pastYear')}</th></tr></thead>
+          <tbody>{axis.trends.map(trend => (
+            <tr key={trend.event}>
+              <th scope="row">{event(trend.event)} <span>{t(trend.metric)}</span></th>
+              <td>{trend.periods}</td><td>{change(trend.longChange)}</td><td>{change(trend.recentChange)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {axis.key === 'experience' && axis.championships.map(item => (
+        <div key={item.id} className="rating-trend rating-championship">
+          <span>{item.name}</span><b>{tierName(item.tier)} · {t('points', { n: championshipPoints[item.tier] })}</b>
         </div>
       ))}
       {'members' in axis && axis.members.map(member => (
@@ -177,11 +234,6 @@ export function RatingDetails({ axis }: { axis: RatingAxis }) {
             </div>
           ))}
         </section>
-      ))}
-      {'trends' in axis && axis.trends.map(trend => (
-        <div key={trend.event} className="rating-trend">
-          <span>{event(trend.event)} · {t(trend.metric)}</span><b>{num(trend.wins)} / 9</b>
-        </div>
       ))}
     </div>
   );

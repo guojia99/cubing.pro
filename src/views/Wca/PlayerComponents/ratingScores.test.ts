@@ -134,36 +134,163 @@ test('unavailable counts are not missing PBs, and equal grades use the better pe
   assert.ok(history([]).every(axis => !axis.score));
 });
 
-test('stability caps each event at 20 real attempts, skips DNS, and requires 20 in total', () => {
-  assert.equal(history([row(1, { attempts: Array(19).fill(1) })])[3].score, 0);
-  const recent = row(2, { attempts: [...Array(85).fill(800), 0, -2, ...Array(5).fill(-1)] });
-  const axis = history([recent, row(1, { attempts: [-1] }), row(2, { round_type_id: '1', attempts: [-1] }),
-    row(1, { event_id: '333bf', attempts: Array(20).fill(-1) }), row(3, { event_id: 'magic', attempts: [1] })])[3];
-  assert.ok('breakdown' in axis);
-  assert.deepEqual(axis.breakdown, [{ event: '333', attempts: 20, successes: 15 },
-    { event: '333bf', attempts: 20, successes: 0 }]);
-  assert.equal(axis.score, 1 + Math.floor(26 * (15 / 40) ** 2));
-  assert.equal(history([row(1, { attempts: Array(10).fill(1) }),
-    row(2, { event_id: '222', attempts: Array(10).fill(-1) })])[3].score, 7);
-  assert.equal(history([row(1, { attempts: Array(20).fill(-1) })])[3].score, 1);
-  assert.equal(history([row(1, { attempts: [-1, ...Array(100).fill(1)] })])[3].score, 27);
+function stability(rows: Row[]) {
+  const axis = history(rows)[3];
+  assert.ok(axis.key === 'stability');
+  return axis;
+}
+
+function progress(rows: Row[], today = now) {
+  const axis = playerRating({}, [], rows, 0, today).overview[4];
+  assert.ok(axis.key === 'improvement');
+  return axis;
+}
+
+function series(values: number[], days = 35) {
+  return values.map((average, i) => row(i + 1, {
+    competition_time: new Date(+now - (values.length - i - 1) * days * 86400000).toISOString(),
+    average, best: 700 + i, attempts: Array(5).fill(average),
+  }));
+}
+
+test('stability tolerates small deviations and gradual progress, clips isolated peaks and detects repeated swings', () => {
+  const compare = (values: number[]) => stability([row(1, { attempts: values })]);
+  const steady = Array(40).fill(1000);
+  assert.equal(compare(steady).score, maxScore);
+  assert.equal(compare(steady.map((x, i) => x + (i % 2 ? 20 : -20))).score, maxScore);
+  assert.equal(compare(steady.map((x, i) => x - 4 * i)).score, maxScore);
+  const onePeak = compare(steady.with(8, 1500));
+  assert.equal(onePeak.rate, compare(steady.with(8, 50000)).rate);
+  assert.equal(onePeak.rate, 39 / 40);
+  const uneven = compare(steady.map((x, i) => x + (i % 2 ? 350 : -350)));
+  assert.equal(uneven.completion, 1);
+  assert.ok(uneven.score < onePeak.score);
+  assert.ok(compare([...steady.map((x, i) => i % 2 ? x : 500), ...steady]).score < maxScore);
+  const volatileMeets = stability(series([600, 1200, 600, 1200, 600, 1200, 600, 1200]));
+  assert.ok(volatileMeets.breakdown[0].across! < volatileMeets.breakdown[0].singles!);
+  assert.ok(volatileMeets.score < stability(series(Array(8).fill(900))).score);
 });
 
-test('improvement chooses the best round per competition, uses averages first, and weights events equally', () => {
-  const rows = [7, 1, 5, 2, 6, 3, 4].map(day => row(day, { best: 700 + day, average: day === 1 ? 5 : 1000 - day }));
-  rows.push(row(7, { average: 2000, round_type_id: '1' }));
-  const solo = history(rows)[4];
-  assert.ok('trends' in solo && solo.trends[0].wins === 9 && solo.needsEvent);
-  assert.equal(solo.score, 18);
-  assert.equal(history([...rows, ...rows.map(r => ({ ...r, event_id: '222' })),
-    ...rows.map(r => ({ ...r, event_id: '444' }))])[4].score, 27);
-  const another = [1, 2, 3, 4, 5, 6].map(day => row(day, { event_id: '333bf', best: 100 + day, average: day === 1 ? -1 : 500 }));
-  const axis = history([...rows, ...another])[4];
-  assert.ok('trends' in axis);
-  assert.deepEqual(axis.trends.map(item => [item.metric, item.wins]), [['average', 9], ['single', 0]]);
-  assert.equal(axis.score, 14);
-  assert.equal(history([1, 2, 3, 4, 5, 6].map(day => row(day)))[4].score, 14);
-  assert.equal(history([1, 2, 3, 4, 5, 5].map(day => row(day)))[4].score, 0);
+test('stability uses the full history, caps event weight, skips DNS, unused and retired attempts', () => {
+  assert.equal(stability([row(1, { attempts: Array(19).fill(1) })]).score, 0);
+  const rows = [row(2, { attempts: [...Array(80).fill(800), 0, -2, ...Array(20).fill(-1)] }),
+    row(1, { event_id: '333bf', attempts: Array(20).fill(-1) }), row(3, { event_id: 'magic', attempts: [1] }),
+    row(4, { competition_time: '2026-01-01', attempts: [1] })];
+  const axis = stability(rows);
+  assert.equal(axis.attempts, 120);
+  assert.equal(axis.successes, 80);
+  assert.equal(axis.completion, 0.4);
+  assert.equal(axis.curve, 1);
+  assert.equal(axis.score, 11);
+  assert.equal(axis.breakdown[1].curve, null);
+  assert.equal(stability([row(1, { attempts: Array(20).fill(-1) })]).score, 1);
+  assert.equal(stability([row(1, { attempts: [1, ...Array(20).fill(-1)] })]).score, 0);
+  assert.deepEqual(stability(rows.toReversed()), axis);
+});
+
+test('progress merges inclusive 14-day windows without chaining, then chooses the best round and period median', () => {
+  assert.equal(progress(series(Array(30).fill(900), 1)).score, 0);
+  assert.equal(progress(series(Array(11).fill(900), 7)).score, 0);
+  const weekly = progress(series(Array(16).fill(900), 7));
+  assert.equal(weekly.trends[0].periods, 6);
+  assert.equal(weekly.score, 14);
+  assert.equal(progress(series(Array(6).fill(900), 14)).score, 0);
+  assert.equal(progress(series(Array(6).fill(900), 15)).trends[0].periods, 6);
+  const rows = series([1100, 1050, 1000, 950, 900, 850]);
+  const baseline = progress(rows);
+  const expanded = rows.flatMap(r => [r, { ...r, round_type_id: '1', average: 3000 },
+    { ...r, competition_id: `${r.id}extra`, average: 2500 }, { ...r, competition_id: `${r.id}extra2`, average: 500 }]);
+  assert.deepEqual(progress(expanded.toReversed()), baseline);
+  assert.equal(baseline.trends[0].metric, 'average');
+  assert.equal(baseline.score, 18);
+  assert.ok(baseline.needsEvent);
+});
+
+test('progress weighs a robust career slope above a conflicting recent year and reports missing recent data', () => {
+  const rows = series([1600, 1500, 1400, 1300, 1200, 1100, 1000, 900, 800, 810, 820, 830], 110);
+  const trend = progress(rows).trends[0];
+  assert.equal(trend.recentPeriods, 4);
+  assert.ok(trend.longChange > 0 && trend.recentChange !== null && trend.recentChange < 0);
+  assert.ok(trend.rate > 0.5 && trend.rate < 1);
+  assert.equal(trend.rate, 0.8 + (0.5 + trend.recentChange / 0.4) * (1 - 0.8));
+  const inactive = progress(rows, new Date('2027-02-01')).trends[0];
+  assert.equal(inactive.recentChange, null);
+  assert.equal(inactive.longChange, trend.longChange);
+  assert.equal(inactive.rate, 1);
+  const flat = series(Array(10).fill(900));
+  assert.equal(progress(flat.with(4, { ...flat[4], average: 9000 })).trends[0].longChange, 0);
+  assert.equal(progress(flat).score, 14);
+});
+
+test('progress uses elapsed time, avoids short-span extrapolation, is scale independent and weights events equally', () => {
+  const values = [1100, 1080, 1060, 1040, 1020, 1000];
+  const rows = series(values, 20);
+  const short = progress(rows).trends[0];
+  assert.equal(short.longChange, 100 / 1050);
+  assert.equal(short.longChange, progress(series(values.map(v => v * 20), 20)).trends[0].longChange);
+  assert.equal(progress(series(values, 146)).trends[0].longChange, 50 / 1050);
+  const other = rows.map((r, i) => ({ ...r, average: i === 0 ? -1 : 900, best: 1000 + i * 20, event_id: '444bf' }));
+  const mixed = progress([...rows, ...other]);
+  assert.deepEqual(mixed.trends.map(t => t.metric), ['average', 'single']);
+  assert.equal(mixed.score, 14);
+  const fast = series([1500, 1400, 1300, 1200, 1100, 1000]);
+  assert.equal(progress(['333', '222', '444'].flatMap(id => fast.map(r => ({ ...r, event_id: id })))).score, maxScore);
+});
+
+test('multi-blind tracks net points and ignores encoded time and tie-break fields', () => {
+  const multi = series([2, 4, 6, 8, 10, 12]).map((r, i) => ({ ...r, event_id: '333mbf',
+    best: (99 - r.average) * 1e7 + 300000, attempts: Array(5).fill(890100000 + i * 10000 + i) }));
+  const trend = progress(multi).trends[0];
+  assert.equal(trend.metric, 'single');
+  assert.ok(trend.longChange > 0);
+  assert.equal(stability(multi).curve, 1);
+});
+
+test('2017GARR05 dense 3x3 schedule groups same-fortnight results, including the December 5–19 cluster', () => {
+  const sample = [
+    ['2026-05-08', 537], ['2026-06-05', 557], ['2026-06-20', 524], ['2026-06-27', 584],
+    ['2026-07-02', 510], ['2026-07-16', 521], ['2026-07-26', 501], ['2026-08-14', 527],
+    ['2026-08-29', 535], ['2026-09-11', 508], ['2026-10-03', 582], ['2026-10-17', 530],
+    ['2026-11-07', 517], ['2026-11-14', 581], ['2026-12-05', 565], ['2026-12-06', 554], ['2026-12-19', 495],
+  ] as const;
+  const rows = sample.map(([competition_time, average], i) => row(i, { competition_time, average }));
+  const asOf = new Date('2026-12-23');
+  const trend = progress(rows, asOf).trends[0];
+  assert.equal(trend.periods, 9);
+  assert.equal(trend.recentPeriods, trend.periods);
+  assert.equal(trend.longChange, progress([...rows.slice(0, -3), { ...rows[16], average: 554 }], asOf).trends[0].longChange);
+});
+
+function experience(types: (string[] | null)[], career = 50) {
+  const comps = types.map((championship_types, i) => ({ id: `c${i}`, start_date: '2024-01-01', championship_types }));
+  const axis = playerRating({}, comps, [], career, now).overview[6];
+  assert.ok(axis.key === 'experience');
+  return axis;
+}
+
+test('only official championship markers count, once at the highest tier per competition', () => {
+  const axis = playerRating({}, [
+    { id: 'world', start_date: '2024-07-01', championship_types: ['AU', 'world'] },
+    { id: 'world', start_date: '2024-07-01', championship_types: ['AU'] },
+    { id: 'asia', start_date: '2025-02-01', championship_types: ['_Asia', 'greater_china'] },
+    { id: 'future', start_date: '2026-01-01', championship_types: ['world'] },
+    { id: 'regional', name: 'Great Lakes Championship', start_date: '2025-01-01', championship_types: [] },
+  ], [], 3, now).overview[6];
+  assert.ok(axis.key === 'experience');
+  assert.equal(axis.points, 6);
+  assert.deepEqual(axis.championships.map(c => c.tier), ['continent', 'world']);
+  assert.ok(experience([['world']]).rate > experience([['_Europe']]).rate);
+  assert.ok(experience([['_Asia']]).rate > experience([['VN']]).rate);
+  assert.ok(experience([['VN']]).rate > experience([[]]).rate);
+  assert.equal(experience([[]], 326).score, 21);
+  assert.equal(experience([null], 326).hasData, false);
+  assert.equal(experience([null], 326).score, 27);
+  assert.equal(experience([['VN'], ['AU']]).score, 17); // 2018GUOZ01
+  const luke = experience([['US'], ['world', 'AU'], ['US'], ['_North America'], ['US'], ['world'],
+    ['_North America', 'US'], ['world'], ['US'], ['US', '_North America'], ['_Europe']], 326);
+  assert.equal(luke.points, 24);
+  assert.equal(luke.score, 27);
+  assert.ok(experience(Array(5).fill(['world']), 99).score < maxScore);
 });
 
 test('365 calendar days include today once, dates override result order, milestones cap exactly', () => {
@@ -183,10 +310,8 @@ test('the next competition or honor point can jump multiple grades and milestone
   const coverage = partial.overview[2];
   assert.ok('covered' in coverage && coverage.needsEvent && coverage.score === 1);
   assert.equal(full.overview[2].score, maxScore);
-  assert.deepEqual(partial.overview.slice(5).map(axis => 'gap' in axis && [axis.score, axis.gap, axis.nextScore]),
-    [[6, 1, 8], [3, 1, 4], [1, 1, 3]]);
-  const experience = playerRating({}, [], [], 99, now).overview[6];
-  assert.ok('gap' in experience && experience.gap === 1 && experience.nextScore === maxScore);
+  assert.deepEqual(partial.overview.slice(5).filter(axis => 'gap' in axis).map(axis => [axis.score, axis.gap, axis.nextScore]),
+    [[6, 1, 8], [1, 1, 3]]);
   assert.equal(playerRating({}, [], [], 25, now).overview[6].score, 14);
   assert.equal(playerRating({}, [], [], 50, now).overview[6].score, 19);
 });

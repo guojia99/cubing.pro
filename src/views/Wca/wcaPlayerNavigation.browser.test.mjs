@@ -131,7 +131,9 @@ function ratingFixture() {
   const player = { ...profile, name: 'Xiaochuan Lin (林晓川)', personal_records, competition_count: 16 };
   const competitions = Array.from({ length: 16 }, (_, i) => {
     const date = new Date(Date.now() - (16 - i) * 38 * 86400000).toISOString().slice(0, 10);
-    return { id: `Example${i}`, name: `Example ${i}`, start_date: date, end_date: date, country_iso2: 'CN', event_ids: ['333'] };
+    const championship_types = { 2: ['world', 'AU'], 4: ['US', '_North America'], 7: ['VN'] }[i] ?? [];
+    return { id: `Example${i}`, name: `Example ${i}`, start_date: date, end_date: date, country_iso2: 'CN',
+      event_ids: ['333'], championship_types };
   });
   const results = competitions.map((competition, i) => ({
     id: i, competition_id: competition.id, competition_name: competition.name, event_id: '333', round_type_id: 'f',
@@ -180,7 +182,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await card.waitFor();
   assert.equal(await axes.count(), 8);
   assert.equal(await rows.count(), 8);
-  const grades = ['SS', 'A+', 'B-', 'SS+', 'C+', 'A-', 'C', 'C-'];
+  const grades = ['SS', 'A+', 'B-', 'SS+', 'B-', 'A-', 'C+', 'C-'];
   assert.deepEqual(await rows.locator('.rating-grade').allTextContents(), grades);
   assert.deepEqual(await axes.locator('.rating-grade').allTextContents(), grades);
   const initialRequests = [...apiRequests];
@@ -204,12 +206,22 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await rows.nth(3).click();
-  assert.match(await modal.innerText(), /成功 19\/20 次/);
-  assert.match(await modal.innerText(), /升至 SSS- 还需 1.08 个百分点/);
+  assert.match(await modal.innerText(), /成功 76\/80 次/);
+  assert.match(await modal.innerText(), /曲线稳定度 96.05% · 加权成功率 95%/);
+  assert.match(await modal.innerText(), /升至 SSS- 还需 1.06 个百分点/);
+  assert.deepEqual(await modal.locator('tbody td').allTextContents(), ['100%', '86.84%', '76/80']);
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await rows.nth(4).click();
-  assert.match(await modal.innerText(), /计分比例 44.4444%/);
+  assert.match(await modal.innerText(), /计分比例 49.86%/);
+  assert.match(await modal.innerText(), /长期占 80%，近一年占 20%/);
+  assert.deepEqual(await modal.locator('tbody td').allTextContents(), ['16', '0%', '-0.83%']);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await rows.nth(6).click();
+  assert.match(await modal.innerText(), /锦标赛 3 场 · 大赛积分 7 分/);
+  assert.match(await modal.innerText(), /世锦赛 1 · 洲际赛 1 · 国家赛 1/);
+  assert.deepEqual(await modal.locator('.rating-championship b').allTextContents(), ['国家赛 · 1 分', '洲际赛 · 2 分', '世锦赛 · 4 分']);
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
   await switcher.last().click();
@@ -255,6 +267,13 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
       assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));
       await page.keyboard.press('Escape');
       await modal.waitFor({ state: 'hidden' });
+      for (const index of [3, 4, 6]) {
+        await rows.nth(index).click();
+        await modal.waitFor();
+        assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));
+        await page.keyboard.press('Escape');
+        await modal.waitFor({ state: 'hidden' });
+      }
     }
   }
   await rows.nth(5).click();
@@ -264,11 +283,18 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   player.personal_records = { 333: { single: { best: 582, world_rank: 1 }, average: { best: 827, world_rank: 2 } } };
   player.competition_count = 1;
   competitions.splice(1);
+  delete competitions[0].championship_types;
   results.splice(1);
   results[0].attempts = null;
   await page.reload();
   await card.waitFor();
   assert.deepEqual((await rows.locator('.rating-grade').allTextContents()).slice(0, 5), ['A+', '—', 'F-', '—', '—']);
+  for (const [index, text] of [[3, '暂无实际尝试记录'], [4, '尚无项目积累到 6 个有效时期'], [6, '缺少锦标赛标记，暂按参赛场次评分']]) {
+    await rows.nth(index).click();
+    await modal.getByText(text, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await modal.waitFor({ state: 'hidden' });
+  }
   await rows.first().click();
   await modal.getByText('升级还需要更多项目达到评分条件').waitFor();
   assert.equal(await modal.locator('.rating-event .rating-grade').textContent(), 'SSS+');
