@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Modal, Tooltip } from 'antd';
 import { QuestionCircleOutlined, RightOutlined } from '@ant-design/icons';
 import { CubeIcon } from '@/components/CubeIcon/cube_icon';
@@ -31,12 +31,11 @@ export function RatingViewSwitch({ view, onChange }: { view: RatingView; onChang
 
 type RadarProps = {
   axes: RatingAxis[];
-  onSelect?: (key: RatingAxis['key']) => void;
-  tooltips?: ReactNode[];
+  renderLabel?: (axis: RatingAxis, label: ReactNode, style: CSSProperties) => ReactNode;
 };
 
 // Cards use plain labels so the whole chart can be a single keyboard-accessible button.
-function RatingRadar({ axes, onSelect, tooltips }: RadarProps) {
+function RatingRadar({ axes, renderLabel }: RadarProps) {
   const { t, locale } = useI18n();
   const fill = useId();
   const vertices = axes.map((axis, index) => {
@@ -68,7 +67,7 @@ function RatingRadar({ axes, onSelect, tooltips }: RadarProps) {
             r={axis.score === exScore ? 4.5 : 3.3} />
         ))}
       </svg>
-      {vertices.map(({ axis, x, y }, index) => {
+      {vertices.map(({ axis, x, y }) => {
         const extra = axis.score === exScore ? 7 : 0;
         const style = {
           left: `calc(${50 + x * 50}% + ${x} * (var(--rating-label-x, 34px) + ${extra}px))`,
@@ -76,11 +75,8 @@ function RatingRadar({ axes, onSelect, tooltips }: RadarProps) {
         };
         const label = <>{'event' in axis ? CubeIcon(axis.event, axis.key, {}, locale)
           : <span>{t(`wca.rating.${axis.key}`)}</span>}<Grade score={axis.score} /></>;
-        return onSelect ? (
-          <Tooltip key={axis.key} title={tooltips?.[index]} trigger={['hover', 'focus']}>
-            <button type="button" className="rating-axis" onClick={() => onSelect(axis.key)} style={style}>{label}</button>
-          </Tooltip>
-        ) : <span key={axis.key} className="rating-axis" style={style}>{label}</span>;
+        return renderLabel ? renderLabel(axis, label, style)
+          : <span key={axis.key} className="rating-axis" style={style}>{label}</span>;
       })}
     </span>
   );
@@ -134,22 +130,51 @@ function RatingPanel({ ratings, onBoard = false, children, view: controlledView,
   const allEvents = view === 'allEvents';
   const overall = allEvents ? ratings.eventOverall : ratings.overall;
   const [dialog, setDialog] = useState<RatingAxis['key'] | 'overall' | 'rules' | null>(null);
+  const [activeTip, setActiveTip] = useState<string | null>(null);
+  useEffect(() => {
+    if (!activeTip) return;
+    const dismiss = () => setActiveTip(null);
+    window.addEventListener('touchstart', dismiss, { capture: true, passive: true });
+    window.addEventListener('scroll', dismiss, true);
+    return () => {
+      window.removeEventListener('touchstart', dismiss, true);
+      window.removeEventListener('scroll', dismiss, true);
+    };
+  }, [activeTip]);
   const { t, axisName, evidence, next, rule } = useRatingText();
   const axes: RatingAxis[] = ratings[view];
   const selection = axes.find(axis => axis.key === dialog);
   const title = dialog === 'overall' ? <>{t(allEvents ? 'eventOverall' : 'overall')} <Grade score={overall.score} /></>
     : selection ? <>{axisName(selection)} <Grade score={selection.score} /></> : t('rules');
-  const tooltips = axes.map(axis => {
-    const label = axisName(axis);
+  function tooltip(axis: RatingAxis) {
     const hint = next(axis);
     return (
-      <div className="rating-tooltip" key={axis.key}>
-        <b>{label} · {level(axis.score)?.grade ?? '—'}</b>
+      <div className="rating-tooltip">
+        <b>{axisName(axis)} · {level(axis.score)?.grade ?? '—'}</b>
         {evidence(axis).map(line => <div key={line}>{line}</div>)}
         <div>{hint || rule(axis.key)}</div>
       </div>
     );
-  });
+  }
+
+  // Ant Design's hover trigger also opens on touchstart, before a swipe can be distinguished from a tap.
+  function ratingButton(axis: RatingAxis, kind: 'axis' | 'row', content: ReactNode, style?: CSSProperties) {
+    const id = `${kind}-${axis.key}`;
+    const open = activeTip === id && dialog === null;
+    const dismiss = () => { if (open) setActiveTip(null); };
+    const row = kind === 'row';
+    return (
+      <Tooltip key={id} title={open && tooltip(axis)} trigger={[]} open={open} onOpenChange={dismiss}>
+        <button type="button" aria-haspopup="dialog" className={row ? 'rating-row rating-band' : 'rating-axis'}
+          data-axis={row ? axis.key : undefined} data-band={row ? level(axis.score)?.band : undefined} style={style}
+          onPointerEnter={e => { if (e.pointerType === 'mouse') setActiveTip(id); }} onPointerLeave={dismiss}
+          onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setActiveTip(id); }} onBlur={dismiss}
+          onClick={() => { setActiveTip(null); setDialog(axis.key); }}>
+          {content}
+        </button>
+      </Tooltip>
+    );
+  }
 
   return (
     <div className="player-rating-layout" data-view={view}>
@@ -166,20 +191,15 @@ function RatingPanel({ ratings, onBoard = false, children, view: controlledView,
         </button>
       </div>
       <div className="rating-chart" role="group" aria-label={t(view)}>
-        <RatingRadar axes={axes} onSelect={setDialog} tooltips={tooltips} />
+        <RatingRadar axes={axes} renderLabel={(axis, label, style) => ratingButton(axis, 'axis', label, style)} />
       </div>
       <div className="rating-bars">
-        {axes.map((axis, index) => (
-          <Tooltip key={axis.key} title={tooltips[index]} trigger={['hover', 'focus']}>
-            <button type="button" className="rating-row rating-band" data-axis={axis.key} data-band={level(axis.score)?.band}
-              onClick={() => setDialog(axis.key)}>
-              <span className="rating-axis-name">{axisName(axis)}</span>
-              <span className="rating-track"><span style={{ width: `${100 * Math.min(axis.score, maxScore) / maxScore}%` }} /></span>
-              {'members' in axis && <small>{axis.coverage}/{axis.members.length}</small>}
-              <Grade score={axis.score} />
-            </button>
-          </Tooltip>
-        ))}
+        {axes.map(axis => ratingButton(axis, 'row', <>
+          <span className="rating-axis-name">{axisName(axis)}</span>
+          <span className="rating-track"><span style={{ width: `${100 * Math.min(axis.score, maxScore) / maxScore}%` }} /></span>
+          {'members' in axis && <small>{axis.coverage}/{axis.members.length}</small>}
+          <Grade score={axis.score} />
+        </>))}
       </div>
       <Modal open={dialog !== null} onCancel={() => setDialog(null)} footer={null} width={600} centered
         className="player-rating-modal" title={title}>

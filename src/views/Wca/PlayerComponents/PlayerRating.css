@@ -153,7 +153,10 @@
 
 .rating-help:hover { color: var(--accent); }
 :is(.rating-help, .rating-row, .rating-axis, .rating-overall):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-:is(button.rating-axis, .rating-row):is(:hover, :focus-visible) { background: var(--accent-soft); }
+:is(button.rating-axis, .rating-row):focus-visible { background: var(--accent-soft); }
+@media (hover: hover) {
+  :is(button.rating-axis, .rating-row):hover { background: var(--accent-soft); }
+}
 
 .rating-chart { grid-area: chart; min-width: 0; padding-block: 50px; }
 .rating-plot { display: block; position: relative; width: min(calc(100% - 132px), 246px); aspect-ratio: 1; margin: auto; }

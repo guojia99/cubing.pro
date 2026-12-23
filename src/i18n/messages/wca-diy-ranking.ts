@@ -29,17 +29,8 @@ const messages = {
   "wca.diyRanking.worldwide": ["全世界", "Worldwide", "全世界", "全世界", "전 세계", "Monde", "Todo el mundo"],
   "wca.diyRanking.rosterCount": ["{n} 人", "{n} competitors", "{n}人", "{n} 人", "{n}명", "{n} participants", "{n} participantes"],
   "wca.diyRanking.scoring": [
-    "正在计算综合排名 {done} / {total}", "Calculating standings {done} / {total}", "総合順位を計算中 {done} / {total}",
-    "正在計算綜合排名 {done} / {total}", "종합 순위 계산 중 {done} / {total}", "Calcul du classement {done} / {total}", "Calculando la clasificación {done} / {total}",
-  ],
-  "wca.diyRanking.partialRatings": [
-    "部分选手的评分加载失败，暂按已加载的分数排名。",
-    "Some scores could not be loaded. The standings only include available scores.",
-    "一部の選手のスコアを読み込めませんでした。取得済みのスコアのみで順位を表示しています。",
-    "部分選手嘅評分載入失敗，暫時按已載入嘅分數排名。",
-    "일부 선수의 점수를 불러오지 못했습니다. 현재 불러온 점수로만 순위를 표시합니다.",
-    "Certains scores n’ont pas pu être chargés. Le classement ne tient compte que des scores disponibles.",
-    "No se han podido cargar algunas puntuaciones. La clasificación solo incluye las disponibles.",
+    "正在加载综合排名…", "Loading standings…", "総合順位を読み込み中…", "正在載入綜合排名…",
+    "종합 순위 불러오는 중…", "Chargement du classement…", "Cargando la clasificación…",
   ],
   "wca.diyRanking.compareRule": [
     "全项目视图按全项目评分排名，其他视图按综合评分排名。按取整前的分数降序排列，同分并列。搜索和翻页不影响评分。",

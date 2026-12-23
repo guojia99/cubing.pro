@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StaticAPI } from "@/services/cubing-pro/statistics/typings";
 import { displayOverallPoints, exScore, maxScore, playerRating, rankScore, rateRecords, ratingHistory } from "../PlayerComponents/ratingScores";
 import { indexBoardRanks, rankByPoints } from "./boardRanks";
 
@@ -15,31 +14,29 @@ test("overall rankings compare raw points before rounding, keep ties and skip un
   assert.deepEqual(rankByPoints([]), []);
 });
 
-function row(BestPersonWCAID: string, BestRank: number, AvgPersonWCAID = "", AvgRank = 0): StaticAPI.DiyRankWCAResult {
-  return { BestPersonWCAID, BestRank, AvgPersonWCAID, AvgRank, BestStr: "", AvgStr: "", BestPersonName: "", AvgPersonName: "" };
-}
-
-const board = {
-  "333": [row("A", 1, "C", 1), row("B", 1, "A", 2), row("C", 3), row("D", 4)],
-  "222": [row("A", 1), row("B", 2)],
-  "444": [],
-};
 const pb = { best: 721, world_rank: 123, world_count: 10000, country_rank: 18, world_best: 320 };
 const records = { "333": { single: pb, average: { ...pb, best: 860 } } };
 
-const ranksFor = indexBoardRanks(board, new Map([
-  ["A", { records }], ["C", { records: { "333": { average: { ...pb, best: 805 } } } }],
-]));
+const ranksFor = indexBoardRanks([
+  { member: { wca_id: "D" }, records: { "333": { single: { ...pb, best: 905 } } } },
+  { member: { wca_id: "A" }, records: { ...records, "222": { single: pb } } },
+  { member: { wca_id: "C" }, records: { "333": { single: { ...pb, best: 900 }, average: { ...pb, best: 805 } } } },
+  { member: { wca_id: "B" }, records: { "333": { single: pb, average: { ...pb, best: -1 } } } },
+  { member: { wca_id: "missing" }, records: {} },
+]);
 
 test("FTO uses the board leader's PB even when the event key differs in case", () => {
-  const players = new Map([["A", { records: { FTO: { single: pb } } }]]);
-  const ranks = indexBoardRanks({ fto: [row("A", 1), row("B", 2), row("C", 3)] }, players)("B");
+  const ranks = indexBoardRanks([
+    { member: { wca_id: "A" }, records: { FTO: { single: pb } } },
+    { member: { wca_id: "B" }, records: { fto: { single: { ...pb, best: 900 } } } },
+    { member: { wca_id: "C" }, records: { fto: { single: { ...pb, best: 905 } } } },
+  ])("B");
   const report = rateRecords({ fto: { single: { ...pb, best: 900 } } }, ratingHistory([], [], 0), ranks);
   assert.equal(report.eventOverall.total, 18);
   assert.equal(report.allEvents[17].single?.kinch, pb.best / 900);
 });
 
-test("single and average ranks use separate populations including ties but not padding", () => {
+test("single and average ranks use separate populations including ties but excluding invalid and missing PBs", () => {
   const ranks = ranksFor("A");
   assert.deepEqual(ranks["333"], { single: { rank: 1, count: 4, best: 721 }, average: { rank: 2, count: 2, best: 805 } });
   assert.deepEqual(ranks["222"].average, { rank: 0, count: 0, best: undefined });
@@ -82,14 +79,15 @@ test("missing board events and ranks never inherit a world rank", () => {
 });
 
 test("a missing board leader does not turn the percentile alone into a performance score", () => {
-  const players = new Map([["C", { records }]]);
+  const ranks = ranksFor("C");
+  ranks["333"].single.best = undefined;
   const history = ratingHistory([], [], 0);
-  const report = () => rateRecords(records, history, indexBoardRanks(board, players)("C"));
+  const report = () => rateRecords(records, history, ranks);
   const pending = report().allEvents[0];
   assert.equal(pending.single?.rank, 3);
   assert.equal(pending.single?.points, 0);
   assert.deepEqual(pending.weights, { single: 0, average: 100 });
-  players.set("B", { records }); // Also first in singles, so its PB is sufficient.
+  ranks["333"].single.best = pb.best;
   const recovered = report().allEvents[0];
   assert.ok(recovered.single!.points > 0);
   assert.deepEqual(recovered.weights, { single: 30, average: 70 });
@@ -103,4 +101,16 @@ test("only the board's leaders and ranks affect local points, including for a wo
   assert.notEqual(local(123).score, exScore);
   assert.equal(local(2).points, local(123).points);
   assert.equal(local(2).points, (95 * (2 + 25 * (721 / 900)) + 5 * rankScore(3, 4)) / 100);
+});
+
+test("multi-blind uses the encoded tie-break and never ranks an average", () => {
+  const players = [800200004, 800200003, 800200003].map((best, i) => ({
+    member: { wca_id: String(i) }, records: { "333mbf": { single: { ...pb, best }, average: pb } },
+  }));
+  const ranks = indexBoardRanks(players);
+  assert.deepEqual(ranks("0")["333mbf"], {
+    single: { rank: 3, count: 3, best: 800200003 }, average: { rank: 0, count: 0, best: undefined },
+  });
+  assert.equal(ranks("1")["333mbf"].single.rank, 1);
+  assert.equal(ranks("2")["333mbf"].single.rank, 1);
 });

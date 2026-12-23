@@ -22,7 +22,3 @@ export function resolveAvatarUrl(avatar: string | undefined): string | undefined
   }
   return avatar;
 }
-
-export function wcaPersonUrl(wcaId: string) {
-  return `https://www.worldcubeassociation.org/persons/${wcaId}`;
-}

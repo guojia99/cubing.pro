@@ -9,17 +9,6 @@ type DiyRankingFilter = StaticAPI.DiyRankingPageRequest & { events: string[] };
 const base = "diy_static/diy_rankings";
 const boardPath = (key: string) => `${base}/${encodeURIComponent(key)}`;
 
-export async function apiDiyRanking(
-  key: string,
-  config?: ApiRequestConfig,
-): Promise<StaticAPI.DiyRankWCAResultStaticsResponse> {
-  const response = await Request.get<StaticAPI.DiyRankWCAResultStaticsResponse>(
-    boardPath(key),
-    config,
-  );
-  return response.data;
-}
-
 export async function apiDiyRankingKinch(
   key: string,
   req: DiyRankingFilter,
@@ -117,10 +106,10 @@ export type DiyRatingInput = {
   })[];
 };
 
-export async function apiDiyRatingInputs(key: string, persons: string[], config?: ApiRequestConfig) {
-  const response = await Request.post<{ data: Record<string, DiyRatingInput> }>(
-    `${boardPath(key)}/rating_inputs`, { persons }, config,
-  );
+type DiyRatingMember = { member: StaticAPI.DiyRankingMember; input: DiyRatingInput | null };
+
+export async function apiDiyRatingRoster(key: string, config?: ApiRequestConfig) {
+  const response = await Request.get<{ data: DiyRatingMember[] }>(`${boardPath(key)}/rating_inputs`, config);
   return response.data.data;
 }
 

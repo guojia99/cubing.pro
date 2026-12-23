@@ -168,7 +168,7 @@
 
 | 函数 | Method | Path | Auth | 说明 |
 |------|--------|------|------|------|
-| `apiDiyRanking(key)` | GET | `diy_static/diy_rankings/{key}` | - | 获取 DIY 榜数据 |
+| `apiDiyRatingRoster(key)` | GET | `diy_static/diy_rankings/{key}/rating_inputs` | - | 获取完整选手名单和雷达图评分数据，按名单顺序返回 `{ member, input }`，未匹配的选手 `input` 为空。支持 ETag 校验 |
 | `apiDiyRankingKinch(key, req)` | POST | `diy_static/diy_rankings/{key}/kinch` | - | DIY 榜 KinCh |
 | `apiGetAllDiyRankingKey()` | GET | `diy_static/diy_rankings` | - | 全部 DIY 榜列表 |
 | `apiUpdateRankingWithKey(key, req)` | POST | `diy_static/diy_rankings/{key}` | Yes | 更新 DIY 榜人员 |

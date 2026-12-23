@@ -9,7 +9,7 @@
 .diy-roster-toolbar h3 .anticon { color: var(--accent); font-size: 21px; }
 .diy-roster-toolbar .ant-input-affix-wrapper { margin-inline-start: auto; width: min(100%, 285px); }
 .diy-roster-toolbar .ant-input-prefix { color: var(--muted-foreground); margin-inline-end: 8px; }
-.diy-roster-toolbar > span:last-child, .diy-roster-subbar, .diy-roster-retry {
+.diy-roster-toolbar > span:last-child, .diy-roster-subbar {
   color: var(--muted-foreground);
   font-size: 13px;
 }

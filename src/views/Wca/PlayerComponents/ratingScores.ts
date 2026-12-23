@@ -87,8 +87,7 @@ const placePoints = (place: number) => Math.max(2, maxScore - 5 * Math.log10(Mat
 function performancePoints(onBoard: boolean, rank: number, countryRank: number, percentileScore: number, kinch: number | null) {
   if (!Number.isSafeInteger(rank) || rank <= 0) return 0;
   if (rank === 1 || (!onBoard && rank <= 3)) return maxScore;
-  // A failed roster batch may contain the leader. Wait for its PB instead of
-  // assigning the entire score to the 5% percentile component until retry.
+  // The percentile alone cannot replace a missing board benchmark.
   if (onBoard && kinch === null) return 0;
   // The bottom 2% is the only F- bracket, even when NR or Kinch is strong.
   if (percentileScore === 1) return 1;

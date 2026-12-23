@@ -48,21 +48,6 @@ declare namespace StaticAPI {
     }
   }
 
-  export type DiyRankWCAResult = {
-    BestRank: number,
-    BestStr: string,
-    BestPersonName: string,
-    BestPersonWCAID: string
-    AvgRank: number,
-    AvgStr: string,
-    AvgPersonName: string,
-    AvgPersonWCAID: string,
-  }
-
-  export type DiyRankWCAResultStaticsResponse = {
-    data: { [event: string]: DiyRankWCAResult[] },
-  }
-
   export type DiyRankKeyValue = {
     id: string,
     Value: string,

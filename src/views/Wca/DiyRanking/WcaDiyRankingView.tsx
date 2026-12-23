@@ -292,7 +292,10 @@ function RankingBoard({ board, tab, onTabChange, pagination }: {
 }) {
   const { t } = useI18n();
   const [wcaId, setWcaId] = useState<string>();
-  const load = useCallback((signal: AbortSignal) => apiDiyRankingPersons(board, { signal }).then((res) => res.data), [board]);
+  // The roster response already includes every member. Other tabs need only the lookup list.
+  const needsLookup = tab !== "persons";
+  const load = useCallback(async (signal: AbortSignal) => needsLookup
+    ? (await apiDiyRankingPersons(board, { signal })).data : [], [board, needsLookup]);
   const members = useRankingData(load);
   const controls: RankingControls = { ...pagination, board, members, wcaId, onPlayerChange: setWcaId };
   const primaryTab = moreTabs.some(({ key }) => key === tab) ? "more" : tab === "record_history" ? "records" : tab;

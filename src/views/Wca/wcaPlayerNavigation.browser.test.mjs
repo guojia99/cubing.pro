@@ -34,6 +34,7 @@ test("static WCA player links and tabs never request per-player route data", { t
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
   await context.addInitScript(() => localStorage.setItem("cubing_pro_locale", "en-US"));
+  const user = { id: 7, Name: "Menu Tester", CubeID: "LOCAL", WcaID: ` ${id.toLowerCase()} ` };
   const routeDataRequests = [];
   let playerDocuments = 0;
   let profileRequests = 0;
@@ -43,6 +44,7 @@ test("static WCA player links and tabs never request per-player route data", { t
     const api = url.pathname.split("/v3/cube-api/")[1];
     if (api) {
       let json = { data: [] };
+      if (api === "auth/current") json = { data: user };
       if (api.startsWith("wca/players/")) json = [{ wca_id: id, name, iso2: "CN" }];
       if (api === "public/acknowledgments") json = [{ wcaID: id, nickname: name }];
       if (api === `wca/player/${id}`) {
@@ -117,6 +119,24 @@ test("static WCA player links and tabs never request per-player route data", { t
   assert.equal(await thanksLink.getAttribute("href"), playerPath);
   await page.waitForLoadState("networkidle");
   assert.deepEqual(routeDataRequests, [], "the home page acknowledgment link does not prefetch player route data");
+
+  await page.evaluate(() => localStorage.setItem("authToken_cubing_pro", JSON.stringify({ token: "menu-fixture" })));
+  const avatar = page.getByRole("button", { name: user.Name, exact: true });
+  const wcaMenuItem = page.getByRole("menuitem", { name: "WCA profile", exact: true });
+  await page.reload();
+  await avatar.click();
+  assert.equal(await wcaMenuItem.getAttribute("href"), playerPath);
+  await wcaMenuItem.click();
+  await page.waitForURL(origin + playerPath);
+  await tabs.waitFor();
+  assert.equal(context.pages().length, 1, "the profile opens in the current tab");
+  assert.deepEqual(routeDataRequests, [], "the user menu uses the static player page");
+
+  user.WcaID = "  ";
+  await page.reload();
+  await avatar.click();
+  await page.getByRole("menuitem", { name: "Profile", exact: true }).waitFor();
+  assert.equal(await wcaMenuItem.count(), 0, "users without a WCA ID have no WCA menu item");
   assert.deepEqual(errors, []);
 });
 
@@ -153,10 +173,7 @@ function ratingFixture() {
   return { player, competitions, results };
 }
 
-test('player radar switches locally, shows rating evidence and fits mobile screens', { timeout: 45_000 }, async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.WCA_PLAYER_CHROMIUM_EXECUTABLE });
-  t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
+async function mockRatingData(context) {
   const { player, competitions, results } = ratingFixture();
   const apiRequests = [];
   await context.route('**/*', route => {
@@ -174,6 +191,56 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     if (url.origin !== origin) return route.abort();
     return serveAsset(route, decodeURIComponent(url.pathname));
   });
+  return { player, competitions, results, apiRequests };
+}
+
+test('swiping radar labels and score bars scrolls without tooltips, tapping opens details', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.WCA_PLAYER_CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await mockRatingData(context);
+  await context.addInitScript(() => localStorage.setItem('cubing_pro_locale', 'zh-CN'));
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(origin + playerPath);
+  await page.locator('.rating-toolbar .toggle-option').nth(1).tap();
+  const modal = page.locator('.player-rating-modal');
+  const tips = page.locator('.rating-tooltip');
+  const session = await context.newCDPSession(page);
+  const swipe = async target => {
+    const { x, y, top } = await target.evaluate(el => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const box = el.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2, top: window.scrollY };
+    });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const distance of [20, 50, 90, 120]) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] });
+    }
+    await page.waitForFunction(start => window.scrollY > start, top);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert.equal(await tips.count(), 0, 'scrolling should never mount a rating tooltip');
+    assert.equal(await modal.count(), 0);
+  };
+  const row = page.locator('.rating-row[data-axis="short"]');
+  const axis = page.locator('button.rating-axis').filter({ hasText: '正阶' });
+  await swipe(row);
+  await swipe(page.locator('.rating-row[data-axis="fewest"]'));
+  await swipe(axis);
+  for (const [target, name] of [[row, '短时'], [axis, '正阶']]) {
+    await target.tap();
+    assert.match(await modal.locator('.ant-modal-title').innerText(), new RegExp(name));
+    await modal.locator('.ant-modal-close').tap();
+    await modal.waitFor({ state: 'hidden' });
+    assert.equal(await tips.count(), 0, 'restoring focus after a tap must not leave a tooltip');
+  }
+});
+
+test('player radar switches locally, shows rating evidence and fits mobile screens', { timeout: 45_000 }, async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.WCA_PLAYER_CHROMIUM_EXECUTABLE });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
+  const { player, competitions, results, apiRequests } = await mockRatingData(context);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -233,13 +300,20 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     ['20%', '25%', '15%', '10%', '10%', '5%', '10%', '5%']);
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
+  await page.locator('.rating-help').focus();
+  await page.keyboard.press('Tab');
+  const axisTip = page.getByRole('tooltip').filter({ hasText: '单次 · S+' });
+  await axisTip.waitFor();
   await rows.nth(1).hover();
   const tooltip = page.getByRole('tooltip').filter({ hasText: '加权分 18.45 / 27' });
   await tooltip.waitFor();
+  await axisTip.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.rating-tooltip:visible').count(), 1);
   assert.match(await tooltip.innerText(), /4 个项目 · 项目均分 17.37/);
   assert.match(await tooltip.innerText(), /升至 S- 还需 0.55 分/);
   assert.doesNotMatch(await tooltip.innerText(), /需世界第/);
   await rows.nth(1).click();
+  await tooltip.waitFor({ state: 'hidden' });
   assert.equal(await modal.locator('.rating-event').count(), 4);
   assert.deepEqual(await modal.locator('.rating-bonus').allTextContents(), ['+30%', '+20%', '+10%']);
   assert.match(await modal.innerText(), /1.6667%/);

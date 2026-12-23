@@ -36,8 +36,8 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
   const requests = [];
   const playerRequests = [];
-  const ratingBatches = [];
-  let failNextBatch = false;
+  const boardRequests = [];
+  let failNextRoster = false;
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -65,25 +65,19 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
     }
     const [, , board, endpoint] = path.split("/");
     const roster = players.slice(0, board === "small" ? 42 : boardSize);
-    if (endpoint === "members") {
+    if (path.startsWith("diy_static/diy_rankings/")) boardRequests.push(`${request.method()} ${board}/${endpoint ?? ""}`);
+    if (endpoint === "members" || endpoint === "rating_inputs") {
       // Deliberately put lower-scoring competitors first, including two in the same grade.
       const order = [...roster.slice(0, 3).reverse(), ...roster.slice(3)];
-      return json(order.map(player => player.rank === 41 ? { ...player, sub_id: 0, name: "" } : player));
-    }
-    if (endpoint === "rating_inputs") {
-      if (board === "large") return route.fulfill({ status: 404, headers });
-      const { persons } = request.postDataJSON();
-      ratingBatches.push(persons);
-      if (failNextBatch) {
-        failNextBatch = false;
+      const members = order.map(player => player.rank === 41 ? { ...player, sub_id: 0, name: "" } : { ...player, sub_id: 1 });
+      if (endpoint === "members") return json(members);
+      if (failNextRoster) {
+        failNextRoster = false;
         return route.fulfill({ status: 503, headers });
       }
-      return json(Object.fromEntries(persons.map(id => [id, { ...profile(id), competitions: [], results: [] }])));
-    }
-    if (path === `diy_static/diy_rankings/${board}`) {
-      return json({ "333": roster.map(player => ({
-        BestPersonWCAID: player.wca_id, BestRank: boardPlace(player.rank), AvgPersonWCAID: player.wca_id, AvgRank: boardPlace(player.rank),
-      })) });
+      return json(members.map(member => ({
+        member, input: member.sub_id ? { ...profile(member.wca_id), competitions: [], results: [] } : null,
+      })));
     }
     if (endpoint === "stats") {
       return json({
@@ -240,12 +234,12 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.equal(requests.at(-1).player, undefined);
   await selectOption("页码", "20 条/页");
   await waitRows(20, players[0].wca_id);
+  boardRequests.length = 0;
   await page.getByRole("tab", { name: "选手名单", exact: true }).click();
   const cards = page.locator(".diy-roster-cards .player-rating-compact");
   const toolbar = page.locator(".diy-roster > .diy-roster-toolbar");
   const dialog = page.locator(".diy-roster-dialog");
   const points = index => cards.nth(index).locator(".rating-shape").getAttribute("points");
-  const requestsFor = id => playerRequests.filter(path => path.includes(id)).length;
   await cards.first().locator(".rating-shape").waitFor();
   await cards.nth(1).locator(".rating-shape").waitFor();
   assert.equal(await cards.count(), 20);
@@ -254,8 +248,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.equal(await cards.nth(1).locator(".rating-axis").count(), 8);
   const [first, second] = await Promise.all([points(0), points(1)]);
   assert.notEqual(first, second, "each competitor has their own radar before any card is clicked");
-  assert.deepEqual(ratingBatches.map(batch => batch.length), [25, 16], "the whole roster is scored before pagination");
-  assert.ok(!ratingBatches.flat().includes(players[40].wca_id));
+  assert.deepEqual(boardRequests, ["GET small/rating_inputs"], "one request covers the entire roster before pagination");
   assert.equal(playerRequests.length, 0);
   const ids = async () => (await cards.locator(".diy-roster-meta").allTextContents()).map(label => label.slice(0, 10));
   const ranks = () => cards.locator(".diy-roster-rank").allTextContents();
@@ -285,7 +278,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.equal(await points(0), first);
   assert.equal(await points(1), second);
   assert.deepEqual(await scores(), boardScores);
-  assert.equal(ratingBatches.length, 2, "scope changes reuse profiles and history");
+  assert.equal(boardRequests.length, 1, "scope changes reuse profiles and history");
 
   await toolbar.getByText("项目分组", { exact: true }).click();
   assert.equal(await cards.locator(".rating-axis").count(), 20 * 9);
@@ -305,7 +298,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await dialog.locator(".ant-modal-close").click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await scores(), boardScores);
-  assert.equal(ratingBatches.length, 2, "views share the same roster and PBs");
+  assert.equal(boardRequests.length, 1, "views share the same roster and PBs");
 
   const ranksForPreviousPage = (await ranks()).at(-1);
   await page.locator(".ant-pagination-item-2").click();
@@ -332,7 +325,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await single.click();
   const rank = page.locator(".player-rating-modal .rating-event-rank");
   await rank.waitFor();
-  assert.match(await rank.textContent(), /榜内排名 #20 \/ 42/, "search and pagination do not affect the comparison population");
+  assert.match(await rank.textContent(), /榜内排名 #20 \/ 41/, "only members with a valid PB count, independent of search and pagination");
   await page.keyboard.press("Escape");
   await rank.waitFor({ state: "hidden" });
   await dialog.getByText("全世界", { exact: true }).click();
@@ -355,31 +348,36 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await selectOption("页码", "100 条/页");
   await cards.first().locator(".rating-shape").waitFor();
   assert.equal(await cards.count(), 42);
-  assert.equal(ratingBatches.length, 2, "returning to page one uses cached rating data");
+  assert.equal(boardRequests.length, 1, "returning to page one uses cached rating data");
   assert.equal((await ids()).at(-1), players[40].wca_id);
   assert.equal(await cards.last().locator(".diy-roster-rank, .rating-points").count(), 0);
   await search.fill(players[40].wca_id);
   const missing = cards.filter({ hasText: "未找到选手" });
   await missing.locator(".rating-radar").waitFor();
   assert.deepEqual(await missing.locator(".rating-axis .rating-grade").allTextContents(), Array(8).fill("—"));
-  assert.equal(requestsFor(players[40].wca_id), 0, "unmatched IDs keep an empty radar without requesting a missing profile");
+  assert.equal(playerRequests.length, 0, "unmatched IDs keep an empty radar without requesting a missing profile");
   await missing.click();
   await dialog.locator(".diy-roster-identity").filter({ hasText: players[40].wca_id }).waitFor();
   assert.equal(await dialog.getByRole("link").count(), 0);
   await dialog.locator(".ant-modal-close").click();
   await dialog.waitFor({ state: "hidden" });
 
-  failNextBatch = true;
+  boardRequests.length = 0;
+  failNextRoster = true;
   await page.goto(`${url}?board=small&tab=persons`, { waitUntil: "domcontentloaded" });
-  const warning = page.locator(".diy-roster .ant-alert");
+  const warning = page.locator(".wca-diy-ranking .ant-alert");
   await warning.waitFor();
-  assert.equal(await cards.locator(".rating-points").count(), 0, "a failed batch with both leaders leaves grades pending");
+  assert.equal(await cards.count(), 0, "a failed request does not show partial standings");
+  assert.deepEqual(boardRequests, ["GET small/rating_inputs"]);
+  assert.equal(playerRequests.length, 0);
   await warning.getByRole("button").click();
   await warning.waitFor({ state: "hidden" });
   await cards.first().filter({ hasText: players[0].wca_id }).locator(".rating-shape").waitFor();
-  assert.deepEqual(ratingBatches.map(batch => batch.length), [25, 16, 25, 16, 25]);
-  assert.deepEqual(ratingBatches.at(-1), ratingBatches[2], "only the failed batch needs to be reloaded");
+  assert.deepEqual(boardRequests, ["GET small/rating_inputs", "GET small/rating_inputs"], "retry sends one request");
   await selectOption("榜单", /^大榜单$/);
+  await toolbar.getByText("125 人", { exact: true }).waitFor();
+  assert.equal(await cards.count(), 100);
+  assert.deepEqual(boardRequests.slice(2), ["GET large/rating_inputs"], "switching boards loads just that roster");
   await page.getByRole("tab", { name: "最佳成绩排名" }).click();
   await waitRows(100, players[0].wca_id);
   boardSize = 42;
@@ -389,10 +387,14 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await page.setViewportSize({ width: 390, height: 844 });
   await selectOption("页码", "20 条/页");
   await waitRows(20, players[0].wca_id);
+  boardSize = 58;
+  boardRequests.length = 0;
   await page.goto(`${url}?board=large&tab=persons`, { waitUntil: "domcontentloaded" });
   await cards.first().locator(".rating-shape").waitFor();
   assert.equal(await page.getByRole("tab", { name: "选手名单" }).getAttribute("aria-selected"), "true");
-  assert.ok(requestsFor(players[0].wca_id) >= 3, "older servers fall back to individual profiles");
+  assert.equal(await cards.count(), 58);
+  assert.deepEqual(boardRequests, ["GET large/rating_inputs"]);
+  assert.deepEqual(playerRequests, []);
   const lastScored = cards.filter({ has: page.locator(".diy-roster-rank") }).last();
   await lastScored.scrollIntoViewIfNeeded();
   assert.equal(await lastScored.locator(".rating-axis").count(), 8);
@@ -401,6 +403,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await dialog.getByRole("link", { name: players[boardSize - 1].wca_id, exact: true }).waitFor();
   await dialog.locator(".ant-modal-close").click();
   await dialog.waitFor({ state: "hidden" });
+  boardSize = 42;
   await page.goto(`${url}?board=large&tab=monthly`, { waitUntil: "domcontentloaded" });
   await page.getByRole("img", { name: "月度走势", exact: true }).locator("canvas").waitFor();
   const chart = await page.getByRole("img", { name: "月度走势", exact: true }).boundingBox();
