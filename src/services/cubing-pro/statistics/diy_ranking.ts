@@ -1,7 +1,7 @@
 import { AuthHeader } from "@/services/cubing-pro/auth/token";
 import { Request, type ApiRequestConfig } from "@/services/cubing-pro/request";
 import type { KinChSorResult, StaticAPI } from "@/services/cubing-pro/statistics/typings";
-import type { WCAPerson } from "@/services/cubing-pro/wca/types";
+import type { EventRecords, WCACompetition, WCAPerson, WCAResult } from "@/services/cubing-pro/wca/types";
 
 type DiyRankingResponse<T> = { data: StaticAPI.DiyRankingPage<T> };
 type DiyRankingFilter = StaticAPI.DiyRankingPageRequest & { events: string[] };
@@ -11,10 +11,11 @@ const boardPath = (key: string) => `${base}/${encodeURIComponent(key)}`;
 
 export async function apiDiyRanking(
   key: string,
+  config?: ApiRequestConfig,
 ): Promise<StaticAPI.DiyRankWCAResultStaticsResponse> {
   const response = await Request.get<StaticAPI.DiyRankWCAResultStaticsResponse>(
     boardPath(key),
-    {},
+    config,
   );
   return response.data;
 }
@@ -104,6 +105,24 @@ export async function apiDiyRankingCoverage(
 export async function apiDiyRankingPersons(key: string, config?: ApiRequestConfig): Promise<{ data: StaticAPI.DiyRankingMember[] }> {
   const response = await Request.get<{ data: StaticAPI.DiyRankingMember[] }>(`${boardPath(key)}/members`, config);
   return response.data;
+}
+
+type RatingPB = Pick<NonNullable<EventRecords["single"]>, "best" | "world_rank" | "world_count">;
+export type DiyRatingInput = {
+  personal_records: Record<string, { single?: RatingPB; average?: RatingPB }>;
+  competition_count: number;
+  competitions: Pick<WCACompetition, "id" | "name" | "start_date" | "championship_types">[];
+  results: (Pick<WCAResult, "id" | "competition_id" | "event_id" | "round_type_id" | "pos" | "best" | "average" | "attempts"> & {
+    regional_single_record?: string | null;
+    regional_average_record?: string | null;
+  })[];
+};
+
+export async function apiDiyRatingInputs(key: string, persons: string[], config?: ApiRequestConfig) {
+  const response = await Request.post<{ data: Record<string, DiyRatingInput> }>(
+    `${boardPath(key)}/rating_inputs`, { persons }, config,
+  );
+  return response.data.data;
 }
 
 export async function apiLookupDiyRankingPersons(persons: string[], signal?: AbortSignal): Promise<WCAPerson[]> {

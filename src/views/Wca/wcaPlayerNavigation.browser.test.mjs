@@ -93,6 +93,8 @@ test("static WCA player links and tabs never request per-player route data", { t
   assert.equal(profileRequests, 1, "the HTML fallback loads the real player's profile once");
 
   assert.deepEqual(await page.locator(".rating-row .rating-grade").allTextContents(), Array(8).fill("—"));
+  assert.equal(await page.locator(".rating-overall .rating-grade").textContent(), "—");
+  assert.equal(await page.locator(".rating-overall .rating-points").count(), 0);
   await competitions.click();
   await page.waitForURL(`${origin}${playerPath}?tab=competitions`);
   assert.equal(await competitions.getAttribute("aria-selected"), "true");
@@ -173,6 +175,12 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   const modal = page.getByRole('dialog');
   const rows = page.locator('.rating-row');
   const axes = page.locator('.rating-axis');
+  const overall = card.locator('.player-rating-identity .rating-overall');
+  const assertScore = async () => {
+    assert.equal(await overall.locator('.rating-points').textContent(), '1775');
+    const color = selector => overall.locator(selector).evaluate(el => getComputedStyle(el).color);
+    assert.equal(await color('.rating-points'), await color('.rating-grade'));
+  };
   const switcher = page.locator('.rating-toolbar .toggle-option');
   await page.addInitScript(() => {
     localStorage.setItem('cubing_pro_locale', 'zh-CN');
@@ -186,6 +194,21 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   assert.deepEqual(await rows.locator('.rating-grade').allTextContents(), grades);
   assert.deepEqual(await axes.locator('.rating-grade').allTextContents(), grades);
   const initialRequests = [...apiRequests];
+  assert.equal(await overall.locator('.rating-grade').textContent(), 'A');
+  await assertScore();
+  await overall.click();
+  assert.match(await modal.innerText(), /加权分 1775 \/ 2700/);
+  assert.match(await modal.innerText(), /升至 A\+ 还需 25 分/);
+  const breakdown = await modal.locator('.rating-breakdown td:is(:nth-child(2), :nth-child(4))').allTextContents();
+  assert.equal(breakdown.length, 16);
+  assert.ok(breakdown.every(value => /^\d+$/.test(value)));
+  const contributions = await modal.locator('.rating-breakdown td:nth-child(4)').allTextContents();
+  assert.equal(contributions.reduce((total, value) => total + Number(value), 0), 1775);
+  assert.deepEqual(await modal.locator('tbody .rating-grade').allTextContents(), grades);
+  assert.deepEqual(await modal.locator('tbody td:nth-child(3)').allTextContents(),
+    ['20%', '25%', '15%', '10%', '10%', '5%', '10%', '5%']);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
   await rows.nth(1).hover();
   const tooltip = page.getByRole('tooltip').filter({ hasText: '加权分 18.3 / 27' });
   await tooltip.waitFor();
@@ -227,6 +250,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await switcher.last().click();
   assert.equal(await axes.count(), 7);
   assert.equal(await rows.count(), 7);
+  assert.equal(await overall.locator('.rating-grade').textContent(), 'A');
   assert.equal(await rows.nth(2).locator('.rating-grade').textContent(), 'A-');
   await axes.nth(2).click();
   assert.equal(await modal.locator('.rating-member').count(), 4);
@@ -239,6 +263,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await modal.waitFor({ state: 'hidden' });
   await page.locator('.rating-help').click();
   await modal.getByText(/Cubing Pro 自定义评级/).waitFor();
+  assert.match(await modal.innerText(), /单次 20% · 平均 25% · 全能 15%/);
   assert.match(await modal.innerText(), /30%、20%、10%/);
   assert.match(await modal.innerText(), /均分，占 40%/);
   assert.equal(await modal.locator('td').count(), 27);
@@ -251,6 +276,7 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await page.reload();
   await card.waitFor();
   await page.locator('html.dark').waitFor();
+  await assertScore();
   for (const view of [0, 1]) {
     await switcher.nth(view).click();
     const { chart, bars, viewport, width } = await page.evaluate(() => ({
@@ -260,6 +286,13 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
     }));
     assert.ok(chart <= bars);
     assert.equal(width, viewport);
+    if (view === 1) {
+      await overall.click();
+      assert.deepEqual(await modal.locator('tbody .rating-grade').allTextContents(), grades);
+      assert.ok(await modal.locator('.ant-modal-body').evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.keyboard.press('Escape');
+      await modal.waitFor({ state: 'hidden' });
+    }
     if (view === 0) {
       await axes.first().click();
       assert.equal(await modal.locator('.rating-event').count(), 11);
@@ -289,6 +322,12 @@ test('player radar switches locally, shows rating evidence and fits mobile scree
   await page.reload();
   await card.waitFor();
   assert.deepEqual((await rows.locator('.rating-grade').allTextContents()).slice(0, 5), ['A+', '—', 'F-', '—', '—']);
+  assert.equal(await overall.locator('.rating-grade').textContent(), 'D');
+  await overall.click();
+  assert.deepEqual(await modal.locator('tbody td:nth-child(3)').allTextContents(),
+    ['36.36%', '—', '27.27%', '—', '—', '9.09%', '18.18%', '9.09%']);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
   for (const [index, text] of [[3, '暂无实际尝试记录'], [4, '尚无项目积累到 6 个有效时期'], [6, '缺少锦标赛标记，暂按参赛场次评分']]) {
     await rows.nth(index).click();
     await modal.getByText(text, { exact: true }).waitFor();

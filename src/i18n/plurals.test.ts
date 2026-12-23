@@ -34,7 +34,7 @@ wca.rating.next wca.rating.top wca.rating.covered wca.rating.solved wca.rating.r
 wca.rating.recent wca.rating.career wca.rating.points wca.rating.honorPoints
 wca.rating.metricRule wca.rating.coverageRule wca.rating.stabilityRule wca.rating.improvementRule
 wca.rating.activityRule wca.rating.experienceRule wca.rating.honorsRule
-wca.customRanking.progress wca.customRanking.rankedCount wca.diyRanking.deleteConfirm
+wca.customRanking.progress wca.customRanking.rankedCount wca.diyRanking.deleteConfirm wca.diyRanking.scoring
 wca.milestone.overseasDestinationTag wca.milestone.desc.nth_competition
 wca.milestone.desc.improvement_both wca.milestone.desc.improvement_single
 wca.milestone.desc.improvement_avg wca.milestone.desc.bld_single

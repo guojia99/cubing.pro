@@ -43,6 +43,7 @@ export const pluralMessages = {
   "wca.rating.comps": ["n", ["{n} competition", "{n} competitions"], ["{n} compétition", "{n} compétitions"], ["{n} competición", "{n} competiciones"]],
   "wca.rating.events": ["n", ["{n} event", "{n} events"], ["{n} épreuve", "{n} épreuves"], ["{n} prueba", "{n} pruebas"]],
   "wca.rating.pctPoints": ["n", ["{n} percentage point", "{n} percentage points"], ["{n} point de pourcentage", "{n} points de pourcentage"], ["{n} punto porcentual", "{n} puntos porcentuales"]],
+  "wca.diyRanking.rosterCount": ["n", ["{n} competitor", "{n} competitors"], ["{n} participant", "{n} participants"], ["{n} participante", "{n} participantes"]],
   "wca.customRanking.detected": ["count", ["Found {count} WCA ID", "Found {count} WCA IDs"], ["{count} identifiant WCA trouvé", "{count} identifiants WCA trouvés"], ["Se detectó {count} ID de la WCA", "Se detectaron {count} ID de la WCA"]],
   "wca.comps.filteredByEvents": ["count", ["Filtered by {count} event", "Filtered by {count} events"], ["Filtré par {count} épreuve", "Filtré par {count} épreuves"], ["Filtrado por {count} evento", "Filtrado por {count} eventos"]],
   "wca.comps.days": ["count", ["{count} day", "{count} days"], ["Jour {count}", "Jours {count}"], ["Día {count}", "Días {count}"]],

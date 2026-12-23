@@ -16,6 +16,15 @@ const players = Array.from({ length: 125 }, (_, index) => {
   };
 });
 
+function profile(id) {
+  const member = players.find(player => player.wca_id === id);
+  const pb = { best: member.score, world_rank: member.rank === 42 ? 1 : 123, world_count: 10000 };
+  return {
+    wcaId: id, name: member.name, competition_count: 1,
+    personal_records: { "333": { single: pb, average: { ...pb, best: pb.best + 100 } } },
+  };
+}
+
 test("DIY rankings, group records, podiums, monthly trends and pagination", { timeout: 180_000 }, async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH });
   t.after(() => browser.close());
@@ -23,6 +32,9 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   page.setDefaultNavigationTimeout(90_000);
   await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
   const requests = [];
+  const playerRequests = [];
+  const ratingBatches = [];
+  let failNextBatch = false;
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -42,9 +54,34 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
       return json([{ id: "large", Description: "大榜单" }, { id: "small", Description: "小榜单" }]);
     }
 
+    if (path.startsWith("wca/player/")) {
+      const [, , id, part] = path.split("/");
+      playerRequests.push(path);
+      if (part) return route.fulfill({ headers, json: [] });
+      return route.fulfill({ headers, json: profile(id) });
+    }
     const [, , board, endpoint] = path.split("/");
     const roster = players.slice(0, board === "small" ? 42 : boardSize);
-    if (endpoint === "members") return json(roster);
+    if (endpoint === "members") {
+      // Deliberately put lower-scoring competitors first, including two in the same grade.
+      const order = [...roster.slice(0, 3).reverse(), ...roster.slice(3)];
+      return json(order.map(player => player.rank === 41 ? { ...player, sub_id: 0, name: "" } : player));
+    }
+    if (endpoint === "rating_inputs") {
+      if (board === "large") return route.fulfill({ status: 404, headers });
+      const { persons } = request.postDataJSON();
+      ratingBatches.push(persons);
+      if (failNextBatch) {
+        failNextBatch = false;
+        return route.fulfill({ status: 503, headers });
+      }
+      return json(Object.fromEntries(persons.map(id => [id, { ...profile(id), competitions: [], results: [] }])));
+    }
+    if (path === `diy_static/diy_rankings/${board}`) {
+      return json({ "333": roster.map(player => ({
+        BestPersonWCAID: player.wca_id, BestRank: player.rank, AvgPersonWCAID: player.wca_id, AvgRank: player.rank,
+      })) });
+    }
     if (endpoint === "stats") {
       return json({
         member_count: roster.length,
@@ -121,7 +158,7 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.equal(await rows.first().locator("td").first().textContent(), "118");
   assert.equal(requests.at(-1).player, player.wca_id);
 
-  const primaryTabNames = ["最佳成绩排名", "群纪录", "领奖台", "群统计", "月度走势", "更多排行"];
+  const primaryTabNames = ["最佳成绩排名", "选手名单", "群纪录", "领奖台", "群统计", "月度走势", "更多排行"];
   assert.deepEqual(await page.locator(".wca-diy-ranking").getByRole("tablist").first().getByRole("tab").allTextContents(), primaryTabNames);
   await page.getByRole("tab", { name: "更多排行", exact: true }).click();
   await waitRows(1, player.wca_id);
@@ -200,14 +237,123 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   assert.equal(requests.at(-1).player, undefined);
   await selectOption("页码", "20 条/页");
   await waitRows(20, players[0].wca_id);
-  await page.getByRole("tab", { name: "更多排行", exact: true }).click();
   await page.getByRole("tab", { name: "选手名单", exact: true }).click();
-  await waitRows(20, players[0].wca_id);
-  await page.locator(".ant-pagination-item-2").click();
-  await waitRows(20, players[20].wca_id);
-  await selectOption("页码", "100 条/页");
-  await waitRows(42, players[0].wca_id);
+  const cards = page.locator(".diy-roster-cards .player-rating-compact");
+  const toolbar = page.locator(".diy-roster > .diy-roster-toolbar");
+  const dialog = page.locator(".diy-roster-dialog");
+  const points = index => cards.nth(index).locator(".rating-shape").getAttribute("points");
+  const requestsFor = id => playerRequests.filter(path => path.includes(id)).length;
+  await cards.first().locator(".rating-shape").waitFor();
+  await cards.nth(1).locator(".rating-shape").waitFor();
+  assert.equal(await cards.count(), 20);
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await cards.first().locator(".rating-axis").count(), 8);
+  assert.equal(await cards.nth(1).locator(".rating-axis").count(), 8);
+  const [first, second] = await Promise.all([points(0), points(1)]);
+  assert.notEqual(first, second, "each competitor has their own radar before any card is clicked");
+  assert.deepEqual(ratingBatches.map(batch => batch.length), [25, 16], "the whole roster is scored before pagination");
+  assert.ok(!ratingBatches.flat().includes(players[40].wca_id));
+  assert.equal(playerRequests.length, 0);
+  const ids = async () => (await cards.locator(".diy-roster-meta").allTextContents()).map(label => label.slice(0, 10));
+  const ranks = () => cards.locator(".diy-roster-rank").allTextContents();
+  const scores = async () => (await cards.locator(".rating-points").allTextContents()).map(Number);
+  const grades = await cards.locator(".rating-overall-value .rating-grade").allTextContents();
+  assert.equal(await cards.locator("button").count(), 0, "each compact card is a single button");
+  const colors = await cards.locator(".rating-overall-value").evaluateAll(values => values.map(value => [
+    getComputedStyle(value.querySelector(".rating-points")).color, getComputedStyle(value.querySelector(".rating-grade")).color,
+  ]));
+  assert.ok(colors.every(([score, grade]) => score === grade));
+  assert.notEqual(colors[0][0], colors[1][0], "different grade bands have different score colors");
+  assert.deepEqual((await ids()).slice(0, 3), players.slice(0, 3).map(player => player.wca_id));
+  assert.deepEqual((await ranks()).slice(0, 7), ["#1", "#2", "#3", "#4", "#5", "#5", "#7"]);
+  assert.equal(grades[1], grades[2]);
+  const boardScores = await scores();
+  assert.equal(boardScores.length, 20);
+  assert.deepEqual(boardScores.slice(0, 3), [1300, 889, 843]);
+  assert.ok((await cards.locator(".rating-points").allTextContents()).every(score => /^\d+$/.test(score)));
+  assert.ok(boardScores[1] > boardScores[2], "actual points decide the order within a grade");
+  assert.deepEqual(boardScores, [...boardScores].sort((a, b) => b - a));
+  await toolbar.getByText("全世界", { exact: true }).click();
+  assert.equal((await ids())[0], players[41].wca_id, "a competitor from the final page can become the new leader");
+  assert.deepEqual((await ranks()).slice(0, 3), ["#1", "#2", "#2"]);
+  assert.notEqual(await cards.filter({ hasText: players[0].wca_id }).locator(".rating-shape").getAttribute("points"), first);
+  assert.notEqual(await cards.filter({ hasText: players[1].wca_id }).locator(".rating-shape").getAttribute("points"), second);
+  await toolbar.getByText("当前榜单", { exact: true }).click();
+  assert.equal(await points(0), first);
+  assert.equal(await points(1), second);
+  assert.deepEqual(await scores(), boardScores);
+  assert.equal(ratingBatches.length, 2, "scope changes reuse profiles and history");
 
+  const ranksForPreviousPage = (await ranks()).at(-1);
+  await page.locator(".ant-pagination-item-2").click();
+  await cards.first().filter({ hasText: players[20].wca_id }).locator(".rating-shape").waitFor();
+  assert.equal(await cards.count(), 20);
+  const pageTwoRank = (await ranks())[0];
+  assert.equal(pageTwoRank, ranksForPreviousPage, "ties span page boundaries");
+  const search = toolbar.getByRole("textbox");
+  await search.fill(players[20].wca_id.toLowerCase());
+  assert.equal(await cards.count(), 1);
+  assert.deepEqual(await ranks(), [pageTwoRank], "search preserves the roster rank");
+  assert.deepEqual(await scores(), [523]);
+  await cards.first().click();
+  await dialog.getByRole("link", { name: players[20].wca_id, exact: true }).waitFor();
+  assert.equal(await dialog.locator(".diy-roster-rank").textContent(), pageTwoRank);
+  const overall = dialog.locator(".rating-overall");
+  assert.equal(await overall.locator(".rating-points").textContent(), "523");
+  await overall.click();
+  const summary = page.locator(".player-rating-modal .rating-summary");
+  assert.match(await summary.innerText(), /加权分 523 \/ 2700/);
+  await page.keyboard.press("Escape");
+  await summary.waitFor({ state: "hidden" });
+  const single = dialog.locator('.rating-row[data-axis="single"]');
+  await single.click();
+  const rank = page.locator(".player-rating-modal .rating-event-rank");
+  await rank.waitFor();
+  assert.match(await rank.textContent(), /榜内排名 #21 \/ 42/, "search and pagination do not affect the comparison population");
+  await page.keyboard.press("Escape");
+  await rank.waitFor({ state: "hidden" });
+  await dialog.getByText("全世界", { exact: true }).click();
+  assert.equal(await dialog.locator(".diy-roster-rank").textContent(), "#2");
+  assert.equal(await dialog.getByRole("link", { name: players[20].wca_id, exact: true }).count(), 1);
+  const singleWorldPoints = await dialog.locator(".rating-shape").getAttribute("points");
+  const worldScore = await overall.locator(".rating-points").textContent();
+  assert.notEqual(worldScore, "523");
+  await single.click();
+  await rank.waitFor();
+  assert.match(await rank.textContent(), /世界排名 #123 \/ 10,000/);
+  await page.keyboard.press("Escape");
+  await rank.waitFor({ state: "hidden" });
+  await dialog.locator(".ant-modal-close").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await points(0), singleWorldPoints, "the scope chosen in details also updates the card");
+  assert.equal(await cards.first().locator(".rating-points").textContent(), worldScore);
+  assert.deepEqual(await ranks(), ["#2"]);
+  await search.clear();
+  await selectOption("页码", "100 条/页");
+  await cards.first().locator(".rating-shape").waitFor();
+  assert.equal(await cards.count(), 42);
+  assert.equal(ratingBatches.length, 2, "returning to page one uses cached rating data");
+  assert.equal((await ids()).at(-1), players[40].wca_id);
+  assert.equal(await cards.last().locator(".diy-roster-rank, .rating-points").count(), 0);
+  await search.fill(players[40].wca_id);
+  const missing = cards.filter({ hasText: "未找到选手" });
+  await missing.locator(".rating-radar").waitFor();
+  assert.deepEqual(await missing.locator(".rating-axis .rating-grade").allTextContents(), Array(8).fill("—"));
+  assert.equal(requestsFor(players[40].wca_id), 0, "unmatched IDs keep an empty radar without requesting a missing profile");
+  await missing.click();
+  await dialog.locator(".diy-roster-identity").filter({ hasText: players[40].wca_id }).waitFor();
+  assert.equal(await dialog.getByRole("link").count(), 0);
+  await dialog.locator(".ant-modal-close").click();
+  await dialog.waitFor({ state: "hidden" });
+
+  failNextBatch = true;
+  await page.goto(`${url}?board=small&tab=persons`, { waitUntil: "domcontentloaded" });
+  const warning = page.locator(".diy-roster .ant-alert");
+  await warning.getByRole("button").click();
+  await warning.waitFor({ state: "hidden" });
+  await cards.first().filter({ hasText: players[0].wca_id }).locator(".rating-shape").waitFor();
+  assert.deepEqual(ratingBatches.map(batch => batch.length), [25, 16, 25, 16, 25]);
+  assert.deepEqual(ratingBatches.at(-1), ratingBatches[2], "only the failed batch needs to be reloaded");
   await selectOption("榜单", /^大榜单$/);
   await page.getByRole("tab", { name: "最佳成绩排名" }).click();
   await waitRows(100, players[0].wca_id);
@@ -218,6 +364,18 @@ test("DIY rankings, group records, podiums, monthly trends and pagination", { ti
   await page.setViewportSize({ width: 390, height: 844 });
   await selectOption("页码", "20 条/页");
   await waitRows(20, players[0].wca_id);
+  await page.goto(`${url}?board=large&tab=persons`, { waitUntil: "domcontentloaded" });
+  await cards.first().locator(".rating-shape").waitFor();
+  assert.equal(await page.getByRole("tab", { name: "选手名单" }).getAttribute("aria-selected"), "true");
+  assert.ok(requestsFor(players[0].wca_id) >= 3, "older servers fall back to individual profiles");
+  const lastScored = cards.filter({ has: page.locator(".diy-roster-rank") }).last();
+  await lastScored.scrollIntoViewIfNeeded();
+  assert.equal(await lastScored.locator(".rating-axis").count(), 8);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390), "mobile cards fit the page");
+  await lastScored.locator(".rating-radar").click();
+  await dialog.getByRole("link", { name: players[boardSize - 1].wca_id, exact: true }).waitFor();
+  await dialog.locator(".ant-modal-close").click();
+  await dialog.waitFor({ state: "hidden" });
   await page.goto(`${url}?board=large&tab=monthly`, { waitUntil: "domcontentloaded" });
   await page.getByRole("img", { name: "月度走势", exact: true }).locator("canvas").waitFor();
   const chart = await page.getByRole("img", { name: "月度走势", exact: true }).boundingBox();

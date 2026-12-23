@@ -19,7 +19,7 @@
   display: flex;
   align-items: center;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
   text-align: center;
   min-width: 0;
 }
@@ -37,26 +37,48 @@
 .player-rating-identity .page-heading h1 { font-size: clamp(22px, 2.55cqi, 30px); }
 .player-rating-identity .page-eyebrow { font-variant-numeric: tabular-nums; }
 
-/* The same band is used for both the letters and the bar. */
-.rating-grade, .rating-row { --grade: var(--faint-foreground); }
-:is(.rating-grade, .rating-row)[data-band='SSS'] { --grade: #b47a00; }
-:is(.rating-grade, .rating-row)[data-band='SS'] { --grade: #da4830; }
-:is(.rating-grade, .rating-row)[data-band='S'] { --grade: #c56010; }
-:is(.rating-grade, .rating-row)[data-band='A'] { --grade: #8152c6; }
-:is(.rating-grade, .rating-row)[data-band='B'] { --grade: #296bc9; }
-:is(.rating-grade, .rating-row)[data-band='C'] { --grade: #008598; }
-:is(.rating-grade, .rating-row)[data-band='D'] { --grade: #248252; }
-:is(.rating-grade, .rating-row)[data-band='E'] { --grade: #56768b; }
-:is(.rating-grade, .rating-row)[data-band='F'] { --grade: #687480; }
-.dark :is(.rating-grade, .rating-row)[data-band='SSS'] { --grade: #ffd268; }
-.dark :is(.rating-grade, .rating-row)[data-band='SS'] { --grade: #ff886c; }
-.dark :is(.rating-grade, .rating-row)[data-band='S'] { --grade: #ffae61; }
-.dark :is(.rating-grade, .rating-row)[data-band='A'] { --grade: #bf9bff; }
-.dark :is(.rating-grade, .rating-row)[data-band='B'] { --grade: #79b3ff; }
-.dark :is(.rating-grade, .rating-row)[data-band='C'] { --grade: #57d0e5; }
-.dark :is(.rating-grade, .rating-row)[data-band='D'] { --grade: #68d8a0; }
-.dark :is(.rating-grade, .rating-row)[data-band='E'] { --grade: #9fbad0; }
-.dark :is(.rating-grade, .rating-row)[data-band='F'] { --grade: #afb8c3; }
+.rating-overall {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-default);
+  background: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+}
+.rating-overall-label, .rating-overall-value { display: inline-flex; align-items: center; gap: 7px; }
+.rating-overall-label { justify-content: center; flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+.rating-overall-value { white-space: nowrap; line-height: 1.1; }
+.rating-points { color: var(--grade); font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.rating-overall .rating-grade { font-size: 24px; }
+.rating-overall .anticon { color: var(--muted-foreground); font-size: 11px; }
+.rating-overall:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+/* One palette for numeric scores, letter grades and bars. */
+.rating-band { --grade: var(--faint-foreground); }
+.rating-band[data-band='SSS'] { --grade: #b47a00; }
+.rating-band[data-band='SS'] { --grade: #da4830; }
+.rating-band[data-band='S'] { --grade: #c56010; }
+.rating-band[data-band='A'] { --grade: #8152c6; }
+.rating-band[data-band='B'] { --grade: #296bc9; }
+.rating-band[data-band='C'] { --grade: #008598; }
+.rating-band[data-band='D'] { --grade: #248252; }
+.rating-band[data-band='E'] { --grade: #56768b; }
+.rating-band[data-band='F'] { --grade: #687480; }
+.dark .rating-band[data-band='SSS'] { --grade: #ffd268; }
+.dark .rating-band[data-band='SS'] { --grade: #ff886c; }
+.dark .rating-band[data-band='S'] { --grade: #ffae61; }
+.dark .rating-band[data-band='A'] { --grade: #bf9bff; }
+.dark .rating-band[data-band='B'] { --grade: #79b3ff; }
+.dark .rating-band[data-band='C'] { --grade: #57d0e5; }
+.dark .rating-band[data-band='D'] { --grade: #68d8a0; }
+.dark .rating-band[data-band='E'] { --grade: #9fbad0; }
+.dark .rating-band[data-band='F'] { --grade: #afb8c3; }
 
 .rating-grade {
   font: italic 900 19px/1.1 'Avenir Next', 'Arial Black', sans-serif;
@@ -97,11 +119,11 @@
 }
 
 .rating-help:hover { color: var(--accent); }
-:is(.rating-help, .rating-row, .rating-axis):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-:is(.rating-axis, .rating-row):is(:hover, :focus-visible) { background: var(--accent-soft); }
+:is(.rating-help, .rating-row, .rating-axis, .rating-overall):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(button.rating-axis, .rating-row):is(:hover, :focus-visible) { background: var(--accent-soft); }
 
 .rating-chart { grid-area: chart; min-width: 0; padding-block: 50px; }
-.rating-plot { position: relative; width: min(calc(100% - 132px), 246px); aspect-ratio: 1; margin: auto; }
+.rating-plot { display: block; position: relative; width: min(calc(100% - 132px), 246px); aspect-ratio: 1; margin: auto; }
 .rating-radar { display: block; width: 100%; overflow: visible; }
 .rating-radar :is(line, polygon, circle) { vector-effect: non-scaling-stroke; }
 .rating-radar line, .rating-ring { stroke: color-mix(in srgb, var(--accent) 17%, var(--border-default)); }
@@ -127,6 +149,58 @@
   white-space: nowrap;
 }
 .rating-axis .rating-grade { font-size: 21px; }
+
+.player-rating-compact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 13px 14px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  font: inherit;
+  text-align: start;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.player-rating-compact:enabled:hover { border-color: var(--accent); box-shadow: var(--shadow-card); }
+.player-rating-compact:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rating-card-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  width: 100%;
+  border-bottom: 1px solid var(--border-default);
+  padding-bottom: 10px;
+}
+.rating-card-heading .rating-overall-label {
+  grid-area: 1 / 2 / 3;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 16px;
+}
+.rating-card-heading .rating-overall-label .rating-grade { font-size: 22px; }
+.rating-card-chart {
+  --rating-label-x: 24px;
+  --rating-label-y: 21px;
+  display: grid;
+  place-items: center;
+  width: min(calc(100% - 94px), 168px);
+  aspect-ratio: 1;
+  margin: 49px auto 39px;
+}
+.rating-card-chart .rating-plot { width: 100%; }
+.rating-card-chart .rating-axis { font-size: 12px; min-height: 0; min-width: 0; gap: 1px; padding: 0; }
+.rating-card-chart:is(:lang(en), :lang(es), :lang(fr)) {
+  --rating-label-x: 34px;
+  width: min(calc(100% - 112px), 168px);
+}
+.rating-card-chart:is(:lang(en), :lang(es), :lang(fr)) .rating-axis { font-size: 10px; }
+.rating-card-chart .rating-grade { font-size: 16px; }
+.rating-card-chart .rating-shape, .rating-card-chart circle { stroke-width: 1.8; }
 
 .rating-bars {
   grid-area: bars;
@@ -197,6 +271,8 @@
 .rating-history th:first-child { text-align: left; overflow-wrap: anywhere; }
 .rating-history thead, .rating-history th span { color: var(--muted-foreground); font-weight: 400; }
 .rating-history td { white-space: nowrap; }
+.rating-breakdown .rating-grade { font-size: 16px; margin-inline-start: 4px; }
+.rating-breakdown td:last-child { color: var(--foreground); font-weight: 600; }
 .rating-championship span { overflow-wrap: anywhere; }
 .rating-championship b { margin-inline-start: auto; }
 .rating-member > span, .rating-pb > span:nth-child(2) { color: var(--muted-foreground); font-size: 13px; }
@@ -225,7 +301,12 @@
 }
 @container (max-width: 630px) {
   .player-rating-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'person' 'toolbar' 'chart' 'bars'; }
-  .player-rating-identity .ant-avatar { width: 64px !important; height: 64px !important; line-height: 64px !important; }
+  .player-rating-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; }
+  .player-rating-identity .ant-avatar { grid-row: span 2; width: 64px !important; height: 64px !important; line-height: 64px !important; }
+  .player-rating-identity .page-heading { padding: 0; }
+  .rating-overall { justify-self: start; font-size: 13px; border-radius: 9px; padding: 5px 9px; gap: 7px; }
+  .rating-overall .rating-grade { font-size: 20px; }
+  .rating-overall .rating-points { font-size: 16px; }
   .rating-chart { padding-block: 48px; }
   .rating-axis { font-size: 12px; }
   .rating-axis .rating-grade { font-size: 19px; }
@@ -240,6 +321,8 @@
   .rating-plot { width: calc(100% - 113px); }
 }
 @media (max-width: 600px) {
+  .player-rating-compact { padding-block: 10px; }
+  .rating-card-chart { max-width: 146px; margin-block: 44px 38px; }
   .rating-history { font-size: 12px; }
   .rating-history th span { display: block; }
   .wca-player-container .ant-card .ant-card-body { padding: 16px 12px; }

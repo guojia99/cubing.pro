@@ -36,7 +36,8 @@ export function useRankingData<T>(load: RankingLoader<T>) {
   }, [load, attempt]);
 
   const loading = response?.load !== load || response.attempt !== attempt;
-  return { data: response?.data, loading, failed: !loading && response.failed, retry: () => setAttempt((value) => value + 1) };
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { data: response?.data, loading, failed: !loading && response.failed, retry };
 }
 
 export type RankingPaginationControls = {

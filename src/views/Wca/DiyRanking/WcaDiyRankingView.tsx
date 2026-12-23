@@ -4,7 +4,7 @@ import "antd/dist/reset.css";
 import "../wca-ui.css";
 
 import { Flex, Stack, Text } from "@chakra-ui/react";
-import { Empty, Input, Select, Spin, Table, Tabs } from "antd";
+import { Empty, Select, Spin, Table, Tabs } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
@@ -24,13 +24,13 @@ import {
 } from "@/services/cubing-pro/statistics/diy_ranking";
 import type { KinChSorResult, StaticAPI } from "@/services/cubing-pro/statistics/typings";
 import { EventSelector, allEvents } from "@/views/GroupCompetitions/Static/EventSelector";
-import { getLocalizedCountryLabel } from "../utils/countryLabel";
 import { eventOrder, formatRoundName } from "../utils/events";
 import { resultsTimeFormat } from "../utils/wca_results";
 import { GroupRankingStats } from "./GroupRankingStats";
 import { GroupRecordHistory, GroupRecordSummary } from "./GroupRecords";
 import { GroupMonthlyTrend } from "./GroupMonthlyTrend";
 import { PodiumRankings } from "./PodiumRankings";
+import { Roster } from "./Roster";
 import {
   DEFAULT_PAGE_SIZE,
   competitionColumns,
@@ -41,17 +41,17 @@ import {
   usePagedRanking,
   useRankingData,
   useRankingEvent,
-  useRankingPagination,
   type RankingControls,
   type RankingPaginationControls,
 } from "./rankingControls";
 
 type BoardTab = "best" | "records" | "record_history" | "podiums" | "monthly" | "results" | "kinch" | "sor" | "first" | "stats" | "coverage" | "persons";
-type PrimaryTab = "best" | "records" | "podiums" | "stats" | "monthly" | "more";
+type PrimaryTab = "best" | "persons" | "records" | "podiums" | "stats" | "monthly" | "more";
 type Metric = "single" | "average" | "both";
 
 const primaryTabs: { key: PrimaryTab; messageKey: MessageKey }[] = [
   { key: "best", messageKey: "wca.diyRanking.best" },
+  { key: "persons", messageKey: "wca.diyRanking.roster" },
   { key: "records", messageKey: "wca.diyRanking.records" },
   { key: "podiums", messageKey: "wca.diyRanking.podiums" },
   { key: "stats", messageKey: "wca.diyRanking.groupStats" },
@@ -64,9 +64,8 @@ const moreTabs: { key: BoardTab; messageKey: MessageKey }[] = [
   { key: "results", messageKey: "wca.diyRanking.results" },
   { key: "coverage", messageKey: "wca.diyRanking.coverage" },
   { key: "first", messageKey: "wca.diyRanking.firstCompetition" },
-  { key: "persons", messageKey: "wca.diyRanking.roster" },
 ];
-const boardTabKeys: BoardTab[] = ["best", "records", "record_history", "podiums", "stats", "monthly", ...moreTabs.map(({ key }) => key)];
+const boardTabKeys: BoardTab[] = ["best", "persons", "records", "record_history", "podiums", "stats", "monthly", ...moreTabs.map(({ key }) => key)];
 const eventIconStyle = { fontSize: "1.2em" };
 
 function ResultRanking({ controls, scope }: { controls: RankingControls; scope: StaticAPI.DiyRankingResultsRequest["scope"] }) {
@@ -250,48 +249,6 @@ function CoverageRanking({ controls }: { controls: RankingControls }) {
             render: (_, row) => <Flex gap="2.5" wrap="wrap" minW="6rem" maxW="18rem">
               {row.events.map((event) => CubeIcon(event, event, eventIconStyle, locale))}
             </Flex>,
-          },
-        ]}
-      />
-    </Stack>
-  );
-}
-
-function Roster({ controls }: { controls: RankingControls }) {
-  const { t, locale } = useI18n();
-  const [search, setSearch] = useState("");
-  const { setPage, tablePagination } = useRankingPagination(controls);
-  const { data, loading, failed, retry } = controls.members;
-  const query = search.trim().toLowerCase();
-  const players = (data ?? []).filter((member) => member.wca_id.toLowerCase().includes(query) || member.name.toLowerCase().includes(query));
-
-  return (
-    <Stack gap="4">
-      <Input
-        aria-label={t("wca.players.placeholder")}
-        placeholder={t("wca.players.placeholder")}
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setPage(1);
-        }}
-        allowClear
-        style={{ maxWidth: 320 }}
-      />
-      {failed && <RankingLoadError retry={retry} />}
-      <Table
-        size="small"
-        rowKey="wca_id"
-        dataSource={loading || failed ? [] : players}
-        loading={loading}
-        scroll={{ x: "max-content" }}
-        pagination={tablePagination(players.length, loading)}
-        columns={[
-          ...memberColumns<StaticAPI.DiyRankingMember>(t, (row) => row.wca_id, (row) => row.name),
-          {
-            title: t("wca.players.country"),
-            key: "country",
-            render: (_, row) => getLocalizedCountryLabel(row.iso2 || row.country_id, undefined, locale) || "—",
           },
         ]}
       />

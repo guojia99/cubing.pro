@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventOrder } from '../utils/events';
-import { groups, level, maxScore, playerRating, rankScore } from './ratingScores';
+import { displayOverallBreakdown, displayOverallPoints, groups, level, maxScore, playerRating, rankScore } from './ratingScores';
 
 type Row = Parameters<typeof playerRating>[2][number];
 const pb = (world_rank: number, world_count = 10000, best = 800) => ({ world_rank, world_count, best });
@@ -13,6 +13,15 @@ const now = new Date('2025-12-31T18:00Z');
 const history = (rows: Row[]) => playerRating({}, [], rows, 0, now).overview;
 const ratings = (ranks: number[]) => playerRating(Object.fromEntries(ranks.map((rank, index) =>
   [eventOrder[index], { single: pb(rank), average: pb(rank) }])), [], [], 0, now).overview;
+
+test('overall points display in hundredths without crossing a grade boundary', () => {
+  assert.equal(displayOverallPoints({ points: 19.2468, score: 19 }), 1925);
+  assert.equal(displayOverallPoints({ points: 18.8395, score: 18 }), 1884);
+  assert.equal(displayOverallPoints({ points: 17.99999, score: 17 }), 1799);
+  assert.equal(displayOverallPoints({ points: 18, score: 18 }), 1800);
+  assert.equal(displayOverallPoints({ points: maxScore, score: maxScore }), 2700);
+  assert.equal(displayOverallPoints({ points: 0, score: 0 }), 0);
+});
 
 test('all percentile ceilings are inclusive before rounding, world #1 is always SSS+', () => {
   const grades = 'SSS+ SSS SSS- SS+ SS SS- S+ S S- A+ A A- B+ B B- C+ C C- D+ D D- E+ E E- F+ F F-'.split(' ');
@@ -152,6 +161,64 @@ function series(values: number[], days = 35) {
     average, best: 700 + i, attempts: Array(5).fill(average),
   }));
 }
+
+test('the overall grade weights all eight unrounded scores once, including an earned F-', () => {
+  const records = { '333': { single: pb(1), average: pb(750) } };
+  const { overall, overview } = playerRating(records, [], series(Array(6).fill(900)), 25, now);
+  assert.deepEqual(overall.rows.map(r => r.key), overview.map(axis => axis.key));
+  assert.deepEqual(overall.rows.map(r => r.weight), [20, 25, 15, 10, 10, 5, 10, 5]);
+  assert.equal(overall.weight, 100);
+  // One event, a flat curve, six competitions in the last year and no podiums.
+  const coverage = (27 * 0.4 + (27 * 0.3 + 17 * 0.7) * 0.6) / eventOrder.length;
+  const expected = (18.9 * 20 + 11.9 * 25 + coverage * 15 + 27 * 10 + 14 * 10 + 14 * 5 + 14 * 10 + 1 * 5) / 100;
+  assert.ok(Math.abs(overall.points - expected) < 1e-12);
+  assert.equal(overall.score, Math.floor(expected));
+  assert.equal(overall.rows[7].points, 1);
+});
+
+test('integer contributions sum to the displayed overall score even with missing dimensions', () => {
+  for (const rank of [1, 3, 25, 220, 750, 4000, 10000]) {
+    const single = { single: pb(rank) };
+    const full = { ...single, average: pb(750) };
+    for (const overall of [playerRating({ '333': single }, [], [], 0, now).overall,
+      playerRating({ '333': full }, [], series(Array(6).fill(900)), 25, now).overall]) {
+      const rows = displayOverallBreakdown(overall);
+      assert.deepEqual(rows.map(r => r.key), overall.rows.map(r => r.key));
+      assert.equal(rows.reduce((sum, r) => sum + (r.weighted ?? 0), 0), displayOverallPoints(overall));
+      rows.forEach((row, i) => {
+        const { points, weight } = overall.rows[i];
+        if (points === null) assert.equal(row.weighted, null);
+        else assert.ok(row.weighted !== null && Math.abs(row.weighted - points * weight * 100 / overall.weight) < 1);
+      });
+    }
+  }
+  const unrated = playerRating({}, [], [], 20, now).overall;
+  assert.ok(displayOverallBreakdown(unrated).every(row => row.weighted === null && row.share === null));
+});
+
+test('ungraded dimensions give up their weight and a player needs a ranked single or average', () => {
+  const single = playerRating({ '333': { single: pb(1) } }, [], [], 0, now).overall;
+  assert.equal(single.weight, 35);
+  assert.equal(single.points, (18.9 * 20 + 27 / eventOrder.length * 15) / 35);
+  assert.deepEqual(single.rows.filter(r => r.points !== null).map(r => r.key), ['single', 'coverage']);
+  const average = playerRating({ '333': { average: pb(1) } }, [], [], 0, now).overall;
+  assert.equal(average.weight, 40);
+  assert.ok(average.score > 0);
+  const missing = playerRating({ '333': { single: pb(3, 0) } }, [], [row(1, { regional_single_record: 'WR' })], 100, now);
+  assert.equal(missing.overview[7].score, maxScore);
+  assert.equal(missing.overall.score, 0);
+  assert.equal(playerRating({}, [], [], 0, now).overall.points, 0);
+});
+
+test('a perfect overall grade is possible and surplus activity and honors cannot exceed the cap', () => {
+  const records = Object.fromEntries(eventOrder.map(id => [id, { single: pb(1), average: pb(1) }]));
+  const results = series(Array.from({ length: 25 }, (_, i) => 1400 - i * 15), 15);
+  const rows = ['333', '222', '444'].flatMap(event_id => results.map(r => ({ ...r, pos: 1, event_id })));
+  const { overall } = playerRating(records, [], rows, 200, now);
+  assert.ok(overall.rows.every(r => r.points === maxScore));
+  assert.equal(overall.points, maxScore);
+  assert.equal(level(overall.score)?.grade, 'SSS+');
+});
 
 test('stability tolerates small deviations and gradual progress, clips isolated peaks and detects repeated swings', () => {
   const compare = (values: number[]) => stability([row(1, { attempts: values })]);

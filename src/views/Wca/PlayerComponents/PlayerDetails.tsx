@@ -169,19 +169,16 @@ const WCAPlayerDetails: React.FC<WCAPlayerDetailsProps> = ({ wcaProfile, wcaResu
         style={{ width: '100%', margin: '0 auto', borderRadius: 'var(--radius-card)' }}
         variant="borderless"
       >
-        <div className="player-rating-layout">
-          <div className="player-rating-identity">
-            <Avatar
-              src={wcaProfile.thumb_url}
-              alt={intl.formatMessage({ id: 'wca.playerDetails.avatarAlt' }, { name: wcaProfile.name })}
-              size={124}
-            >
-              {displayName.slice(0, 1)}
-            </Avatar>
-            <PageHeader eyebrow={wcaProfile.wcaId} title={displayName} />
-          </div>
-          <PlayerRating profile={wcaProfile} results={wcaResults} competitions={comps} />
-        </div>
+        <PlayerRating profile={wcaProfile} results={wcaResults} competitions={comps}>
+          <Avatar
+            src={wcaProfile.thumb_url}
+            alt={intl.formatMessage({ id: 'wca.playerDetails.avatarAlt' }, { name: wcaProfile.name })}
+            size={124}
+          >
+            {displayName.slice(0, 1)}
+          </Avatar>
+          <PageHeader eyebrow={wcaProfile.wcaId} title={displayName} />
+        </PlayerRating>
 
         <Divider style={{ margin: '16px 0' }} />
 

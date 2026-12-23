@@ -2,6 +2,19 @@ import { SUPPORTED_LOCALES, type Locale } from '../locales';
 
 // Columns follow SUPPORTED_LOCALES.
 const messages = {
+  'wca.rating.overall': ['综合评分', 'Overall grade', '総合評価', '綜合評分', '종합 등급', 'Note globale', 'Nota global'],
+  'wca.rating.dimension': ['维度', 'Dimension', '項目', '維度', '항목', 'Critère', 'Criterio'],
+  'wca.rating.score': ['得分', 'Score', '得点', '得分', '점수', 'Points', 'Puntos'],
+  'wca.rating.weight': ['权重', 'Weight', '比重', '權重', '가중치', 'Poids', 'Peso'],
+  'wca.rating.overallRule': [
+    '综合评分取八个维度原始分的加权平均值，乘以 100 后显示为整数，满分 2700。等级按原始均分向下取整确定。单次或平均至少要有一项可评级。缺失维度的权重按比例分给其余维度。',
+    'The overall score is the weighted mean of eight unrounded scores, multiplied by 100 and displayed as a whole number out of 2700. The grade uses the original mean rounded down. A single or average grade is required. Missing scores have their weights redistributed proportionally.',
+    '8項目の元の得点の加重平均を100倍し、2700点満点の整数で表示します。評価は元の加重平均の小数点以下を切り捨てて決めます。単発か平均の評価が必要です。データ不足の項目の比重は他の項目に比例配分します。',
+    '綜合評分按八個維度嘅原始分數計加權平均，再乘以 100 顯示為整數，滿分 2700。原始平均分向下取整決定等級。單次或平均至少要有一項有評級。缺少資料嘅項目會按比例將權重分畀其餘項目。',
+    '8개 항목의 원점수를 가중 평균한 뒤 100을 곱해 2700점 만점의 정수로 표시합니다. 등급은 원래 가중 평균의 소수점 이하를 버려 정합니다. 단일 또는 평균 등급이 필요합니다. 자료가 없는 항목의 가중치는 나머지 항목에 비례 배분합니다.',
+    'La moyenne pondérée des huit notes brutes est multipliée par 100 et affichée en points entiers sur 2700. Le grade dépend de la moyenne initiale arrondie à l’entier inférieur. Il faut une note en meilleur temps ou en moyenne. Le poids des critères sans note est réparti au prorata entre les autres.',
+    'La media ponderada de las ocho notas sin redondear se multiplica por 100 y se muestra en puntos enteros sobre 2700. El nivel se obtiene redondeando hacia abajo la media original. Se necesita una nota individual o de media. El peso de los criterios sin datos se reparte proporcionalmente entre los demás.',
+  ],
   'wca.rating.overview': ['综合能力', 'Overview', '総合力', '綜合能力', '종합 능력', 'Profil', 'Perfil'],
   'wca.rating.groups': ['项目分组', 'Event groups', '種目別', '項目分組', '종목별', 'Groupes', 'Grupos'],
   'wca.rating.rules': ['评级规则', 'Rating guide', '評価基準', '評級規則', '평가 기준', 'Barème', 'Criterios'],
@@ -36,6 +49,16 @@ const messages = {
   'wca.rating.highest': ['已达最高等级', 'Highest grade reached', '最高評価に到達', '已達最高等級', '최고 등급 달성', 'Note maximale atteinte', 'Nivel máximo alcanzado'],
   'wca.rating.next': ['升至 {grade} 还需 {gap}', 'To reach {grade} · {gap} more', '{grade} まであと {gap}', '升至 {grade} 仲差 {gap}', '{grade}까지 {gap} 더 필요', 'Pour {grade} · encore {gap}', 'Para {grade} faltan {gap}'],
   'wca.rating.moreEvents': ['升级还需要更多项目达到评分条件', 'More eligible events are needed to advance', '次の評価には対象種目を増やす必要があります', '升級仲需要更多項目符合評分條件', '등급을 올리려면 평가 가능한 종목을 늘려야 합니다', 'Il faut plus d’épreuves admissibles pour progresser', 'Para subir de nivel se necesitan más pruebas válidas'],
+  'wca.rating.board': ['榜内排名', 'Board rank', 'リスト内順位', '榜內排名', '명단 내 순위', 'Rang dans le groupe', 'Puesto en el grupo'],
+  'wca.rating.boardRankRule': [
+    '按当前榜单的完整名单计算，搜索和翻页不影响排名。每个项目的单次、平均分别用榜内名次除以该项有成绩的人数，比例越小，得分越高。并列选手同名次，榜内第一评为 SSS+。',
+    'Each event uses the full roster, regardless of search or page. Divide the board rank by the number with a valid result, separately for singles and averages. A lower percentage scores higher. Ties share a rank and first place earns SSS+.',
+    '検索やページにかかわらず、リスト全体が対象です。各種目の単発と平均ごとに、リスト内順位を有効記録のある人数で割ります。割合が小さいほど高得点で、同記録は同順位、1位はSSS+です。',
+    '按目前榜單嘅完整名單計，搜尋同轉頁唔影響名次。各項單次同平均分開用榜內名次除以有成績嘅人數，比例越細分數越高。同成績排同一名，第一名評為 SSS+。',
+    '검색이나 페이지와 관계없이 전체 명단을 사용합니다. 종목별 단일과 평균 순위를 각각 유효 기록 보유자 수로 나눕니다. 비율이 낮을수록 점수가 높습니다. 동점은 같은 순위이며 1위는 SSS+입니다.',
+    'Le calcul inclut tout le groupe, quels que soient la recherche et la page. Pour chaque épreuve, le rang est divisé par le nombre de résultats valides, séparément pour le meilleur résultat et la moyenne. Plus ce ratio est faible, meilleure est la note. Les ex æquo ont le même rang et la première place vaut SSS+.',
+    'Se usa la lista completa, sin importar la búsqueda ni la página. En cada prueba se divide el puesto entre el número de personas con marca válida, por separado para la marca individual y la media. Un porcentaje menor da más puntos. Los empates comparten puesto y el primer lugar recibe SSS+.',
+  ],
   'wca.rating.world': ['世界排名', 'World rank', '世界順位', '世界排名', '세계 순위', 'Rang mondial', 'Puesto mundial'],
   'wca.rating.top': ['前 {pct}', 'Top {pct}', '上位 {pct}', '前 {pct}', '상위 {pct}', 'Top {pct}', 'Top {pct}'],
   'wca.rating.covered': ['已达成 {n}/{total} 项', 'Events with PBs · {n}/{total}', '記録あり {n}/{total} 種目', '已達成 {n}/{total} 項', '기록 보유 종목 {n}/{total}', 'Épreuves disputées · {n}/{total}', 'Pruebas con marca · {n}/{total}'],

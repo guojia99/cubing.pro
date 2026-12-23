@@ -25,36 +25,39 @@ export async function GetPlayerRankTimers(personID: string): Promise<StaticWithT
 
 
 // --------- 改造后的函数 ---------
-export async function getWCAPersonProfile(wcaID: string): Promise<WcaProfile> {
+export async function getWCAPersonProfile(wcaID: string, signal?: AbortSignal): Promise<WcaProfile> {
   if (wcaID.length !== 10) throw new ClientMessageError('shared.error.wcaId');
   const response = await Request.get<WcaProfile>(
     `/wca/player/${wcaID}`,
     {
       headers: AuthHeader(),
+      signal,
     },
   );
 
   return response.data
 }
 
-export async function getWCAPersonCompetitions(wcaID: string): Promise<WCACompetition[]> {
+export async function getWCAPersonCompetitions(wcaID: string, signal?: AbortSignal): Promise<WCACompetition[]> {
   if (wcaID.length !== 10) throw new ClientMessageError('shared.error.wcaId');
   const response = await Request.get<WCACompetition[]>(
     `/wca/player/${wcaID}/competitions`,
     {
       headers: AuthHeader(),
+      signal,
     },
   );
 
   return response.data
 }
 
-export async function getWCAPersonResults(wcaID: string): Promise<WCAResult[]> {
+export async function getWCAPersonResults(wcaID: string, signal?: AbortSignal): Promise<WCAResult[]> {
   if (wcaID.length !== 10) throw new ClientMessageError('shared.error.wcaId');
   const response = await Request.get<WCAResult[]>(
     `/wca/player/${wcaID}/results`,
     {
       headers: AuthHeader(),
+      signal,
     },
   );
   return response.data
