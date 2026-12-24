@@ -1,12 +1,8 @@
 import type { AlgItem } from "@/services/cubing-pro/algs/algs";
 import type { CspParity } from "@/services/cubing-pro/algs/csp";
 import { LOCAL_PRACTICE_CUBE, type FormulaPracticeConfig } from "@/services/cubing-pro/algs/formulaPracticeConfig";
-import {
-  appendFormulaPracticeRecord, clearFormulaPracticeHistory, createPracticeSession,
-} from "@/services/cubing-pro/algs/formulaPracticeHistory";
 import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
-import { PracticeTimer } from "@/views/Algs/components/formulaPracticeTimer";
 import { cspLayers, CUSTOM_NAME_LIMIT, type CspCustomNames } from "./caseNames";
 
 export const CSP_SCOPE = [LOCAL_PRACTICE_CUBE, "CSP"] as const;
@@ -172,13 +168,4 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     scramblePreviewScale: validScale ? scale : DEFAULT_SETTINGS.scramblePreviewScale,
     showParity: data.showParity !== false,
   };
-}
-
-export function createCspTimer() {
-  return new PracticeTimer({
-    now: () => performance.now(), random: Math.random, weight: () => 1,
-    create: () => createPracticeSession(...CSP_SCOPE, { mode: "random", selectedFormulas: [] }),
-    append: (_, sessionId, input) => appendFormulaPracticeRecord(...CSP_SCOPE, sessionId, input),
-    clear: () => clearFormulaPracticeHistory(...CSP_SCOPE),
-  });
 }

@@ -1,0 +1,122 @@
+import { Box, Button, Card, Checkbox, Flex, Input, SimpleGrid, Text } from "@chakra-ui/react";
+import { useState } from "react";
+import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { useI18n } from "@/contexts/I18nProvider";
+import CaseSwitch from "../Sq1Practice/CaseSwitch";
+import PblDiagram from "./PblDiagram";
+import { LAYERS, type PblItem, type PblSettings } from "./practice";
+
+const PAGE_SIZE = 24;
+
+export default function PblCaseSelection({ items, settings, selected, colors, onChange, onPreview, onDone, disabled }: {
+  items: PblItem[];
+  settings: PblSettings;
+  selected: Set<string>;
+  colors: Record<string, string>;
+  onChange: (patch: Partial<PblSettings>) => void;
+  onPreview: (item: PblItem) => void;
+  onDone: () => void;
+  disabled: boolean;
+}) {
+  const { t, tf } = useI18n();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const { by, layer, view } = settings;
+  const family = LAYERS.P.includes(layer) ? "P" : "nP";
+  const query = search.toLowerCase().replace(/\s/g, "");
+  const matches = items.filter(item => query ? item.id.toLowerCase().includes(query) : item[by] === layer);
+  const pages = Math.ceil(matches.length / PAGE_SIZE);
+  const counts = new Map<string, number>();
+  for (const item of items) if (selected.has(item.id)) counts.set(item[by], (counts.get(item[by]) ?? 0) + 1);
+  const groupSelected = matches.every(item => selected.has(item.id));
+  const toggle = (targets: PblItem[], invert = false) => {
+    const next = new Set(selected);
+    const clear = targets.every(item => next.has(item.id));
+    for (const { id } of targets) {
+      if (invert ? next.has(id) : clear) next.delete(id);
+      else next.add(id);
+    }
+    onChange({ selectedIds: [...next] });
+  };
+  const swapped = new Set([...selected].map(id => id.split("/").reverse().join("/")));
+  const browse = (patch: Partial<PblSettings>) => {
+    setSearch("");
+    setPage(0);
+    onChange(patch);
+  };
+  return <Card.Root id="pbl-cases" variant="outline" borderRadius="xl" minW="0" inert={disabled} scrollMarginTop="20">
+    <Card.Header gap="4" p={{ base: "3", md: "5" }}>
+      <Flex align="center" justify="space-between" wrap="wrap" gap="2">
+        <Box>
+          <Text fontSize="lg" fontWeight="semibold">{t("csp.practice.chooseCases")}</Text>
+          <Text fontSize="sm" color="fg.muted" aria-live="polite">{tf("csp.practice.selected", { count: selected.size, total: items.length })}</Text>
+        </Box>
+        <Flex gap="2" wrap="wrap">
+          <Button size="sm" variant="outline" disabled={selected.size === items.length} onClick={() => toggle(items)}>{t("csp.practice.selectAll")}</Button>
+          <Button size="sm" variant="outline" disabled={!selected.size} onClick={() => onChange({ selectedIds: [] })}>{t("csp.practice.selectNone")}</Button>
+          <Button size="sm" variant="outline" disabled={[...swapped].every(id => selected.has(id))}
+            onClick={() => onChange({ selectedIds: [...new Set([...selected, ...swapped])] })}>{t("pbl.practice.addReverse")}</Button>
+        </Flex>
+      </Flex>
+      <SimpleGrid columns={{ base: 1, md: 3 }} w="full" maxW="56rem" mx="auto" gap={{ base: "1", md: "4" }}>
+        <CaseSwitch<PblSettings["by"]> label={t("csp.practice.classification")} value={by} onChange={by => browse({ by })}
+          options={[{ value: "top", label: t("pbl.practice.byTop") }, { value: "bottom", label: t("pbl.practice.byBottom") }]} />
+        <CaseSwitch<keyof typeof LAYERS> label={t("pbl.practice.layerParity")} value={family} onChange={key => browse({ layer: LAYERS[key][0] })}
+          options={[{ value: "nP", label: t("pbl.practice.even") }, { value: "P", label: t("pbl.practice.odd") }]} />
+        <CaseSwitch<PblSettings["view"]> label={t("pbl.practice.view")} value={view} onChange={view => onChange({ view })}
+          options={[{ value: "flat", label: t("pbl.practice.flat") }, { value: "3d", label: t("pbl.practice.threeD") }]} />
+      </SimpleGrid>
+      <SimpleGrid templateColumns={{ base: "repeat(auto-fill, minmax(3.75rem, 1fr))", lg: "repeat(11, minmax(0, 1fr))" }} gap="1.5" w="full" maxW="64rem" mx="auto">
+        {LAYERS[family].map(key => {
+          const pressed = !query && key === layer;
+          const count = counts.get(key) ?? 0;
+          return <Button key={key} aria-pressed={pressed} size="sm" px="1" gap="1" minW={0} fontSize="sm"
+            color={pressed ? "brand.contrast" : undefined}
+            variant={pressed ? "solid" : count ? "subtle" : "outline"} colorPalette={pressed || count ? "brand" : "gray"}
+            onClick={() => browse({ layer: key })}>
+            {key}<Text as="span" fontSize="2xs" fontWeight="normal" color="inherit">{count}/{key === "-" ? 21 : 22}</Text>
+          </Button>;
+        })}
+      </SimpleGrid>
+      <Flex align="center" justify="center" wrap="wrap" gap="2">
+        <Input type="search" w={{ base: "full", sm: "16rem" }} size="sm" borderRadius="md" value={search}
+          aria-label={t("pbl.practice.search")} placeholder={t("pbl.practice.search")} onChange={event => { setPage(0); setSearch(event.target.value); }} />
+        <Button size="sm" variant="outline" disabled={!matches.length} onClick={() => toggle(matches)}>
+          {t(groupSelected && matches.length ? "pbl.practice.clearGroup" : "pbl.practice.selectGroup")} ({matches.length})
+        </Button>
+        <Button size="sm" variant="outline" disabled={!matches.length} onClick={() => toggle(matches, true)}>{t("csp.practice.invertSelection")}</Button>
+        {pages > 1 && <Flex align="center" gap="2" fontSize="sm">
+          <Button size="xs" variant="ghost" disabled={page === 0} aria-label={t("algs.practice.previousPage")} onClick={() => setPage(page - 1)}><LuChevronLeft /></Button>
+          {page + 1} / {pages}
+          <Button size="xs" variant="ghost" disabled={page + 1 === pages} aria-label={t("algs.practice.nextPage")} onClick={() => setPage(page + 1)}><LuChevronRight /></Button>
+        </Flex>}
+      </Flex>
+      <Text textAlign="center" color="fg.muted" fontSize="xs">{t("pbl.practice.hint")}</Text>
+    </Card.Header>
+    <Box>
+      <Card.Body pt="0" px={{ base: "3", md: "5" }}>
+        {!matches.length && <Text color="fg.muted" textAlign="center">{t("csp.practice.noMatches")}</Text>}
+        <SimpleGrid columns={{ base: 2, sm: 3, md: 4, lg: 5, xl: 6 }} gap={{ base: "2", md: "3" }}>
+          {matches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(item => {
+            const checked = selected.has(item.id);
+            return <Box key={item.id} minW={0} borderWidth="1px" borderRadius="lg" textAlign="center"
+              borderColor={checked ? "brand.solid" : "border"} bg={checked ? "brand.subtle" : "bg.elevated"} _hover={{ borderColor: "brand.solid" }}>
+              <Checkbox.Root checked={checked} onCheckedChange={() => toggle([item])} w="full" cursor="pointer" colorPalette="brand"
+                display="flex" flexDirection="column" p="2" pb="0" alignItems="center">
+                <Checkbox.HiddenInput />
+                <Flex gap="2" align="center"><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                  <Checkbox.Label fontWeight="semibold">{item.id}</Checkbox.Label></Flex>
+                <PblDiagram scramble={item.alg.scrambles[0]} view={view} colors={colors} />
+              </Checkbox.Root>
+              <Button size="xs" variant="ghost" colorPalette="brand" mb="1" onClick={() => onPreview(item)}>{t("csp.practice.viewFormula")}</Button>
+            </Box>;
+          })}
+        </SimpleGrid>
+      </Card.Body>
+      <Card.Footer position="sticky" bottom="0" zIndex="1" bg="bg.panel" borderTopWidth="1px" borderBottomRadius="xl" py="3" px="4" justifyContent="space-between">
+        <Text fontSize="sm" color="fg.muted">{tf("csp.practice.selected", { count: selected.size, total: items.length })}</Text>
+        <Button colorPalette="brand" color="brand.contrast" size="sm" onClick={onDone}>{t("csp.practice.done")}</Button>
+      </Card.Footer>
+    </Box>
+  </Card.Root>;
+}

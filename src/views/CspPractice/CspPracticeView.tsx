@@ -1,6 +1,8 @@
 "use client";
 
-import { Box, Heading, VStack, useBreakpointValue } from "@chakra-ui/react";
+import Link from "next/link";
+import { LuArrowRight } from "react-icons/lu";
+import { Box, Button, Flex, Heading, VStack, useBreakpointValue } from "@chakra-ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 
 import { toaster } from "@/components/ui/toaster";
@@ -11,15 +13,16 @@ import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import { cspPracticeKey } from "@/services/cubing-pro/algs/cspCatalog";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
-import { matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
+import { compareCspShapes, matchesCspName, translateCspCaseName, translateCspCaseVariant } from "@/views/CspPractice/caseNames";
 
 import type { CspScrambleRequest } from "./scramble";
 
 import CspCaseSelection from "./CspCaseSelection";
 import CspNameEditor from "./CspNameEditor";
+import { createSq1Timer } from "../Sq1Practice/timer";
 import CspTrainer from "./CspTrainer";
 import {
-  cloudSettings, createCspTimer, CSP_SCOPE, DEFAULT_SETTINGS, filterPracticeItems, parseSettings, rememberCloudSync, SETTINGS_KEY,
+  cloudSettings, CSP_SCOPE, DEFAULT_SETTINGS, filterPracticeItems, parseSettings, rememberCloudSync, SETTINGS_KEY,
   type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus,
 } from "./practice";
 
@@ -93,7 +96,7 @@ export function CspPracticeView() {
     setSyncOnEntry(false);
     setEditingNames(true);
   };
-  const [timer] = useState(createCspTimer);
+  const [timer] = useState(() => createSq1Timer(CSP_SCOPE));
   const locked = useSyncExternalStore(timer.subscribe, () => timer.isBlocked(), () => false);
   const [levels, setLevels] = useState<Record<string, ProficiencyLevel>>({});
   const [loading, setLoading] = useState(true);
@@ -191,7 +194,7 @@ export function CspPracticeView() {
     [practiceItems],
   );
   const shapeGroups = useMemo(
-    () => groupItems(practiceItems, (item) => item.shapeName).sort((a, b) => a.name.localeCompare(b.name)),
+    () => groupItems(practiceItems, (item) => item.shapeName).sort((a, b) => compareCspShapes(a.name, b.name)),
     [practiceItems],
   );
   const displayCaseName = useCallback((name: string, variant = "") => {
@@ -285,7 +288,12 @@ export function CspPracticeView() {
 
   return (
     <VStack align="stretch" gap="4" minW={0}>
-      <Heading as="h1" size={{ base: "xl", md: "2xl" }}>{t("csp.practice.title")}</Heading>
+      <Flex align="center" justify="space-between" wrap="wrap" gap="2">
+        <Heading as="h1" size={{ base: "xl", md: "2xl" }}>{t("csp.practice.title")}</Heading>
+        <Button asChild size="sm" colorPalette="brand" variant="ghost">
+          <Link href="/tools/pbl-practice/">{t("shell.route.tool-pbl-practice")}<LuArrowRight /></Link>
+        </Button>
+      </Flex>
 
       <CspTrainer
         timer={timer} items={items} settings={settings} levels={levels} rate={rate}

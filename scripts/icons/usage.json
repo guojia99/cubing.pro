@@ -276,6 +276,11 @@
       "path": "/tools/csp-practice"
     },
     {
+      "id": "tool-pbl-practice",
+      "name": "SQ1 PBL练习器",
+      "path": "/tools/pbl-practice"
+    },
+    {
       "id": "tool-two-solver",
       "name": "二阶求解器",
       "path": "/tools/solver/222"
@@ -448,6 +453,10 @@
     {
       "key": "shell.route.tool-csp-practice",
       "path": "/tools/csp-practice"
+    },
+    {
+      "key": "shell.route.tool-pbl-practice",
+      "path": "/tools/pbl-practice"
     },
     {
       "key": "nav.tools.twoSolver",
@@ -957,16 +966,6 @@
       ]
     },
     {
-      "file": "views/CspPractice/CspHistory.tsx",
-      "lib": "react-icons/lu",
-      "names": [
-        "LuCalculator",
-        "LuChevronLeft",
-        "LuChevronRight",
-        "LuTrash2"
-      ]
-    },
-    {
       "file": "views/CspPractice/CspLayerFilter.tsx",
       "lib": "react-icons/lu",
       "names": [
@@ -980,6 +979,13 @@
       "lib": "react-icons/lu",
       "names": [
         "LuRotateCcw"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspPracticeView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowRight"
       ]
     },
     {
@@ -1099,6 +1105,36 @@
       "names": [
         "BorderOutlined",
         "CheckSquareOutlined"
+      ]
+    },
+    {
+      "file": "views/PblPractice/PblCaseSelection.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronLeft",
+        "LuChevronRight"
+      ]
+    },
+    {
+      "file": "views/PblPractice/PblPracticeView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowRight",
+        "LuEye",
+        "LuHistory",
+        "LuListFilter",
+        "LuRefreshCw",
+        "LuShuffle",
+        "LuSlidersHorizontal"
+      ]
+    },
+    {
+      "file": "views/Sq1Practice/Sq1History.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronLeft",
+        "LuChevronRight",
+        "LuTrash2"
       ]
     },
     {
@@ -1311,10 +1347,26 @@
       ]
     },
     {
+      "file": "views/Wca/Summary/MusicPicker.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCircleHelp",
+        "LuExternalLink",
+        "LuMusic2",
+        "LuUpload",
+        "LuX"
+      ]
+    },
+    {
       "file": "views/Wca/Summary/PeerChart.tsx",
       "lib": "react-icons/lu",
       "names": [
-        "LuChevronDown"
+        "LuBox",
+        "LuChevronDown",
+        "LuOrbit",
+        "LuPause",
+        "LuPlay",
+        "LuSparkles"
       ]
     },
     {
@@ -1342,7 +1394,9 @@
         "LuFilm",
         "LuImageDown",
         "LuMapPin",
+        "LuMonitor",
         "LuRotateCcw",
+        "LuSmartphone",
         "LuUsersRound"
       ]
     },
@@ -1353,6 +1407,14 @@
         "AppstoreOutlined",
         "ReloadOutlined",
         "TableOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/WcaPlayersSearchView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuSearch",
+        "LuSearchX"
       ]
     },
     {
@@ -1376,6 +1438,13 @@
       "names": [
         "FiArrowUpRight",
         "FiTool"
+      ]
+    },
+    {
+      "file": "views/Welcome/WelcomePageView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuLayers"
       ]
     },
     {

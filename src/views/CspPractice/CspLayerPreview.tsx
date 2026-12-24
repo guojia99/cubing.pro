@@ -1,6 +1,6 @@
 import { Box } from "@chakra-ui/react";
 import { renderSq1ScrambleSvg, SQ1_FACE_KEYS } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
-import { cspLayers } from "./caseNames";
+import { compareCspLayers, cspLayers } from "./caseNames";
 import type { CspPracticeItem } from "./practice";
 
 const white = Object.fromEntries(SQ1_FACE_KEYS.map(face => [face, "#fff"]));
@@ -22,10 +22,10 @@ export function layerPreviews(items: CspPracticeItem[]) {
       if (!layers.has(id)) layers.set(id, { image, position: index ? "right" : "left" });
     });
   }
-  return [...layers].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
+  return [...layers].sort(([a], [b]) => compareCspLayers(a, b));
 }
 
 export function CspLayerPreview({ image, position, small }: { image: string; position: string; small?: boolean }) {
-  return <Box as="span" aria-hidden boxSize={small ? "8" : "14"} flexShrink={0} bgRepeat="no-repeat" bgSize="auto 100%"
+  return <Box as="span" aria-hidden boxSize={small ? "12" : "16"} flexShrink={0} bgRepeat="no-repeat" bgSize="auto 100%"
     style={{ backgroundImage: image, backgroundPosition: position }} />;
 }

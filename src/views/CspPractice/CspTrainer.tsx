@@ -14,15 +14,28 @@ import PracticeProficiency from "@/views/Algs/components/PracticeProficiency";
 import PracticeTimerPanel from "@/views/Algs/components/PracticeTimerPanel";
 import { DEFAULT_SQ1_COLORS, renderSq1Svg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
 import { usePracticeFullscreen } from "@/views/Algs/components/usePracticeFullscreen";
-import CspHistory, { Averages, useCspRecords } from "./CspHistory";
+import Sq1History, { Averages, useSq1Records } from "../Sq1Practice/Sq1History";
 import CspOptions from "./CspOptions";
 import CspProficiencyStats from "./CspProficiencyStats";
 import CspTracePanel from "./CspTracePanel";
 import { CSP_SCOPE, type CspPracticeItem, type CspSettings, type PracticeQuestion, type ScrambleStatus } from "./practice";
 import { answersForGrip, useCspSolutions } from "./useCspSolutions";
-import ScrambleText from "./ScrambleText";
+import ScrambleText from "../Sq1Practice/ScrambleText";
 import "@/views/Algs/components/formulaPracticeModal.css";
 import "./cspTrainer.css";
+
+function RecordTrace({ scramble }: { scramble: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const state = scramble.trim() && playCspMoves(scramble);
+  if (!state) return null;
+  return <>
+    <Button size="xs" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <LuCalculator />{t("csp.trace.title")}
+    </Button>
+    {open && <CspTracePanel state={state} />}
+  </>;
+}
 
 const solvedPreview = playCspMoves("");
 
@@ -68,7 +81,7 @@ export default function CspTrainer({
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const selectionButtonRef = useRef<HTMLButtonElement>(null);
-  const history = useCspRecords(state.revision);
+  const history = useSq1Records(CSP_SCOPE, state.revision);
   const records = history.data?.records ?? [];
   const last = records[0];
   const canDraw = selectedItems.length > 0;
@@ -300,7 +313,9 @@ export default function CspTrainer({
               {dialog === "cases" && caseSelection}
               {dialog === "proficiency" && <CspProficiencyStats items={items} selectedItems={selectedItems} levels={levels}
                 rate={rate} displayCaseName={displayCaseName} />}
-              {dialog === "history" && <CspHistory history={history} name={name} levels={levels} rate={rate}
+              {dialog === "history" && <Sq1History history={history} name={name} hint={t("csp.practice.localOnly")}
+                detail={record => <RecordTrace scramble={record.scramble} />}
+                rating={record => <PracticeProficiency value={levels[record.formulaKey]} onChange={level => rate(record.formulaKey, level)} />}
                 onRemove={id => { if (!id || id === state.lastRecord?.id) timer.navigate(0); }} />}
               {dialog === "trace" && question && scrambleState && <VStack gap="2" fontSize="sm">
                 <ScrambleText scramble={question.scramble} />

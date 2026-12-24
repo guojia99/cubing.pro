@@ -2,6 +2,21 @@ import type { Locale } from "../locales";
 
 // Columns: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
+  "pbl.practice.loadError": ["PBL 题库加载失败，请重试。", "Could not load PBL cases. Please retry.", "PBL の読み込みに失敗しました。再試行してください。", "載入 PBL 題庫失敗，請重試。", "PBL을 불러오지 못했습니다. 다시 시도하세요.", "Chargement des cas PBL impossible. Réessayez.", "Error al cargar los casos PBL. Inténtalo de nuevo."],
+  "pbl.practice.byTop": ["按顶层", "By top", "上段別", "按頂層", "윗층별", "Par le haut", "Por arriba"],
+  "pbl.practice.byBottom": ["按底层", "By bottom", "下段別", "按底層", "아랫층별", "Par le bas", "Por abajo"],
+  "pbl.practice.view": ["图示", "Diagrams", "表示", "圖示", "그림", "Schémas", "Diagramas"],
+  "pbl.practice.flat": ["上下图", "Top & bottom", "上下図", "上下圖", "위아래", "Haut et bas", "Arriba y abajo"],
+  "pbl.practice.threeD": ["3D", "3D", "3D", "3D", "3D", "3D", "3D"],
+  "pbl.practice.even": ["偶数 · nP", "Even · nP", "偶数 · nP", "偶數 · nP", "짝수 · nP", "Paire · nP", "Par · nP"],
+  "pbl.practice.odd": ["奇数 · P", "Odd · P", "奇数 · P", "奇數 · P", "홀수 · P", "Impaire · P", "Impar · P"],
+  "pbl.practice.layerParity": ["单层奇偶性", "Layer parity", "各段のパリティ", "單層奇偶性", "층 패리티", "Parité de la couche", "Paridad de capa"],
+  "pbl.practice.search": ["搜索全部组合，如 Aa/Jb", "Search all cases, e.g. Aa/Jb", "全ケースを検索（例 Aa/Jb）", "搜尋全部組合，如 Aa/Jb", "모든 조합 검색 (예 Aa/Jb)", "Chercher un cas, ex. Aa/Jb", "Buscar combinaciones, p. ej. Aa/Jb"],
+  "pbl.practice.hint": ["仅练习无特组合，顶层和底层奇偶性相同。顶层 / 底层中的 - 表示已复原。切换分组会保留已选题目。", "Both layers have the same parity. Cases show top / bottom, with a dash for a solved layer. Selections carry across groups.", "上下段のパリティが一致するケースのみ。上段 / 下段の - は完成済み。グループを切り替えても選択を保持します。", "只練習上下層奇偶性相同嘅組合。頂層 / 底層入面嘅 - 代表已復原。切換分組會保留已選題目。", "두 층의 패리티가 같은 경우만 연습합니다. 윗층 / 아랫층에서 - 는 완성된 층입니다. 그룹을 바꿔도 선택이 유지됩니다.", "Les deux couches ont la même parité. Haut / bas. Un tiret indique une couche résolue. La sélection est conservée entre les groupes.", "Ambas capas tienen la misma paridad. Arriba / abajo. El guion indica una capa resuelta. La selección se conserva al cambiar de grupo."],
+  "pbl.practice.selectGroup": ["选中本组", "Select group", "グループを選択", "揀選本組", "그룹 선택", "Choisir le groupe", "Elegir grupo"],
+  "pbl.practice.clearGroup": ["取消本组", "Clear group", "グループを解除", "取消本組", "그룹 해제", "Désélectionner le groupe", "Quitar grupo"],
+  "pbl.practice.addReverse": ["追加上下互换", "Add swapped cases", "上下逆も追加", "加入上下對調", "위아래 바꿔 추가", "Ajouter les cas inversés", "Añadir casos invertidos"],
+  "pbl.practice.cloudHint": ["选题、设置和成绩自动保存在本机。上传会替换云端 PBL 备份，下载会恢复设置并合并成绩。", "Cases, settings and times are saved locally. Upload replaces the PBL backup. Download restores settings and merges times.", "ケース、設定、記録は端末に自動保存されます。アップロードで PBL のバックアップを上書きし、ダウンロードで設定を復元して記録を統合します。", "選題、設定同成績自動儲存喺本機。上載會取代雲端 PBL 備份，下載會還原設定同合併成績。", "선택, 설정, 기록은 기기에 자동 저장됩니다. 업로드하면 PBL 백업을 대체하고 다운로드하면 설정을 복원하고 기록을 병합합니다.", "La sélection, les réglages et les temps sont conservés ici. L’envoi remplace la sauvegarde PBL. Le téléchargement restaure les réglages et fusionne les temps.", "La selección, los ajustes y los tiempos se guardan en el dispositivo. Al subir se sustituye la copia PBL. Al descargar se restauran los ajustes y se combinan los tiempos."],
   "csp.practice.choosePreferred": ["设为首选", "Set as preferred", "優先に設定", "設為首選", "기본으로 설정", "Définir par défaut", "Marcar como preferido"],
   "csp.practice.preferred": ["首选公式", "Preferred", "優先手順", "首選公式", "기본 공식", "Préféré", "Preferido"],
   "csp.practice.alternatives": ["其他公式（{count}）", "Other solutions ({count})", "他の手順（{count}）", "其他公式（{count}）", "다른 공식 ({count})", "Autres solutions ({count})", "Otras soluciones ({count})"],
