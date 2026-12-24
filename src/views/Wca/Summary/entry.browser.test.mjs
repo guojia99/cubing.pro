@@ -402,6 +402,141 @@ test("the cover gently moves without starting the solve, and changing groups cle
   assert.deepEqual(requests, [other]);
 });
 
+// Mono, signed 16-bit silence at 8 kHz exercises both resampling and channel conversion.
+function silentWav(name, seconds) {
+  const size = Math.round(8000 * seconds) * 2, buffer = Buffer.alloc(44 + size);
+  buffer.write("RIFF"); buffer.writeUInt32LE(size + 36, 4);
+  buffer.write("WAVEfmt ", 8); buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20); buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(8000, 24); buffer.writeUInt32LE(16000, 28);
+  buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36); buffer.writeUInt32LE(size, 40);
+  return { name, mimeType: "audio/wav", buffer };
+}
+
+test("local audio survives period changes, cancelled or invalid replacements and is removed on request", async (t) => {
+  const { page } = await setup(t, undefined, 320, oneCompetition());
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const picker = page.getByRole("combobox", { name: "视频配乐" });
+  const local = picker.locator('option[value="local"]');
+  const input = page.locator('.recap-music input[type="file"]');
+  const error = page.locator('.recap-music [role="alert"]');
+  const requests = [];
+  page.on("request", r => {
+    if (r.method() === "POST" || r.method() === "PUT" || r.url().includes("/audio/summary/")) requests.push(r.url());
+  });
+  const chooseFile = async (buttonName, files) => {
+    const dialog = page.waitForEvent("filechooser");
+    await button(buttonName).click();
+    await (await dialog).setFiles(files);
+  };
+  const track = silentWav("一段文件名很长的本地音乐-2025-1234567890.wav", 0.225);
+  await chooseFile("上传音乐", track);
+  assert.equal(await local.textContent(), track.name);
+  assert.equal(await picker.inputValue(), "local");
+  assert.equal(await input.inputValue(), "");
+  assert.ok(await page.locator(".recap-music").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.getByText("近 3 年", { exact: true }).click();
+  await page.waitForURL(/span=3/);
+  assert.equal(await picker.inputValue(), "local");
+  await chooseFile("更换音乐", []);
+  assert.equal(await local.textContent(), track.name);
+  await input.setInputFiles({ ...track, buffer: Buffer.from("broken") });
+  await error.filter({ hasText: "无法读取音频" }).waitFor();
+  await input.setInputFiles(silentWav("too-long.wav", 601));
+  await error.filter({ hasText: "10 分钟" }).waitFor();
+  assert.equal(await local.textContent(), track.name);
+  assert.equal(await picker.inputValue(), "local");
+  await picker.selectOption("joy");
+  await error.waitFor({ state: "hidden" });
+  await picker.selectOption("local");
+  await input.setInputFiles(silentWav("replacement.wav", 0.5));
+  await local.filter({ hasText: "replacement.wav" }).waitFor({ state: "attached" });
+  await button("移除本地音乐").click();
+  assert.equal(await picker.inputValue(), "noMusic");
+  assert.equal(await local.count(), 0);
+  await chooseFile("上传音乐", track);
+  await button("更换音乐").waitFor();
+  assert.deepEqual(requests, []);
+  assert.ok(!decodeURIComponent(page.url()).includes(track.name));
+  await page.reload();
+  assert.equal(await picker.inputValue(), "noMusic");
+  assert.equal(await local.count(), 0);
+});
+
+test("only the latest file selection can finish loading and enable video actions", async (t) => {
+  const { page } = await setup(t, undefined, 390, oneCompetition());
+  await page.addInitScript(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      const data = await read.call(this);
+      if (this.name === "first.wav") await new Promise(resolve => { window.finishFirst = resolve; });
+      return data;
+    };
+  });
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  const input = page.locator('.recap-music input[type="file"]');
+  const button = name => page.getByRole("button", { name, exact: true });
+  await input.setInputFiles(silentWav("first.wav", 0.1));
+  await page.waitForFunction(() => typeof window.finishFirst === "function");
+  assert.ok(await button("播放回顾").isDisabled());
+  assert.ok(await button("导出视频").isDisabled());
+  assert.ok(await button("保存长图").isEnabled());
+  await input.setInputFiles(silentWav("second.wav", 0.25));
+  await button("更换音乐").waitFor();
+  assert.ok(await button("导出视频").isEnabled());
+  await page.evaluate(() => window.finishFirst());
+  await button("播放回顾").click();
+  await page.locator(".recap-preview .ant-modal-close").click();
+  assert.equal(await page.locator('.recap-music option[value="local"]').textContent(), "second.wav");
+  assert.equal(await page.locator('.recap-music [role="alert"]').count(), 0);
+});
+
+test("short local audio uses the recap clock for loops, seeking, aspect changes and replay", async (t) => {
+  const { page } = await setup(t, undefined, 390, oneCompetition());
+  await page.addInitScript(() => {
+    window.audioStarts = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.context instanceof AudioContext) window.audioStarts.push({
+        loop: this.loop, channels: this.buffer.numberOfChannels, rate: this.buffer.sampleRate,
+        offset: args[1], duration: args[2], context: this.context,
+      });
+      return start.apply(this, args);
+    };
+  });
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  const input = page.locator('.recap-music input[type="file"]');
+  await input.setInputFiles(silentWav("local.wav", 0.25));
+  await page.getByRole("button", { name: "更换音乐" }).waitFor();
+  assert.equal(await page.evaluate(() => window.audioStarts.length), 0);
+  await page.getByRole("button", { name: "播放回顾", exact: true }).click();
+  const preview = page.locator(".recap-preview"), slider = preview.getByRole("slider");
+  const toggle = name => preview.getByRole("button", { name, exact: true }).click();
+  await page.waitForFunction(() => Number(document.querySelector('.recap-preview input[type="range"]')?.value) > 0.6);
+  await toggle("暂停");
+  await page.waitForFunction(() => window.audioStarts[0].context.state === "closed");
+  const total = Number(await slider.getAttribute("max"));
+  assert.deepEqual(await page.evaluate(() => {
+    const { loop, channels, rate, offset, duration } = window.audioStarts[0];
+    return [loop, channels, rate, offset, duration];
+  }), [true, 2, 48000, 0, total]);
+  await slider.press("End");
+  await slider.press("ArrowLeft");
+  await preview.getByText("横屏 16:9", { exact: true }).click();
+  assert.equal(Number(await slider.inputValue()), total - 0.01);
+  await toggle("播放回顾");
+  await preview.getByRole("button", { name: "播放回顾", exact: true }).waitFor();
+  assert.equal(Number(await slider.inputValue()), total);
+  assert.ok(Math.abs(await page.evaluate(() => window.audioStarts[1].offset) - 0.24) < 0.001);
+  await toggle("播放回顾");
+  await page.waitForFunction(() => window.audioStarts.at(-1).offset === 0);
+  await slider.press("Home");
+  await preview.locator(".ant-modal-close").click();
+  await page.waitForFunction(() => window.audioStarts.every(a => a.context.state === "closed"));
+});
+
 test("music is opt-in, with source links behind the help button and playback synced to the recap", async (t) => {
   const { page } = await setup(t, undefined, 390, oneCompetition());
   const audioRequests = [];

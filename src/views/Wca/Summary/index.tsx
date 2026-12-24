@@ -19,8 +19,8 @@ import { Animation, CoverArt, Preview, type VideoChoice } from "./Animation";
 import { drawTrend, metrics, stats, type Metric, type Story } from "./charts";
 import { downloadStory } from "./export";
 import type { Context } from "./draw";
-import { MusicError, type MusicChoice } from "./music";
-import { MusicPicker } from "./MusicPicker";
+import { MusicError } from "./music";
+import { MusicPicker, useMusicPicker } from "./MusicPicker";
 import { PeerChart } from "./PeerChart";
 import { peerStats } from "./peers";
 import { usePeerOrbs } from "./usePeerOrbs";
@@ -42,20 +42,22 @@ function Controls({ story, video }: { story: Story; video: VideoChoice }) {
   const [error, setError] = useState<"exportError" | "musicError">();
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
+  useEffect(() => setError(undefined), [video.music.choice]);
+  const blockVideo = !!busy || video.music.reading;
   const start = async (kind: "image" | VideoFormat) => {
-    if (current.current) return;
+    if (current.current || (kind !== "image" && video.music.reading)) return;
     const task = new AbortController();
     current.current = task;
     setBusy(kind === "image" ? "image" : "video"); setError(undefined); setProgress(0);
-    try { await downloadStory(story, kind, task.signal, setProgress, video.music); }
+    try { await downloadStory(story, kind, task.signal, setProgress, video.music.choice); }
     catch (cause) { if (!task.signal.aborted) setError(cause instanceof MusicError ? "musicError" : "exportError"); }
     finally { current.current = null; setBusy(null); }
   };
   return <div className="recap-actions">
-    <Button icon={<LuCirclePlay />} onClick={() => setPreview(true)}>{label("play")}</Button>
+    <Button icon={<LuCirclePlay />} disabled={video.music.reading} onClick={() => setPreview(true)}>{label("play")}</Button>
     <Button icon={<LuImageDown />} loading={busy === "image"} disabled={busy === "video"} onClick={() => start("image")}>{label("poster")}</Button>
     {busy === "video" ? <Button onClick={() => current.current?.abort()}>{label("cancel")} · {progress}%</Button> :
-      <Dropdown trigger={["click"]} disabled={!!busy} placement="bottomRight" classNames={{ root: "recap-video-menu" }} menu={{
+      <Dropdown trigger={["click"]} disabled={blockVideo} placement="bottomRight" classNames={{ root: "recap-video-menu" }} menu={{
         selectable: true, selectedKeys: [video.format],
         items: videoFormats.map((key) => {
           const { width, height, ratio } = videoSizes[key];
@@ -69,10 +71,9 @@ function Controls({ story, video }: { story: Story; video: VideoChoice }) {
           };
         }),
       }}>
-        <Button type="primary" disabled={!!busy} icon={<LuFilm />}>{label("video")} <LuChevronDown /></Button>
+        <Button type="primary" disabled={blockVideo} icon={<LuFilm />}>{label("video")} <LuChevronDown /></Button>
       </Dropdown>}
-    <MusicPicker label={label} value={video.music} disabled={busy === "video"}
-      onChange={(choice) => { video.onMusicChange(choice); setError(undefined); }} />
+    <MusicPicker label={label} music={video.music} disabled={busy === "video"} />
     {error && <Alert type="error" role="alert" title={label(error)} />}
     {preview && <Preview story={story} video={video} close={() => setPreview(false)} />}
   </div>;
@@ -233,7 +234,7 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
   const year = Number.isInteger(requestedYear) && requestedYear >= 1982 && requestedYear <= now ? requestedYear : now;
   const span = periods.find((y) => String(y) === params?.get("span")) ?? 1;
   const [format, setFormat] = useState<VideoFormat>(() => window.matchMedia("(max-width: 740px)").matches ? "portrait" : "landscape");
-  const [music, setMusic] = useState<MusicChoice>("noMusic");
+  const music = useMusicPicker();
   const orbs = usePeerOrbs();
   const [report, setReport] = useState<PlayerSummary>();
   const [geo, setGeo] = useState<Awaited<ReturnType<typeof loadBoundaries>>>();
@@ -309,6 +310,6 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
       <CoverArt />
     </header> : error ? <Alert type="error" title={label(error)} action={<Button onClick={() => setRetry(retry + 1)}>{label("retry")}</Button>} /> :
       story ? <Summary orbs={orbs} key={`${id}-${year}-${span}-${story.opening?.event.event_id}`} story={story} pick={pick}
-        video={{ format, onChange: setFormat, music, onMusicChange: setMusic }} /> : <div className="recap-state"><Spin size="large" /></div>}
+        video={{ format, onChange: setFormat, music }} /> : <div className="recap-state"><Spin size="large" /></div>}
   </div>;
 }

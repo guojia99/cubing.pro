@@ -5,7 +5,8 @@ import { siteMeta } from "@/config/defaultSettings";
 import type { Story } from "./charts";
 import { drawOpeningFrame, openingCopy, openingSeconds } from "./opening";
 import { clamp, type Context } from "./draw";
-import { musicGain, musicUrl, type MusicChoice } from "./music";
+import { musicGain, musicUrl, playLocalMusic } from "./music";
+import type { useMusicPicker } from "./MusicPicker";
 import { duration, frame, videoFormats, videoSizes, type VideoFormat } from "./story";
 
 export type Paint = (c: Context, k: number, t: number, focus: number) => void;
@@ -127,15 +128,16 @@ function clock(seconds: number) {
 
 export type VideoChoice = {
   format: VideoFormat; onChange: (format: VideoFormat) => void;
-  music: MusicChoice; onMusicChange: (choice: MusicChoice) => void;
+  music: ReturnType<typeof useMusicPicker>;
 };
 
 export function Preview({ story, close, video }: { story: Story; close: () => void; video: VideoChoice }) {
-  const { format, onChange, music } = video;
+  const { format, onChange, music: { choice: music } } = video;
   const { width, height } = videoSizes[format];
   const canvas = useRef<HTMLCanvasElement>(null);
   // The modal mounts its portal after Preview. Wait for the actual media element.
   const [player, setPlayer] = useState<HTMLAudioElement | null>(null);
+  const localPlayer = useRef<ReturnType<typeof playLocalMusic> | null>(null);
   const [musicError, setMusicError] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [position, setPosition] = useState(0);
@@ -147,18 +149,25 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
     let active = true;
     const pauseInBackground = () => { if (document.hidden) setPlaying(false); };
     document.addEventListener("visibilitychange", pauseInBackground);
-    player?.play().catch(() => { if (active) setMusicError(true); });
+    const fail = () => { if (active) setMusicError(true); };
+    if (typeof music === "object" && !musicError) {
+      try { localPlayer.current = playLocalMusic(music.audio, cursor.current, total, fail); }
+      catch { fail(); }
+    } else player?.play().catch(fail);
     return () => {
       active = false;
       player?.pause();
+      void localPlayer.current?.close();
+      localPlayer.current = null;
       document.removeEventListener("visibilitychange", pauseInBackground);
     };
-  }, [playing, player]);
+  }, [playing, player, music, musicError, total]);
   useEffect(() => {
     let id: number, last = 0;
     const tick = (now: number) => {
       // Use the audio clock so waiting for data or changing formats cannot cause drift.
-      if (playing && player) {
+      if (playing && localPlayer.current) cursor.current = localPlayer.current.time();
+      else if (playing && player) {
         cursor.current = Math.min(total, player.currentTime);
         player.volume = musicGain(total - cursor.current);
       } else if (last && playing) cursor.current = Math.min(total, cursor.current + (now - last) / 1000);
@@ -173,6 +182,7 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
   }, [playing, story, total, format, player]);
   const seek = (s: number) => {
     cursor.current = s; setPosition(s);
+    localPlayer.current?.seek(s);
     if (player) {
       player.currentTime = s;
       player.volume = musicGain(total - s);
@@ -185,7 +195,8 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
       title={<Segmented<VideoFormat> value={format} onChange={onChange} aria-label={label("play")}
         options={videoFormats.map((value) => ({ value, label: `${label(value)} ${videoSizes[value].ratio}` }))} />}>
       <canvas ref={canvas} width={width * 0.75} height={height * 0.75} aria-label={label("play")} />
-      {music !== "noMusic" && !musicError && <audio ref={setPlayer} src={musicUrl(music)} onError={() => setMusicError(true)} />}
+      {typeof music === "string" && music !== "noMusic" && !musicError &&
+        <audio ref={setPlayer} src={musicUrl(music)} onError={() => setMusicError(true)} />}
       {musicError && <p role="status">{label("musicError")}</p>}
       <div className="recap-playbar">
         <button type="button" aria-label={label(playing ? "pause" : "play")} onClick={() => {

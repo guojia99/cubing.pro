@@ -50,12 +50,18 @@
 .recap-actions .ant-btn-primary:hover { background: #354b53 !important; }
 .recap-actions svg { font-size: 17px; }
 .recap-music, .recap-music label { display: flex; align-items: center; min-width: 0; gap: 6px; }
-.recap-music { flex: 0 0 100%; gap: 2px; color: #586461; font-size: 13px; }
+.recap-music { flex: 0 0 100%; flex-wrap: wrap; gap: 2px; color: #586461; font-size: 13px; }
 .recap-music label { white-space: nowrap; }
-.recap-music select { field-sizing: content; min-width: 0; height: 32px; padding-inline: 7px; border: 1px solid #d6d9d6; border-radius: 7px; background: #ffffffbd; color: #394846; cursor: pointer; }
-.recap-music select:disabled { opacity: .65; cursor: default; }
+.recap-music label > svg { flex-shrink: 0; }
+.recap-music select { field-sizing: content; min-width: 0; max-width: min(42vw, 224px); text-overflow: ellipsis; height: 32px; padding-inline: 7px; border: 1px solid #d6d9d6; border-radius: 7px; background: #ffffffbd; color: #394846; cursor: pointer; }
+.recap-music :is(button,select):disabled { opacity: .65; cursor: default; }
+.recap-music-tools { display: flex; flex-shrink: 0; align-items: center; }
 .recap-music button { display: grid; place-items: center; flex: 0 0 34px; height: 34px; padding: 0; border-radius: 50%; cursor: pointer; }
-.recap-music button:hover { background: #e5e9e5; }
+.recap-music .recap-upload { display: flex; flex-basis: auto; gap: 5px; border-radius: 7px; padding-inline: 8px; white-space: nowrap; color: #455d69; }
+.recap-music .recap-upload svg { font-size: 15px; }
+.recap-music button:enabled:hover { background: #e5e9e5; }
+.recap-music small { flex-basis: 100%; font-size: 12px; }
+.recap-music [role="alert"] { color: #a43d2c; }
 .recap-music :is(button,select):focus-visible { outline: 2px solid #455d69; outline-offset: 2px; }
 .recap-music-info { display: grid; gap: 12px; padding-top: 6px; line-height: 1.65; }
 .recap-music-info :is(ul,p) { margin: 0; padding: 0; list-style: none; }
@@ -65,7 +71,8 @@
 .recap-music-info li:last-child { border-bottom: 1px solid #8a998b38; }
 .recap-music-info small { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .recap-music-info svg { display: inline; vertical-align: middle; margin-inline-start: 3px; font-size: 13px; }
-@media (max-width: 740px) { .recap-music { justify-content: center; } }
+@media (max-width: 740px) { .recap-music { justify-content: center; text-align: center; } }
+@media (max-width: 350px) { .recap-music label > svg { display: none; } }
 .recap-cover dl.recap-stats { display: flex; margin-top: 36px; width: fit-content; max-width: 65%; }
 .recap-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0 clamp(18px, 2.4vw, 38px); gap: 4px; }
 .recap-stats > div:first-child { padding-left: 0; }
