@@ -1,0 +1,1459 @@
+{
+  "routes": [
+    {
+      "id": "welcome",
+      "name": "欢迎页",
+      "path": "/welcome"
+    },
+    {
+      "id": "buy-coffee",
+      "name": "赞助",
+      "path": "/buy-coffee"
+    },
+    {
+      "id": "changelog",
+      "name": "更新日志",
+      "path": "/changelog"
+    },
+    {
+      "id": "external-links",
+      "name": "外链",
+      "path": "/external-links"
+    },
+    {
+      "id": "advertisement",
+      "name": "广告",
+      "path": "/advertisement"
+    },
+    {
+      "id": "settings",
+      "name": "设置",
+      "path": "/settings"
+    },
+    {
+      "id": "user-kv-data",
+      "name": "用户 KV",
+      "path": "/user/kv-data"
+    },
+    {
+      "id": "login",
+      "name": "WCA 登录",
+      "path": "/login"
+    },
+    {
+      "id": "auth-callback",
+      "name": "WCA 回调",
+      "path": "/auth/callback"
+    },
+    {
+      "id": "old-login",
+      "name": "旧版登录",
+      "path": "/old-login"
+    },
+    {
+      "id": "user-formula-discussions",
+      "name": "我的公式讨论",
+      "path": "/user/formula-discussions"
+    },
+    {
+      "id": "user-comments",
+      "name": "我的评论",
+      "path": "/user/comments"
+    },
+    {
+      "id": "user-notifications",
+      "name": "通知",
+      "path": "/user/notifications"
+    },
+    {
+      "id": "user-formula-replies",
+      "name": "回复我的",
+      "path": "/user/formula-replies"
+    },
+    {
+      "id": "user-profile",
+      "name": "个人中心",
+      "path": "/user/profile"
+    },
+    {
+      "id": "admin-organizers",
+      "name": "主办首页",
+      "path": "/admin/organizers"
+    },
+    {
+      "id": "admin-organizers-comps",
+      "name": "主办比赛列表",
+      "path": "/admin/organizers/comps"
+    },
+    {
+      "id": "admin-organizers-create",
+      "name": "创建比赛",
+      "path": "/admin/organizers/comps/create"
+    },
+    {
+      "id": "admin-organizers-details",
+      "name": "主办详情",
+      "path": "/admin/organizers/details"
+    },
+    {
+      "id": "admin-organizers-group",
+      "name": "群组管理",
+      "path": "/admin/organizers/group"
+    },
+    {
+      "id": "admin-organizers-result",
+      "name": "成绩管理",
+      "path": "/admin/organizers/result"
+    },
+    {
+      "id": "admin-organizers-list",
+      "name": "主办团队",
+      "path": "/admin/organizers/list"
+    },
+    {
+      "id": "admin-organizers-comp-result",
+      "name": "录入成绩",
+      "path": "/admin/organizers/:orgId/comp/:compId/result"
+    },
+    {
+      "id": "admin-admins",
+      "name": "后台首页",
+      "path": "/admin/admins"
+    },
+    {
+      "id": "admin-competition-approvals",
+      "name": "群赛审批",
+      "path": "/admin/competition/approvals"
+    },
+    {
+      "id": "admin-competition-manage",
+      "name": "群赛管理",
+      "path": "/admin/competition/manage"
+    },
+    {
+      "id": "admin-formula-comments",
+      "name": "公式发言管理",
+      "path": "/admin/formula-comments"
+    },
+    {
+      "id": "admin-users",
+      "name": "用户管理",
+      "path": "/admin/users"
+    },
+    {
+      "id": "admin-manage-organizers",
+      "name": "管理主办",
+      "path": "/admin/manage/organizers"
+    },
+    {
+      "id": "admin-manage-groups",
+      "name": "管理群组",
+      "path": "/admin/manage/groups"
+    },
+    {
+      "id": "admin-diy-ranking",
+      "name": "DIY 榜单",
+      "path": "/admin/diy-ranking"
+    },
+    {
+      "id": "admin-acknowledgments",
+      "name": "致谢管理",
+      "path": "/admin/acknowledgments"
+    },
+    {
+      "id": "admin-site-announcement",
+      "name": "网站公告",
+      "path": "/admin/site-announcement"
+    },
+    {
+      "id": "admin-advertisements",
+      "name": "广告管理",
+      "path": "/admin/advertisements"
+    },
+    {
+      "id": "admin-server-monitor",
+      "name": "服务器监控",
+      "path": "/admin/server-monitor"
+    },
+    {
+      "id": "admin-other-links",
+      "name": "外链管理",
+      "path": "/admin/other-links"
+    },
+    {
+      "id": "admin-sports",
+      "name": "体育赛事",
+      "path": "/admin/sports"
+    },
+    {
+      "id": "admin-sports-events",
+      "name": "体育项目",
+      "path": "/admin/sports/events"
+    },
+    {
+      "id": "algs-list",
+      "name": "公式列表",
+      "path": "/algs"
+    },
+    {
+      "id": "algs-custom",
+      "name": "我的公式库",
+      "path": "/algs/custom"
+    },
+    {
+      "id": "algs-shared",
+      "name": "公式社区",
+      "path": "/algs/shared"
+    },
+    {
+      "id": "algs-detail",
+      "name": "公式详情",
+      "path": "/algs/:cube/:class"
+    },
+    {
+      "id": "tool-bld-d",
+      "name": "BLD 练习",
+      "path": "/tools/bld-d"
+    },
+    {
+      "id": "tool-bld-pingyin",
+      "name": "BLD 拼音",
+      "path": "/tools/bld-pingyin"
+    },
+    {
+      "id": "tool-associative-words",
+      "name": "BLD 联想词",
+      "path": "/tools/associative-words"
+    },
+    {
+      "id": "tool-mbld-d",
+      "name": "MBLD",
+      "path": "/tools/mbld-d"
+    },
+    {
+      "id": "tool-team-match",
+      "name": "团体赛",
+      "path": "/tools/team-match"
+    },
+    {
+      "id": "draw-player-card",
+      "name": "小卡生成器",
+      "path": "/draw-tools/player-card"
+    },
+    {
+      "id": "draw-sq1",
+      "name": "SQ1 绘图",
+      "path": "/draw-tools/sq1-d"
+    },
+    {
+      "id": "draw-minx",
+      "name": "五魔方绘图",
+      "path": "/draw-tools/minx-d"
+    },
+    {
+      "id": "draw-sk",
+      "name": "Skewb 绘图",
+      "path": "/draw-tools/sk-d"
+    },
+    {
+      "id": "draw-py",
+      "name": "Pyraminx 绘图",
+      "path": "/draw-tools/py-d"
+    },
+    {
+      "id": "draw-fto",
+      "name": "FTO 绘图",
+      "path": "/draw-tools/fto-d"
+    },
+    {
+      "id": "tool-fr",
+      "name": "FR练习器",
+      "path": "/tools/floppy-reduction"
+    },
+    {
+      "id": "tool-csp-practice",
+      "name": "CSP练习器",
+      "path": "/tools/csp-practice"
+    },
+    {
+      "id": "tool-two-solver",
+      "name": "二阶求解器",
+      "path": "/tools/solver/222"
+    },
+    {
+      "id": "tool-two-one-look",
+      "name": "二阶做底预判器",
+      "path": "/tools/one-look/222"
+    },
+    {
+      "id": "tool-f2l-solver",
+      "name": "三阶 F2L 求解器",
+      "path": "/tools/solver/333/f2l"
+    },
+    {
+      "id": "test",
+      "name": "测试",
+      "path": "/test"
+    },
+    {
+      "id": "wca-comps",
+      "name": "WCA 赛事",
+      "path": "/wca/wca-comps"
+    },
+    {
+      "id": "wca-player",
+      "name": "WCA 选手",
+      "path": "/wca/player/:wcaId"
+    },
+    {
+      "id": "wca-summary",
+      "name": "年度总结",
+      "path": "/wca/summary"
+    },
+    {
+      "id": "wca-players",
+      "name": "选手搜索",
+      "path": "/wca/players"
+    },
+    {
+      "id": "wca-proportion-estimation",
+      "name": "比例拟合",
+      "path": "/wca/proportion-estimation"
+    },
+    {
+      "id": "wca-statistics",
+      "name": "WCA 统计",
+      "path": "/wca/statistics"
+    },
+    {
+      "id": "wca-custom-ranking",
+      "name": "自定义最佳成绩榜单",
+      "path": "/wca/custom-ranking"
+    },
+    {
+      "id": "wca-diy-ranking",
+      "name": "WCA DIY 榜单",
+      "path": "/wca/diy-ranking"
+    },
+    {
+      "id": "competition-detail",
+      "name": "赛事详情",
+      "path": "/competition/:id"
+    },
+    {
+      "id": "player-detail",
+      "name": "站内选手",
+      "path": "/player/:id"
+    },
+    {
+      "id": "gc-static",
+      "name": "排行",
+      "path": "/group-competitions/static"
+    },
+    {
+      "id": "gc-records",
+      "name": "纪录",
+      "path": "/group-competitions/records"
+    },
+    {
+      "id": "gc-events",
+      "name": "项目",
+      "path": "/group-competitions/events"
+    },
+    {
+      "id": "gc-competitions",
+      "name": "比赛列表",
+      "path": "/group-competitions/competitions"
+    },
+    {
+      "id": "gc-players",
+      "name": "选手列表",
+      "path": "/group-competitions/players"
+    },
+    {
+      "id": "gc-pktimer",
+      "name": "PK 计时器",
+      "path": "/group-competitions/pktimer"
+    }
+  ],
+  "menuLinks": [
+    {
+      "key": "nav.home",
+      "path": "/welcome"
+    },
+    {
+      "key": "nav.algs",
+      "path": "/algs"
+    },
+    {
+      "key": "nav.gc.static",
+      "path": "/group-competitions/static"
+    },
+    {
+      "key": "nav.gc.records",
+      "path": "/group-competitions/records"
+    },
+    {
+      "key": "nav.gc.events",
+      "path": "/group-competitions/events"
+    },
+    {
+      "key": "nav.gc.competitions",
+      "path": "/group-competitions/competitions"
+    },
+    {
+      "key": "nav.gc.players",
+      "path": "/group-competitions/players"
+    },
+    {
+      "key": "nav.gc.pktimer",
+      "path": "/group-competitions/pktimer"
+    },
+    {
+      "key": "nav.wca.comps",
+      "path": "/wca/wca-comps"
+    },
+    {
+      "key": "nav.wca.players",
+      "path": "/wca/players"
+    },
+    {
+      "key": "shell.route.wca-summary",
+      "path": "/wca/summary"
+    },
+    {
+      "key": "nav.wca.statistics",
+      "path": "/wca/statistics"
+    },
+    {
+      "key": "shell.route.wca-diy-ranking",
+      "path": "/wca/diy-ranking"
+    },
+    {
+      "key": "shell.route.wca-custom-ranking",
+      "path": "/wca/custom-ranking"
+    },
+    {
+      "key": "nav.wca.proportion",
+      "path": "/wca/proportion-estimation"
+    },
+    {
+      "key": "nav.tools.teamMatch",
+      "path": "/tools/team-match"
+    },
+    {
+      "key": "nav.tools.fr",
+      "path": "/tools/floppy-reduction"
+    },
+    {
+      "key": "shell.route.tool-csp-practice",
+      "path": "/tools/csp-practice"
+    },
+    {
+      "key": "nav.tools.twoSolver",
+      "path": "/tools/solver/222"
+    },
+    {
+      "key": "shell.route.tool-two-one-look",
+      "path": "/tools/one-look/222"
+    },
+    {
+      "key": "shell.route.tool-f2l-solver",
+      "path": "/tools/solver/333/f2l"
+    },
+    {
+      "key": "playerCard.title",
+      "path": "/draw-tools/player-card"
+    },
+    {
+      "key": "nav.tools.sq1",
+      "path": "/draw-tools/sq1-d"
+    },
+    {
+      "key": "nav.tools.minx",
+      "path": "/draw-tools/minx-d"
+    },
+    {
+      "key": "nav.tools.sk",
+      "path": "/draw-tools/sk-d"
+    },
+    {
+      "key": "nav.tools.py",
+      "path": "/draw-tools/py-d"
+    },
+    {
+      "key": "nav.tools.fto",
+      "path": "/draw-tools/fto-d"
+    },
+    {
+      "key": "nav.more.links",
+      "path": "/external-links"
+    },
+    {
+      "key": "nav.more.changelog",
+      "path": "/changelog"
+    },
+    {
+      "key": "nav.more.coffee",
+      "path": "/buy-coffee"
+    },
+    {
+      "key": "nav.more.settings",
+      "path": "/settings"
+    }
+  ],
+  "codes": [
+    "333",
+    "222",
+    "444",
+    "555",
+    "666",
+    "777",
+    "skewb",
+    "pyram",
+    "sq1",
+    "sq-1",
+    "SQ-1",
+    "minx",
+    "megaminx",
+    "clock",
+    "333oh",
+    "333fm",
+    "333bf",
+    "444bf",
+    "555bf",
+    "333mbf",
+    "333ft",
+    "333mbf_unlimited",
+    "333mbf-unlimited",
+    "222bf",
+    "666bf",
+    "777bf",
+    "pyram_bf",
+    "skewb_bf",
+    "minx_bf",
+    "clock_bf",
+    "sq1_bf",
+    "pyram_fm",
+    "skewb_fm",
+    "clock_fm",
+    "222fm",
+    "333mini",
+    "333bf_oh",
+    "444bf_oh",
+    "555bf_oh",
+    "333mini_oh",
+    "222oh",
+    "444oh",
+    "555oh",
+    "666oh",
+    "777oh",
+    "skewb_oh",
+    "pyram_oh",
+    "clock_oh",
+    "sq1_oh",
+    "minx_oh",
+    "333mirror",
+    "333mirroring",
+    "333multiple5",
+    "333multiple10",
+    "333multiple15",
+    "333multiple20",
+    "333oh_multiple5",
+    "333oh_multiple10",
+    "333oh_multiple15",
+    "333oh_multiple20",
+    "2345relay",
+    "2345oh_relay",
+    "2_7relay",
+    "2-7relay",
+    "2_7oh_relay",
+    "345relay_bf",
+    "345oh_relay_bf",
+    "alien_relay",
+    "alien-relay",
+    "alien_oh_relay",
+    "27alien_relay",
+    "27alien_oh_relay",
+    "333ghost",
+    "333Zongzi",
+    "hot_wheels",
+    "fisher",
+    "gear",
+    "333clone",
+    "444minx",
+    "555minx",
+    "maple_leaf",
+    "222minx",
+    "444pyram",
+    "888",
+    "999",
+    "fto",
+    "11level",
+    "12level",
+    "13level",
+    "14level",
+    "15level",
+    "16level",
+    "17level",
+    "21level",
+    "helicopter",
+    "redi",
+    "133",
+    "223",
+    "233",
+    "334",
+    "335",
+    "336",
+    "337",
+    "digit",
+    "digit_num",
+    "digit_uppercase",
+    "digit_num_uppercase",
+    "puke",
+    "sudoku_very_easy",
+    "sudoku_easy",
+    "sudoku_moderate",
+    "sudoku_advanced",
+    "sudoku_hard",
+    "sudoku_master",
+    "8puzzle",
+    "15puzzle",
+    "24puzzle",
+    "35puzzle",
+    "48puzzle",
+    "63puzzle",
+    "80puzzle",
+    "jhh",
+    "o_cola",
+    "3bf",
+    "3bf1",
+    "3bf2",
+    "3bf3",
+    "3bf4",
+    "3bf5",
+    "3bf6",
+    "3bf7",
+    "4bf",
+    "4bf1",
+    "4bf2",
+    "4bf3",
+    "4bf4",
+    "5bf",
+    "5bf1",
+    "5bf2",
+    "5bf3",
+    "5bf4",
+    "3mbf",
+    "3mbf1",
+    "3mbf2",
+    "3mbf3",
+    "3mbf4"
+  ],
+  "wca": [
+    "333",
+    "222",
+    "444",
+    "555",
+    "666",
+    "777",
+    "333bf",
+    "333fm",
+    "333oh",
+    "clock",
+    "minx",
+    "pyram",
+    "skewb",
+    "sq1",
+    "444bf",
+    "555bf",
+    "333mbf"
+  ],
+  "imports": [
+    {
+      "file": "app/not-found.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowLeft"
+      ]
+    },
+    {
+      "file": "components/Buttons/copy_btn.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "CopyOutlined"
+      ]
+    },
+    {
+      "file": "components/i18n/LanguageSelect.tsx",
+      "lib": "react-icons/ri",
+      "names": [
+        "RiTranslateAi"
+      ]
+    },
+    {
+      "file": "components/layout/AppHeader.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCheck",
+        "LuChevronDown",
+        "LuMenu",
+        "LuX"
+      ]
+    },
+    {
+      "file": "components/layout/HeaderUserActions.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuLogIn"
+      ]
+    },
+    {
+      "file": "components/layout/SiteAnnouncementDialog.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuBell",
+        "LuChevronRight",
+        "LuX"
+      ]
+    },
+    {
+      "file": "components/notifications/NotificationBell.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuBell"
+      ]
+    },
+    {
+      "file": "components/pages/PlaceholderPage.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiCompass"
+      ]
+    },
+    {
+      "file": "components/puzzles/CubeCamera.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiCrosshair",
+        "FiRotateCcw",
+        "FiRotateCw"
+      ]
+    },
+    {
+      "file": "components/ui/page.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowUpRight"
+      ]
+    },
+    {
+      "file": "views/Advertisement/ManagedAdvertisement.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowUpRight",
+        "LuExpand"
+      ]
+    },
+    {
+      "file": "views/Advertisement/ads/contactAd.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiMail"
+      ]
+    },
+    {
+      "file": "views/Advertisement/ads/cuberwenjun.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowUpRight",
+        "LuExpand"
+      ]
+    },
+    {
+      "file": "views/Algs/AlgsDetailView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowLeft",
+        "LuArrowUp",
+        "LuListFilter",
+        "LuSettings"
+      ]
+    },
+    {
+      "file": "views/Algs/AlgsListView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuSettings",
+        "LuShuffle"
+      ]
+    },
+    {
+      "file": "views/Algs/components/FormulaExportDialog.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuDownload",
+        "LuFileText",
+        "LuImage"
+      ]
+    },
+    {
+      "file": "views/Algs/components/FormulaPracticeModal.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowLeft",
+        "LuChevronLeft",
+        "LuChevronRight",
+        "LuEye",
+        "LuEyeOff",
+        "LuHistory",
+        "LuInfo",
+        "LuMaximize2",
+        "LuMinimize2",
+        "LuSlidersHorizontal",
+        "LuTimer",
+        "LuTrash2"
+      ]
+    },
+    {
+      "file": "views/Algs/components/PracticeConfiguration.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChartColumnIncreasing",
+        "LuCheck",
+        "LuChevronRight",
+        "LuDices",
+        "LuLayers",
+        "LuListChecks",
+        "LuListOrdered",
+        "LuPlay",
+        "LuSearch",
+        "LuShuffle",
+        "LuSlidersHorizontal",
+        "LuTimer"
+      ]
+    },
+    {
+      "file": "views/Algs/components/PracticeProficiency.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuStar"
+      ]
+    },
+    {
+      "file": "views/Algs/components/PracticeStats.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChartNoAxesCombined"
+      ]
+    },
+    {
+      "file": "views/Algs/components/PracticeTimerPanel.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCheck",
+        "LuKeyboard",
+        "LuTimer"
+      ]
+    },
+    {
+      "file": "views/Algs/forum/ForumLists.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronRight"
+      ]
+    },
+    {
+      "file": "views/Algs/forum/ForumScope.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuMessageCircle"
+      ]
+    },
+    {
+      "file": "views/Algs/forum/ForumThread.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuMessageCircle"
+      ]
+    },
+    {
+      "file": "views/Algs/forum/PersonalForumLists.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronRight"
+      ]
+    },
+    {
+      "file": "views/Algs/library/LibraryNav.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuBookMarked",
+        "LuGlobe"
+      ]
+    },
+    {
+      "file": "views/BuyCoffee/BuyCoffeePageView.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiX"
+      ]
+    },
+    {
+      "file": "views/Changelog/ChangelogPageView.tsx",
+      "lib": "react-icons/bi",
+      "names": [
+        "BiCalendar"
+      ]
+    },
+    {
+      "file": "views/Competition/CompetitionComponents/CompetitionResults.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "ProductOutlined",
+        "TrophyOutlined"
+      ]
+    },
+    {
+      "file": "views/Competition/CompetitionComponents/CompetitionResults.tsx",
+      "lib": "react-icons/bs",
+      "names": [
+        "BsPeople"
+      ]
+    },
+    {
+      "file": "views/Competition/CompetitionComponents/CompetitionResults.tsx",
+      "lib": "react-icons/si",
+      "names": [
+        "SiBytedance",
+        "SiCodeforces"
+      ]
+    },
+    {
+      "file": "views/Competition/CompetitionComponents/groupTimer/GroupTimer.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "MoreOutlined",
+        "UnorderedListOutlined"
+      ]
+    },
+    {
+      "file": "views/Competition/CompetitionView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "BuildOutlined",
+        "ProductOutlined",
+        "ProfileOutlined",
+        "TableOutlined"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspCaseSelection.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowRight",
+        "LuPencil",
+        "LuStar"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspHistory.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCalculator",
+        "LuChevronLeft",
+        "LuChevronRight",
+        "LuTrash2"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspLayerFilter.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCheck",
+        "LuChevronDown",
+        "LuChevronUp"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspOptions.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuRotateCcw"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspProficiencyStats.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronDown",
+        "LuChevronLeft",
+        "LuChevronRight"
+      ]
+    },
+    {
+      "file": "views/CspPractice/CspTrainer.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCalculator",
+        "LuChartColumn",
+        "LuEye",
+        "LuHistory",
+        "LuListFilter",
+        "LuMaximize2",
+        "LuMinimize2",
+        "LuRefreshCw",
+        "LuShuffle",
+        "LuSlidersHorizontal"
+      ]
+    },
+    {
+      "file": "views/DrawTools/components/DrawPalette.tsx",
+      "lib": "react-icons/bi",
+      "names": [
+        "BiSolidFileJpg",
+        "BiSolidFilePng"
+      ]
+    },
+    {
+      "file": "views/F2LSolver/CrossOptions.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiCheck"
+      ]
+    },
+    {
+      "file": "views/F2LSolver/CubeViewer.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiMove"
+      ]
+    },
+    {
+      "file": "views/F2LSolver/F2LSolverView.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiCheck",
+        "FiEdit3",
+        "FiGrid",
+        "FiPlus",
+        "FiRotateCcw",
+        "FiSettings",
+        "FiShuffle",
+        "FiX"
+      ]
+    },
+    {
+      "file": "views/F2LSolver/RouteReplay.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiChevronLeft",
+        "FiChevronRight",
+        "FiPause",
+        "FiPlay",
+        "FiSkipBack",
+        "FiSkipForward"
+      ]
+    },
+    {
+      "file": "views/F2LSolver/SolverResults.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiBookOpen",
+        "FiBox",
+        "FiCheck",
+        "FiCopy",
+        "FiX"
+      ]
+    },
+    {
+      "file": "views/GroupCompetitions/Pktimer/GcPktimerView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DownOutlined",
+        "UpOutlined"
+      ]
+    },
+    {
+      "file": "views/GroupCompetitions/Player/components/PlayerResultDownloadButton.tsx",
+      "lib": "react-icons/ai",
+      "names": [
+        "AiOutlineDownload"
+      ]
+    },
+    {
+      "file": "views/GroupCompetitions/Player/components/PlayerResults.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "BarChartOutlined",
+        "OrderedListOutlined",
+        "ProfileOutlined",
+        "ProjectOutlined",
+        "RadarChartOutlined",
+        "TeamOutlined"
+      ]
+    },
+    {
+      "file": "views/GroupCompetitions/Static/EventSelector.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "BorderOutlined",
+        "CheckSquareOutlined"
+      ]
+    },
+    {
+      "file": "views/Static/EventSelectorEventsOnly.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "BorderOutlined",
+        "CheckSquareOutlined"
+      ]
+    },
+    {
+      "file": "views/TeamMatch/components/BracketStage.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DownloadOutlined"
+      ]
+    },
+    {
+      "file": "views/TeamMatch/components/PkArenaTeamCarouselBtn.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "PauseCircleOutlined",
+        "PlayCircleOutlined"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/Cube3D.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiMaximize2",
+        "FiMinimize2",
+        "FiRotateCcw"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/FreePractice.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiClock",
+        "FiDelete",
+        "FiShuffle",
+        "FiSquare"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/Practice.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiArrowRight",
+        "FiCheck",
+        "FiEdit2",
+        "FiPause",
+        "FiPlay",
+        "FiRotateCcw"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/StickerRoutes.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiArrowRight",
+        "FiCornerUpLeft",
+        "FiMinus"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/Study.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiChevronDown",
+        "FiChevronLeft",
+        "FiChevronRight",
+        "FiColumns",
+        "FiGrid",
+        "FiPlay"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/TwoOneLookView.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiBookOpen",
+        "FiClock",
+        "FiTarget"
+      ]
+    },
+    {
+      "file": "views/TwoOneLook/TwoOneLookView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuCalculator"
+      ]
+    },
+    {
+      "file": "views/TwoSolver/TrainingSwitch.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowRightLeft"
+      ]
+    },
+    {
+      "file": "views/Wca/CustomRanking/WcaCustomRankingView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuListOrdered"
+      ]
+    },
+    {
+      "file": "views/Wca/DiyRanking/Roster.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "GlobalOutlined",
+        "RadarChartOutlined",
+        "SearchOutlined",
+        "TeamOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/PlayerComponents/Milestone.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "QuestionCircleOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/PlayerComponents/PlayerDetails.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChartNoAxesCombined"
+      ]
+    },
+    {
+      "file": "views/Wca/PlayerComponents/PlayerRating.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "QuestionCircleOutlined",
+        "RightOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/PlayerComponents/PlayerResultTable.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "CopyOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/PlayerComponents/WCAPlayerLitCitiesTab.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "CompressOutlined",
+        "FullscreenOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/ProportionEstimation.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "LineChartOutlined",
+        "ReadOutlined",
+        "TeamOutlined",
+        "ThunderboltOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/Statistics/FullRank.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DownOutlined",
+        "RightOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/Statistics/GrandSlamRank.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "RightOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/Statistics/YearlyFullRank.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DownOutlined",
+        "RightOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/Statistics/index.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "AppstoreOutlined",
+        "CalendarOutlined",
+        "CrownOutlined",
+        "HistoryOutlined",
+        "HourglassOutlined",
+        "OrderedListOutlined",
+        "RiseOutlined",
+        "TrophyOutlined",
+        "UnorderedListOutlined"
+      ]
+    },
+    {
+      "file": "views/Wca/Summary/Animation.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuPause",
+        "LuPlay",
+        "LuRotateCcw"
+      ]
+    },
+    {
+      "file": "views/Wca/Summary/PeerChart.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronDown"
+      ]
+    },
+    {
+      "file": "views/Wca/Summary/RadarChart.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuRadar",
+        "LuRotateCcw"
+      ]
+    },
+    {
+      "file": "views/Wca/Summary/ResultDetails.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChevronDown"
+      ]
+    },
+    {
+      "file": "views/Wca/Summary/index.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuChartNoAxesColumn",
+        "LuChevronDown",
+        "LuCirclePlay",
+        "LuFilm",
+        "LuImageDown",
+        "LuMapPin",
+        "LuRotateCcw",
+        "LuUsersRound"
+      ]
+    },
+    {
+      "file": "views/Wca/WcaComps/WcaCompsView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "AppstoreOutlined",
+        "ReloadOutlined",
+        "TableOutlined"
+      ]
+    },
+    {
+      "file": "views/Welcome/AdvertisementCarousel.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiPause",
+        "FiPlay"
+      ]
+    },
+    {
+      "file": "views/Welcome/BuyCoffeeQuickJump.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiX"
+      ]
+    },
+    {
+      "file": "views/Welcome/WelcomeInfoCards.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiArrowUpRight",
+        "FiTool"
+      ]
+    },
+    {
+      "file": "views/Welcome/WelcomePageView.tsx",
+      "lib": "react-icons/fi",
+      "names": [
+        "FiBookOpen",
+        "FiGrid",
+        "FiActivity",
+        "FiAward",
+        "FiArrowUpRight",
+        "FiGithub",
+        "FiBox"
+      ]
+    },
+    {
+      "file": "views/admin/AdminCompetitionGroupsPageView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DeleteOutlined",
+        "EditOutlined",
+        "PlusOutlined"
+      ]
+    },
+    {
+      "file": "views/admin/AdminHomePageView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuActivity"
+      ]
+    },
+    {
+      "file": "views/admin/AdminOrganizersPageView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DeleteOutlined",
+        "EditOutlined",
+        "PlusOutlined",
+        "TeamOutlined"
+      ]
+    },
+    {
+      "file": "views/admin/AdminServerMonitorPageView.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuActivity",
+        "LuArrowLeft",
+        "LuCpu",
+        "LuMemoryStick",
+        "LuRefreshCw",
+        "LuServer"
+      ]
+    },
+    {
+      "file": "views/admin/AdminUsersPageView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "CopyOutlined",
+        "DeleteOutlined",
+        "EditOutlined",
+        "IdcardOutlined",
+        "MergeCellsOutlined",
+        "QqOutlined",
+        "SafetyCertificateOutlined",
+        "UserAddOutlined",
+        "UserOutlined"
+      ]
+    },
+    {
+      "file": "views/admin/OrganizersCreateCompsPageView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "DeleteOutlined",
+        "DownloadOutlined",
+        "PlusOutlined",
+        "ScheduleOutlined",
+        "UploadOutlined"
+      ]
+    }
+  ]
+}

@@ -47,6 +47,7 @@ import { TeamMatchView } from "@/views/TeamMatch/TeamMatchView";
 import { ChangelogPageView } from "@/views/Changelog/ChangelogPageView";
 import { ProportionEstimationView } from "@/views/Wca/ProportionEstimation";
 import { WcaCompsView } from "@/views/Wca/WcaComps/WcaCompsView";
+import { WcaSummaryView } from "@/views/Wca/Summary";
 import { WcaPlayersSearchView } from "@/views/Wca/WcaPlayersSearchView";
 import { WcaStatisticsView } from "@/views/Wca/Statistics";
 import { WcaCustomRankingView } from "@/views/Wca/CustomRanking/WcaCustomRankingView";
@@ -173,6 +174,8 @@ function CatchAllContent({ routeId, path }: { routeId: string; path: string[] })
       return <ChangelogPageView />;
     case "wca-comps":
       return <WcaCompsView />;
+    case "wca-summary":
+      return <WcaSummaryView />;
     case "wca-players":
       return <WcaPlayersSearchView />;
     case "wca-statistics":

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CubingPro · 像素图标库</title>
+    <link rel="icon" href="data:image/x-icon;base64,FAVICON_DATA" />
+    <style>
+      /*STYLES*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <button
+          id="logo"
+          class="logo"
+          title="点击更换 Cubing 字母配色"
+          aria-label="CubingPro，随机更换字母配色"
+        >
+          <!--BRAND-->
+        </button>
+        <b>像素图标库</b>
+        <nav id="topnav" aria-label="浏览模式">
+          <button data-tab="library" aria-pressed="true">图标总览</button
+          ><button data-tab="demo" aria-pressed="false">应用示例</button
+          ><button data-tab="map" aria-pressed="false">全站对照</button>
+        </nav>
+        <button class="btn theme" id="theme" aria-label="切换至深色"></button>
+      </div>
+    </header>
+    <main class="wrap page" id="main">
+      <aside class="side" id="side" aria-label="图标分类"></aside>
+      <div class="view">
+        <div class="bar" id="bar">
+          <label class="search"
+            ><span id="find"></span
+            ><input
+              type="search"
+              id="query"
+              placeholder="搜索图标、页面、项目编号或组件名"
+              aria-label="搜索图标" /></label
+          ><button class="btn" id="review-top"></button
+          ><select id="mobile" aria-label="图标分类"></select
+          ><select id="mapfilter" aria-label="对照类型" hidden></select>
+          <div class="size" aria-label="预览尺寸" id="size"></div>
+          <div class="tabs" id="modes">
+            <button data-mode="color" aria-pressed="true">彩色</button
+            ><button data-mode="mono" aria-pressed="false">单色</button>
+          </div>
+        </div>
+        <input id="import-file" type="file" accept=".json,application/json" hidden />
+        <div id="tray" class="tray row" hidden></div>
+        <div id="content"></div>
+        <p class="footnote">
+          CubingPro &nbsp;·&nbsp; 像素图标库 &nbsp; / &nbsp; 已选图标保存在当前浏览器，可导出清单备份。
+        </p>
+      </div>
+    </main>
+    <dialog id="detail" aria-labelledby="dialogTitle"></dialog>
+    <div role="status" class="toast" id="toast" hidden></div>
+    <script id="icon-data" type="application/json">
+      ICON_DATA
+    </script>
+    <script>
+      /*GALLERY*/
+    </script>
+  </body>
+</html>

@@ -2,12 +2,18 @@
 
 import NextLink from "next/link";
 import type { ComponentPropsWithRef } from "react";
+import { normalizeWcaId } from "@/views/Wca/utils/wcaIds";
 
 export function WcaPlayerLink({ wcaId, ...props }: Omit<ComponentPropsWithRef<"a">, "href"> & { wcaId: string }) {
   const href = `/wca/player/${encodeURIComponent(wcaId)}/`;
   // The static gateway serves the player page through the HTML fallback.
   if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") return <a {...props} href={href} />;
   return <NextLink {...props} href={href} />;
+}
+
+export function WcaSummaryLink({ wcaId, ...props }: Omit<ComponentPropsWithRef<"a">, "href"> & { wcaId?: string }) {
+  const id = normalizeWcaId(wcaId);
+  return <NextLink {...props} href={id ? `/wca/summary/?id=${id}` : "/wca/summary/"} />;
 }
 
 function extractChinese(text: string): string {

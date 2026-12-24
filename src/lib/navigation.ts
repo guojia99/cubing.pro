@@ -35,6 +35,7 @@ export const MAIN_NAV: NavGroupDef[] = [
     children: [
       { labelKey: "nav.wca.comps", href: "/wca/wca-comps" },
       { labelKey: "nav.wca.players", href: "/wca/players", activePaths: ["/wca/player"] },
+      { labelKey: "shell.route.wca-summary", href: "/wca/summary" },
       { labelKey: "nav.wca.statistics", href: "/wca/statistics" },
       { labelKey: "shell.route.wca-diy-ranking", href: "/wca/diy-ranking" },
       { labelKey: "shell.route.wca-custom-ranking", href: "/wca/custom-ranking" },

@@ -1,7 +1,7 @@
 export const wcaMessagesZhCN = {
   "wca.players.title": "WCA 选手查询",
-  "wca.players.placeholder": "输入WCAID或名字",
-  "wca.players.errorMaxLength": "输入内容不能超过32个字符",
+  "wca.players.placeholder": "输入 WCA ID 或姓名",
+  "wca.players.errorMaxLength": "输入内容不能超过 32 个字符",
   "wca.players.errorFormat": "查询结果格式异常，请稍后再试",
   "wca.players.errorNetwork": "网络请求失败，请检查网络后重试",
   "wca.players.searching": "搜索中...",

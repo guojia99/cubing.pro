@@ -2,9 +2,9 @@
 
 import { Menu, Portal } from "@chakra-ui/react";
 import { useRouter } from "next/navigation";
-import { type ReactNode } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 
-import { WcaPlayerLink } from "@/components/Link/WcaLinks";
+import { WcaPlayerLink, WcaSummaryLink } from "@/components/Link/WcaLinks";
 import { navMenuContentProps, navMenuItemProps } from "@/components/layout/navStyles";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -37,7 +37,7 @@ export function UserMenu({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  const items: { key: string; label: string; divider?: boolean; wcaId?: string }[] = [];
+  const items: { key: string; label: string | ReactElement; divider?: boolean }[] = [];
 
   if (currentUser?.CubeID) {
     items.push({ key: `player/${currentUser.CubeID}`, label: t("user.myHome") });
@@ -45,8 +45,9 @@ export function UserMenu({ children }: { children: ReactNode }) {
   items.push({ key: "user/profile", label: t("user.profile") });
   const wcaId = currentUser?.WcaID?.trim().toUpperCase();
   if (wcaId) {
-    items.push({ key: "wca", label: t("user.wcaProfile"), wcaId });
+    items.push({ key: "wca", label: <WcaPlayerLink wcaId={wcaId}>{t("user.wcaProfile")}</WcaPlayerLink> });
   }
+  items.push({ key: "wca-summary", label: <WcaSummaryLink wcaId={wcaId}>{t("shell.myWcaSummary")}</WcaSummaryLink> });
   items.push({ key: "user/kv-data", label: t("user.kvData") });
   items.push({ key: "_d1", label: "", divider: true });
   items.push({ key: "user/formula-discussions", label: t("forum.myDiscussions") });
@@ -75,9 +76,9 @@ export function UserMenu({ children }: { children: ReactNode }) {
             {items.map((item) =>
               item.divider ? (
                 <Menu.Separator key={item.key} />
-              ) : item.wcaId ? (
+              ) : isValidElement(item.label) ? (
                 <Menu.Item key={item.key} value={item.key} asChild {...navMenuItemProps}>
-                  <WcaPlayerLink wcaId={item.wcaId}>{item.label}</WcaPlayerLink>
+                  {item.label}
                 </Menu.Item>
               ) : (
                 <Menu.Item

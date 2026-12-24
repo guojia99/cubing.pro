@@ -84,6 +84,7 @@ export const APP_ROUTES: AppRoute[] = [
   { id: "test", name: "测试", pattern: "/test", implType: "frontend-only", renderMode: "client-spa", pageComponent: "Tests/Test.tsx" },
   { id: "wca-comps", name: "WCA 赛事", pattern: "/wca/wca-comps", implType: "api-driven", renderMode: "client-spa", pageComponent: "Tools/Comps/WCAComps.tsx", tags: ["wca"] },
   { id: "wca-player", name: "WCA 选手", pattern: "/wca/player/:wcaId", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/Player.tsx", tags: ["wca"] },
+  { id: "wca-summary", name: "年度总结", pattern: "/wca/summary", implType: "api-driven", renderMode: "client-spa", pageComponent: "Wca/Summary/index.tsx", tags: ["wca"] },
   { id: "wca-players", name: "选手搜索", pattern: "/wca/players", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/Players.tsx", tags: ["wca"] },
   { id: "wca-proportion-estimation", name: "比例拟合", pattern: "/wca/proportion-estimation", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/ProportionEstimation.tsx", tags: ["wca"] },
   { id: "wca-statistics", name: "WCA 统计", pattern: "/wca/statistics", implType: "api-driven", renderMode: "tab-shell", pageComponent: "WCA/Statistics/index.tsx", tags: ["wca"] },

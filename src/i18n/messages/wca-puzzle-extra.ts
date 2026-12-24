@@ -5,6 +5,11 @@ import { formatMessage } from "../formatMessage";
 const messages = {
   "wcaPuzzleExtra.competitions": ["WCA 比赛", "WCA competitions", "WCA 大会", "WCA 比賽", "WCA 대회", "Compétitions WCA", "Competiciones WCA"],
   "wcaPuzzleExtra.players": ["WCA 选手", "WCA competitors", "WCA 選手", "WCA 選手", "WCA 선수", "Compétiteurs WCA", "Competidores WCA"],
+  "wcaPuzzleExtra.noPlayers": ["未找到匹配的选手", "No matching competitors", "該当する選手がいません", "搵唔到符合嘅選手", "일치하는 선수가 없습니다", "Aucun compétiteur trouvé", "No se encontraron competidores"],
+  "wcaPuzzleExtra.searchHint": ["试试部分姓名或 WCA ID 的前几位。", "Try part of the name or the start of a WCA ID.", "名前の一部や WCA ID の先頭部分で検索してみてください。", "試吓輸入部分姓名或者 WCA ID 嘅頭幾位。", "이름의 일부나 WCA ID의 앞부분으로 검색해 보세요.", "Essayez une partie du nom ou le début de l’ID WCA.", "Prueba con parte del nombre o el inicio del ID de la WCA."],
+  "wcaPuzzleExtra.idDigits": ["WCA ID 的最后两位应为数字。", "A WCA ID ends in two digits.", "WCA ID の末尾 2 文字は数字です。", "WCA ID 嘅最後兩位應該係數字。", "WCA ID의 마지막 두 자리는 숫자입니다.", "Un ID WCA se termine par deux chiffres.", "El ID de la WCA termina en dos dígitos."],
+  "wcaPuzzleExtra.searchPrefix": ["搜索以 {prefix} 开头的 ID", "Search IDs starting with {prefix}", "{prefix} で始まる ID を検索", "搜尋以 {prefix} 開頭嘅 ID", "{prefix}(으)로 시작하는 ID 검색", "Chercher les ID commençant par {prefix}", "Buscar ID que empiecen por {prefix}"],
+  "wcaPuzzleExtra.retrySearch": ["重新查询", "Try again", "再検索", "重新查詢", "다시 검색", "Réessayer", "Volver a buscar"],
   "wcaPuzzleExtra.statistics": ["WCA 统计", "WCA statistics", "WCA 統計", "WCA 統計", "WCA 통계", "Statistiques WCA", "Estadísticas WCA"],
   "wcaPuzzleExtra.performance": ["成绩分析", "Performance analysis", "成績分析", "成績分析", "성적 분석", "Analyse des performances", "Análisis del rendimiento"],
   "wcaPuzzleExtra.wcaProfile": ["WCA 个人资料", "WCA profile", "WCA プロフィール", "WCA 個人資料", "WCA 프로필", "Profil WCA", "Perfil WCA"],

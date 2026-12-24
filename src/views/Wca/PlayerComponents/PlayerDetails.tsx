@@ -1,4 +1,6 @@
 import { Avatar, Badge, Card, Divider, Image, Space, Table, Typography } from 'antd';
+import { WcaSummaryLink } from '@/components/Link/WcaLinks';
+import { LuChartNoAxesCombined } from 'react-icons/lu';
 import { PageHeader } from '@/components/ui/page';
 import 'flag-icons/css/flag-icons.min.css';
 import React from 'react';
@@ -177,7 +179,11 @@ const WCAPlayerDetails: React.FC<WCAPlayerDetailsProps> = ({ wcaProfile, wcaResu
           >
             {displayName.slice(0, 1)}
           </Avatar>
-          <PageHeader eyebrow={wcaProfile.wcaId} title={displayName} />
+          <PageHeader eyebrow={wcaProfile.wcaId} title={displayName}>
+            <WcaSummaryLink wcaId={wcaProfile.wcaId} style={{display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--accent)', fontWeight: 600}}>
+              <LuChartNoAxesCombined /> {intl.formatMessage({ id: 'shell.route.wca-summary' })}
+            </WcaSummaryLink>
+          </PageHeader>
         </PlayerRating>
 
         <Divider style={{ margin: '16px 0' }} />

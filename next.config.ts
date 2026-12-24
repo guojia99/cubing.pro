@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
     : {
         async rewrites() {
           return [
+            // Match the directory index served by a static host.
+            { source: "/icons/", destination: "/icons/index.html" },
             {
               source: "/v3/cube-api/:path*",
               destination: `${CUBE_API_UPSTREAM}/:path*`,

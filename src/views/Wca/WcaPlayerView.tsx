@@ -18,6 +18,7 @@ import {
   getWCAPersonCompetitions,
   getWCAPersonProfile,
   getWCAPersonResults,
+  isRestrictedPlayer,
 } from "@/services/cubing-pro/wca/player";
 import type {
   StaticWithTimerRank,
@@ -29,7 +30,6 @@ import { apiGetWCAPersonProfile } from "@/services/cubing-pro/wca/wca_api";
 
 const notAvatarUrl =
   "https://assets.worldcubeassociation.org/assets/062b138/assets/missing_avatar_thumb-d77f478a307a91a9d4a083ad197012a391d5410f6dd26cb0b0e3118a5de71438.png";
-const banAvatarKey = ["2016XUWE02"];
 
 export function WcaPlayerView() {
   const wcaId = useRouteParam("wcaId") ?? "";
@@ -72,7 +72,7 @@ export function WcaPlayerView() {
 
         if (cancelled) return;
 
-        if (banAvatarKey.includes(wcaId)) {
+        if (isRestrictedPlayer(wcaId)) {
           profileRes.thumb_url = notAvatarUrl;
         }
 

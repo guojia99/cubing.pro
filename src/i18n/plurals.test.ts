@@ -71,6 +71,7 @@ domain.event.cube domain.event.blind domain.event.oneHanded domain.event.fewestM
 domain.event.relay domain.event.multiple domain.event.cuboid domain.round.numbered
 domain.round.intermediate wcaPuzzleExtra.missingFace wcaPuzzleExtra.invalidColor
 wcaPuzzleExtra.unsupportedMove wcaPuzzleExtra.notationInvalid wcaPuzzleExtra.squareNotation
+wcaPuzzleExtra.searchPrefix
 adminManagement.invalidPerson adminManagement.editRanking adminManagement.deleteLinkGroup
 adminManagement.deleteSponsor adminManagement.softDeleteConfirm adminManagement.purgeConfirm
 adminManagement.userCubeIdTitle adminManagement.userQqTitle adminManagement.userWcaTitle

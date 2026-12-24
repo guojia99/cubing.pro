@@ -45,6 +45,10 @@ npm run dev
 
 > 开发时沿用默认的 Webpack 模式，不额外添加 `--turbopack`，避免当前 Chakra UI / Emotion 集成的 hydration 问题。
 
+### 像素图标库
+
+开发服务启动后打开 [图标库](http://localhost:3000/icons/)，或直接用浏览器打开 [离线网页](public/icons/index.html)。可按功能、路由、旧组件名和项目编号查找图标，复制 SVG 或 React 用法。只预览图库可运行 `npm run icons:serve`，沿用 [8958 端口](http://127.0.0.1:8958/index.html)。[维护与存档说明](docs/design/icons/README.md) 收录了原稿、绘图源码位置、更新步骤和打包命令。
+
 ### API 与本地联调
 
 **本地前端默认连接线上 API**，可以直接浏览公开数据。需要联调本地后端时，在 `.env.local` 中设置：
