@@ -162,7 +162,26 @@ test("Skewb openings use the requested 3D scramble and never load the flat diagr
   assert.equal(hasDiagrams(opening), false);
   assert.equal(chooseOpening([item], "skewb", "C")?.cube, undefined);
   assert.equal(chooseOpening([event("skewb", [])], "skewb", null)?.cube, undefined);
-  assert.equal(hasDiagrams(chooseOpening([event("pyram", ["A"])], "pyram", null)), true);
+});
+
+test("non-cubic openings render the selected set in 3D, with diagrams only when WebGL2 is unavailable", () => {
+  for (const [id, moves] of Object.entries({
+    pyram: "R U b'", minx: "R++ D-- U'", sq1: "(1, 0) / (-1,0)", clock: "UR4+ y2 D1-",
+  })) {
+    const item = event(id, ["A", "B"]);
+    item.source!.scrambles[1].moves = moves;
+    const opening = chooseOpening([item], id, "B")!;
+    assert.equal(opening.cube?.kind, id);
+    assert.equal(opening.cube.turns.length, 3);
+    assert.equal(hasDiagrams(opening), false);
+    const fallback = chooseOpening([item], id, "B", false)!;
+    assert.equal(fallback.cube, undefined);
+    assert.equal(hasDiagrams(fallback), true);
+    item.source!.scrambles[1].moves = "?";
+    const invalid = chooseOpening([item], id, "B")!;
+    assert.equal(invalid.cube, undefined);
+    assert.equal(hasDiagrams(invalid), false);
+  }
 });
 
 test("missing results and absent scrambles never produce a replacement scramble", () => {

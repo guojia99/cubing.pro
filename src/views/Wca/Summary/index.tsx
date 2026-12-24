@@ -211,19 +211,19 @@ export function WcaSummaryView() {
   // these browser-specific values when the static shell has hydrated.
   const id = normalizeWcaId(useSearchParams()?.get("id"));
   const hidden = isRestrictedPlayer(id);
-  const [ready, setReady] = useState(false);
+  const [webGL, setWebGL] = useState<boolean>();
   useEffect(() => {
     if (hidden) {
       window.location.replace("/404/");
       return;
     }
-    return loadPuzzleRenderer(() => setReady(true));
+    return loadPuzzleRenderer(setWebGL);
   }, [hidden]);
   if (hidden) return null;
-  return ready ? <ConfigProvider select={{ classNames: { popup: { root: "recap-select-popup" } } }}><SummaryPage id={id} /></ConfigProvider> : <div className="recap-state"><Spin size="large" /></div>;
+  return webGL !== undefined ? <ConfigProvider select={{ classNames: { popup: { root: "recap-select-popup" } } }}><SummaryPage id={id} webGL={webGL} /></ConfigProvider> : <div className="recap-state"><Spin size="large" /></div>;
 }
 
-function SummaryPage({ id }: { id: string }) {
+function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
   const router = useRouter(), params = useSearchParams();
   const { locale } = useI18n();
   const label = useMemo(() => summaryLabels(locale), [locale]);
@@ -275,7 +275,7 @@ function SummaryPage({ id }: { id: string }) {
       radar: radarAxes(p.events, locale), averageRadar: radarAxes(p.events, locale, "average"),
       range: p.start_year === year ? String(year) : `${p.start_year}–${year}`, map: makeMap(p.cities, locale, geo) };
   }, [label, locale, year, p, report, geo]);
-  const opening = useMemo(() => base && chooseOpening(base.p.events, requestedEvent, group), [base, requestedEvent, group]);
+  const opening = useMemo(() => base && chooseOpening(base.p.events, requestedEvent, group, webGL), [base, requestedEvent, group, webGL]);
   const [prepared, setPrepared] = useState<Opening>();
   useEffect(() => {
     if (!opening || !hasDiagrams(opening)) return;

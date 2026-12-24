@@ -2,12 +2,15 @@ import {
   BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { clockModel } from "./clockModel";
+import { cutModel } from "./cutModel";
+import type { ClockPuzzle, CutPuzzle } from "./specialPuzzles";
 import { rotates, type Cube } from "./cube";
 import { plasticCap, type Cap } from "./plastic";
 import { dot, turnAt, type Vec } from "./puzzle3d";
 import { skewbPalette, skewbTiles, type Skewb } from "./skewb";
 
-export type Puzzle = Cube | Skewb;
+export type Puzzle = Cube | Skewb | CutPuzzle | ClockPuzzle;
 const colors = [0xe20022, 0xf3f3f2, 0x46c957, 0xff781b, 0xffdc17, 0x1474ee].map((hex) => new Color(hex));
 const axis = (i: number, sign = 1) => new Vector3().setComponent(i, sign);
 
@@ -42,6 +45,12 @@ function placement(center: Vec, normal: Vector3, outside: Vector3[]) {
 }
 
 export function puzzleModel(puzzle: Puzzle) {
+  if (puzzle.kind === "clock") return clockModel(puzzle);
+  if (puzzle.kind !== "cube" && puzzle.kind !== "skewb") return cutModel(puzzle);
+  return cubeModel(puzzle);
+}
+
+function cubeModel(puzzle: Cube | Skewb) {
   const size = puzzle.kind === "cube" ? puzzle.size : 1;
   const group = new Group();
   group.scale.setScalar(1 / size);

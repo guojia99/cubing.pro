@@ -5,11 +5,14 @@ import { drawShadow } from "./puzzle3d";
 
 // The same transparent WebGL surface is composited into the cover, PNG and
 // video. Render synchronously so a seek or encode always gets its own frame.
-export function createPuzzleRenderer() {
+export function createPuzzleRenderer(onAvailability?: (available: boolean) => void) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
   if (!context) return;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+  const lost = () => onAvailability?.(false), restored = () => onAvailability?.(true);
+  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextrestored", restored);
   renderer.setSize(864, 864, false);
   const scene = new Scene();
   const camera = new PerspectiveCamera(10.6, 1, 16, 24);
@@ -36,7 +39,14 @@ export function createPuzzleRenderer() {
     // Low three-quarter view. The gentle orbit follows playback time, never
     // the wall clock, so reflected highlights move with the exported puzzle.
     const orbit = Math.sin(seconds * Math.PI / 3);
-    model.group.rotation.set(0.255 + 0.046 * orbit, -0.628 + 0.135 * orbit, -0.265 + 0.057 * orbit, "ZXY");
+    const view = model.group;
+    if (puzzle.kind === "clock") view.rotation.set(0.17 + 0.04 * orbit, -0.27 + 0.15 * orbit, -0.115 + 0.04 * orbit, "ZXY");
+    else if (puzzle.kind === "pyram") {
+      view.rotation.set(0.22 + 0.04 * orbit, -0.90 + 0.135 * orbit, -0.075 + 0.025 * orbit, "ZXY");
+      view.position.y = -0.35;
+    } else if (puzzle.kind === "minx") view.rotation.set(0.46 + 0.07 * orbit, -0.26 + 0.17 * orbit, -0.24 + 0.045 * orbit, "ZXY");
+    else if (puzzle.kind === "sq1") view.rotation.set(0.48 + 0.05 * orbit, -0.57 + 0.14 * orbit, -0.16 + 0.04 * orbit, "ZXY");
+    else view.rotation.set(0.255 + 0.046 * orbit, -0.628 + 0.135 * orbit, -0.265 + 0.057 * orbit, "ZXY");
     renderer.render(scene, camera);
     c.save(); c.translate(x, y - 6); c.scale(scale, scale);
     drawShadow(c);
@@ -45,6 +55,8 @@ export function createPuzzleRenderer() {
     return true;
   }
   function dispose() {
+    canvas.removeEventListener("webglcontextlost", lost);
+    canvas.removeEventListener("webglcontextrestored", restored);
     model?.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
   return { draw, dispose };
