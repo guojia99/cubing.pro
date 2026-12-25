@@ -90,6 +90,7 @@ export const APP_ROUTES: AppRoute[] = [
   { id: "wca-proportion-estimation", name: "比例拟合", pattern: "/wca/proportion-estimation", implType: "api-driven", renderMode: "client-spa", pageComponent: "WCA/ProportionEstimation.tsx", tags: ["wca"] },
   { id: "wca-statistics", name: "WCA 统计", pattern: "/wca/statistics", implType: "api-driven", renderMode: "tab-shell", pageComponent: "WCA/Statistics/index.tsx", tags: ["wca"] },
   { id: "wca-custom-ranking", name: "自定义最佳成绩榜单", pattern: "/wca/custom-ranking", implType: "api-driven", renderMode: "client-spa", pageComponent: "Wca/CustomRanking/WcaCustomRankingView.tsx", tags: ["wca"] },
+  { id: "wca-rating-ranking", name: "WCA 个人评分榜", pattern: "/wca/rating-ranking", implType: "api-driven", renderMode: "tab-shell", pageComponent: "Wca/RatingRanking/WcaRatingRankingView.tsx", tags: ["wca"] },
   { id: "wca-diy-ranking", name: "WCA DIY 榜单", pattern: "/wca/diy-ranking", implType: "api-driven", renderMode: "tab-shell", pageComponent: "Wca/DiyRanking/WcaDiyRankingView.tsx", tags: ["wca"] },
   { id: "competition-detail", name: "赛事详情", pattern: "/competition/:id", implType: "hybrid", renderMode: "tab-shell", pageComponent: "Competition/Competition.tsx" },
   { id: "player-detail", name: "站内选手", pattern: "/player/:id", implType: "api-driven", renderMode: "client-spa", pageComponent: "Player/Player.tsx" },

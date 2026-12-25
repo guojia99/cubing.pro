@@ -939,6 +939,7 @@ export const routeIds = {
   "wca-proportion-estimation": "fit",
   "wca-statistics": "stats",
   "wca-custom-ranking": "best",
+  "wca-rating-ranking": "podium",
   "wca-diy-ranking": "ranking-custom",
   "competition-detail": "competition",
   "player-detail": "player",

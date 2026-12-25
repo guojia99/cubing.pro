@@ -24,7 +24,7 @@ export function OverallPoints({ overall }: { overall: RatingTotal }) {
 const otherAxes = ['stability', 'improvement', 'activity', 'experience', 'honors'] as const;
 
 // Keep extra precision when rounding would show the next grade and a zero gap.
-function displayPoints(value: number) {
+export function displayPoints(value: number) {
   const rounded = Math.round(value * 100) / 100;
   return Math.floor(rounded) > Math.floor(value) ? Math.min(value, Math.floor(value) + 0.9999) : rounded;
 }

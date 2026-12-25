@@ -33,7 +33,7 @@ wca.playerDetails.avatarAlt wca.litCities.fullscreenTitle wca.results.noEventRes
 wca.rating.next wca.rating.top wca.rating.covered wca.rating.solved wca.rating.rising wca.rating.majors wca.rating.noTrend
 wca.rating.recent wca.rating.career wca.rating.points wca.rating.honorPoints
 wca.rating.rankRule wca.rating.speedGap wca.rating.averageGoal wca.rating.rankGoal wca.rating.singleCap wca.rating.blindGroupRule wca.rating.boardRankRule wca.rating.metricRule wca.rating.coverageRule wca.rating.stabilityRule wca.rating.improvementRule
-wca.rating.activityRule wca.rating.experienceRule wca.rating.honorsRule
+wca.rating.activityRule wca.rating.experienceRule wca.rating.exportDay wca.rating.honorsRule
 wca.customRanking.progress wca.customRanking.rankedCount wca.diyRanking.deleteConfirm
 wca.milestone.overseasDestinationTag wca.milestone.desc.nth_competition
 wca.milestone.desc.improvement_both wca.milestone.desc.improvement_single
