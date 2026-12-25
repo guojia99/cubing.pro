@@ -6,6 +6,8 @@ import { isLocale } from "../locales";
 const messages = {
   "siteContent.githubRepository": ["GitHub 仓库", "GitHub repository", "GitHub リポジトリ", "GitHub 倉庫", "GitHub 저장소", "Dépôt GitHub", "Repositorio de GitHub"],
   "siteContent.githubDescription": ["查看源码、反馈问题或参与贡献", "Explore the source, report issues or contribute", "ソースコードの閲覧、不具合の報告、開発への参加", "睇源碼、回報問題或者參與貢獻", "소스 코드 보기, 문제 제보 및 기여하기", "Consultez le code, signalez un problème ou contribuez", "Consulta el código, informa de problemas o contribuye"],
+  "siteContent.githubIssue": ["问题反馈", "Report an issue", "問題を報告", "問題回報", "문제 신고", "Signaler un problème", "Informar de un problema"],
+  "siteContent.githubIssueDescription": ["提交问题、建议或功能需求", "Report a bug, suggest an improvement or request a feature", "不具合の報告、改善案や機能要望を送る", "提交問題、建議或者功能需求", "버그를 신고하거나 개선 사항과 기능을 제안하세요", "Signalez un bug, proposez une amélioration ou demandez une fonctionnalité", "Informa de un error, sugiere una mejora o solicita una función"],
   "siteContent.competitionDirectory": ["线上比赛、成绩排名与站内纪录。", "Online competitions, rankings and results.", "オンライン大会、ランキング、サイト内記録。", "線上比賽、成績排名同站內紀錄。", "온라인 대회, 순위와 사이트 기록.", "Compétitions en ligne, classements et records du site.", "Competiciones en línea, clasificaciones y récords del sitio."],
   "siteContent.competitions": ["比赛", "Competitions", "大会", "比賽", "대회", "Compétitions", "Competiciones"],
   "siteContent.rankings": ["排名", "Rankings", "ランキング", "排名", "순위", "Classements", "Clasificaciones"],

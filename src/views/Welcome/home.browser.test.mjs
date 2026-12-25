@@ -36,6 +36,12 @@ try {
         assert.equal(await github.getAttribute("target"), "_blank");
         assert.equal(await github.getAttribute("rel"), "noopener noreferrer");
         assert.equal(await github.getAttribute("title"), locale === "zh-CN" ? "查看源码、反馈问题或参与贡献" : "Explore the source, report issues or contribute");
+        const feedback = page.locator('.welcome-hero a[href="https://github.com/guojia99/cubing.pro/issues/new"]');
+        assert.equal(await feedback.count(), 1);
+        assert.equal(await feedback.innerText(), locale === "zh-CN" ? "问题反馈" : "Report an issue");
+        assert.equal(await feedback.getAttribute("target"), "_blank");
+        assert.equal(await feedback.getAttribute("rel"), "noopener noreferrer");
+        assert.equal(await feedback.getAttribute("title"), locale === "zh-CN" ? "提交问题、建议或功能需求" : "Report a bug, suggest an improvement or request a feature");
         const shortcuts = await page.locator(".welcome-shortcuts a").evaluateAll((links) => links.map((link) => link.getAttribute("href").replace(/\/$/, "")));
         assert.deepEqual(shortcuts.sort(), ["/algs", "/tools/floppy-reduction", "/tools/pbl-practice", "/tools/solver/222", "/tools/solver/333/f2l"].sort());
         const groups = page.locator(".welcome-directory-group");

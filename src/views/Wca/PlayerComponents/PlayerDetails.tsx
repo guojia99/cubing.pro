@@ -91,7 +91,7 @@ const WCAPlayerDetails: React.FC<WCAPlayerDetailsProps> = ({ wcaProfile, wcaResu
       align: 'center' as const,
       render: (id: string) => (
         <Space>
-          <a href={wcaProfile.thumb_url} target="_blank" rel="noopener noreferrer">
+          <a href={`https://www.worldcubeassociation.org/persons/${encodeURIComponent(wcaProfile.wcaId)}`} target="_blank" rel="noopener noreferrer">
             <Image
               src="/images/wca.svg"
               alt={extra(intl.locale, 'wcaPuzzleExtra.wcaProfile')}
