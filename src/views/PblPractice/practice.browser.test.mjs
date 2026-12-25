@@ -43,7 +43,7 @@ try {
   const search = cases.getByRole("searchbox");
   const layerPreviews = async (label, view) => {
     const buttons = cases.getByRole("group", { name: label }).getByRole("button");
-    await buttons.first().locator("svg").waitFor();
+    await buttons.first().locator("svg").first().waitFor();
     const diagrams = await buttons.evaluateAll((nodes, selector) => nodes.map(button => {
       const svg = button.querySelector("svg");
       const { width, height } = svg.getBoundingClientRect();
@@ -62,16 +62,37 @@ try {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
   };
+  const arrows = dialog.getByRole("checkbox", { name: "显示交换箭头" });
+  const toggleArrows = () => dialog.getByText("显示交换箭头").click();
+  const setView = async view => {
+    await button("配置管理").click();
+    await choose(view);
+    await close();
+  };
+  const checkExample = async container => {
+    assert.equal(await container.locator('[data-pbl-arrow="cycle"]').count(), 3);
+    assert.equal(await container.locator('[data-pbl-arrow="swap"]').count(), 2);
+  };
   const settings = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), SETTINGS_KEY);
   await page.goto(`${base}/tools/pbl-practice/`);
   await ready.waitFor();
   await selected(21);
   const top = await layerPreviews("按顶层", "flat");
-  await choose("3D");
+  assert.equal(await cases.getByRole("radiogroup").count(), 2);
+  assert.equal(await cases.locator("[data-pbl-arrow]").count(), 0);
+  await button("配置管理").click();
+  assert.ok(!await arrows.isChecked());
+  await toggleArrows();
+  await checkExample(dialog);
+  await close();
+  assert.equal(await cases.locator("button[aria-pressed=true] [data-pbl-arrow]").count(), 0);
+  assert.equal(await cases.getByRole("button", { name: /^Aa/ }).locator('[data-pbl-arrow="cycle"]').count(), 3);
+  assert.equal(await cases.getByRole("button", { name: /^H / }).locator('[data-pbl-arrow="swap"]').count(), 2);
+  await setView("3D");
   await layerPreviews("按顶层", "3d");
-  await choose("上下图");
+  await setView("上下图");
   assert.ok(await page.getByRole("link", { name: "CSP练习器", exact: true }).isVisible());
-  await button("计时器选项").click();
+  await button("配置管理").click();
   await dialog.getByText("登录后可同步练习配置到云端").waitFor();
   assert.equal(await button("上传").count(), 0);
   await close();
@@ -101,11 +122,14 @@ try {
   await button("追加上下互换").click();
   await selected(2);
   assert.deepEqual((await settings()).selectedIds, ["Aa/Jb", "Jb/Aa"]);
-  await choose("3D");
+  await checkExample(cases.locator("label").filter({ hasText: "Aa/Jb" }).first());
+  await setView("3D");
   await layerPreviews("按底层", "3d");
   await cases.locator('svg[viewBox="-3 -3 204 100"]').waitFor();
   await cases.getByRole("button", { name: "查看公式" }).click();
+  await checkExample(cases.locator('svg[viewBox="-3 -3 204 100"]'));
   await dialog.getByText("Aa/Jb").waitFor();
+  await checkExample(dialog);
   await dialog.locator("canvas").first().waitFor();
   await close();
   await button("完成").click();
@@ -147,7 +171,9 @@ try {
   await page.reload();
   await selected(2);
   await history(7).waitFor();
-  assert.ok(await page.getByRole("radio", { name: "3D", exact: true }).isChecked());
+  await button("配置管理").click();
+  assert.ok(await dialog.getByRole("radio", { name: "3D", exact: true }).isChecked());
+  assert.ok(await arrows.isChecked());
   console.log("PASS Space, touch, repeat, manual times, ao5, exact scramble and answer, reload");
 
   const upload = async () => {
@@ -157,7 +183,6 @@ try {
     assert.equal(writes.at(-1).key, "algorithm_config");
     return JSON.parse(writes.at(-1).value);
   };
-  await button("计时器选项").click();
   await dialog.getByRole("combobox").selectOption("300");
   assert.deepEqual(writes, []);
   const first = await upload();
@@ -170,7 +195,9 @@ try {
   assert.deepEqual(backup.formulaPracticeHistory.other, other);
   assert.deepEqual(backup.selection, { custom: true });
   await dialog.getByRole("combobox").selectOption("0");
+  await toggleArrows();
   await close();
+  assert.equal(await cases.locator("[data-pbl-arrow]").count(), 0);
   await history(7).click();
   await button("删除记录").first().click();
   await button("确认").click();
@@ -180,7 +207,7 @@ try {
   await running.tap();
   await history(7).waitFor();
   await button("全不选").click();
-  await button("计时器选项").click();
+  await button("配置管理").click();
   await button("下载").click();
   await page.waitForFunction(() => document.querySelector(".csp-dialog select")?.value === "300");
   await button("下载").click();
@@ -192,7 +219,7 @@ try {
   assert.equal(writes.length, 2);
   console.log("PASS first upload, preservation of unrelated cloud data, recovery, deduplication and newer local times");
 
-  await button("计时器选项").click();
+  await button("配置管理").click();
   const saved = await settings();
   backup.config[PBL_KEY].holdMs = 550;
   backup.formulaPracticeHistory[PBL_KEY].sessions[0].records[0].scramble = "invalid";
@@ -209,7 +236,8 @@ try {
 
   await page.setViewportSize({ width: 320, height: 720 });
   await layerPreviews("按底层", "3d");
-  await choose("上下图");
+  assert.ok(await cases.locator("[data-pbl-arrow]").count() > 0);
+  await setView("上下图");
   await layerPreviews("按底层", "flat");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await history(8).click();
@@ -218,7 +246,7 @@ try {
   await dialog.getByText("暂无练习记录").waitFor();
   await close();
   await history(0).waitFor();
-  await button("计时器选项").click();
+  await button("配置管理").click();
   await dialog.getByText("启用 15 秒观察倒计时").click();
   await close();
   await ready.waitFor();

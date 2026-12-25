@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Button, Card, CloseButton, Dialog, Flex, Heading, Portal, Separator, Spinner, Text, VStack } from "@chakra-ui/react";
+import { Box, Button, Card, Checkbox, CloseButton, Dialog, Flex, Heading, Portal, Separator, Spinner, Text, VStack } from "@chakra-ui/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -14,6 +14,7 @@ import { getAlgCubeClass } from "@/services/cubing-pro/algs/algs";
 import { USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
 import { formatPracticeTime, type PreparedQuestion } from "@/views/Algs/components/formulaPracticeTimer";
 import PracticeTimerPanel from "@/views/Algs/components/PracticeTimerPanel";
+import CaseSwitch from "../Sq1Practice/CaseSwitch";
 import ScrambleText from "../Sq1Practice/ScrambleText";
 import Sq1History, { Averages, useSq1Records } from "../Sq1Practice/Sq1History";
 import TimerOptions from "../Sq1Practice/TimerOptions";
@@ -137,8 +138,8 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
             onClick={() => document.getElementById("pbl-cases")?.scrollIntoView()}>
             <LuListFilter />{t("csp.practice.openSelection")} {selected.size}/{items.length}
           </Button>
-          <Button size="sm" variant="ghost" disabled={locked} aria-label={t("algs.practice.timerOptions")} onClick={() => setDialog("options")}>
-            <LuSlidersHorizontal /><span className="csp-tool-label">{t("algs.practice.timerOptions")}</span>
+          <Button size="sm" variant="ghost" disabled={locked} aria-label={t("pbl.practice.settings")} title={t("pbl.practice.settings")} onClick={() => setDialog("options")}>
+            <LuSlidersHorizontal /><span className="csp-tool-label">{t("pbl.practice.settings")}</span>
           </Button>
         </Flex>
         <div className="csp-setup">{question ? <ScrambleText scramble={question.scramble} /> :
@@ -185,12 +186,33 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
         <Dialog.Positioner>
           <Dialog.Content className="csp-dialog" borderRadius="xl">
             <Dialog.Header>
-              <Dialog.Title fontSize="md">{dialog === "options" ? t("algs.practice.timerOptions") : dialog === "history" ? t("algs.practice.history") : dialog?.item.id}</Dialog.Title>
+              <Dialog.Title fontSize="md">{dialog === "options" ? t("pbl.practice.settings") : dialog === "history" ? t("algs.practice.history") : dialog?.item.id}</Dialog.Title>
               <Dialog.CloseTrigger asChild><CloseButton size="sm" disabled={syncing} aria-label={t("algs.modal.close")} /></Dialog.CloseTrigger>
             </Dialog.Header>
             <Dialog.Body>
               {dialog === "options" && <VStack gap="4" align="stretch" fontSize="sm">
-                <VStack align="stretch" inert={syncing} gap="4"><TimerOptions settings={settings} onChange={update} /></VStack>
+                <VStack align="stretch" inert={syncing} gap="4">
+                  <CaseSwitch<PblSettings["view"]> label={t("pbl.practice.view")} value={settings.view} onChange={view => update({ view })}
+                    options={[{ value: "flat", label: t("pbl.practice.flat") }, { value: "3d", label: t("pbl.practice.threeD") }]} />
+                  <Flex align="center" gap="3" direction={{ base: "column", sm: "row" }}>
+                    <Box w="10rem" flexShrink={0}>
+                      <PblDiagram scramble={items.find(item => item.id === "Aa/Jb")!.alg.scrambles[0]}
+                        colors={colors} view={settings.view} showArrows={settings.showArrows} />
+                    </Box>
+                    <VStack align="stretch" gap="1.5">
+                      <Checkbox.Root colorPalette="brand" cursor="pointer" checked={settings.showArrows}
+                        onCheckedChange={({ checked }) => update({ showArrows: checked === true })}>
+                        <Checkbox.HiddenInput />
+                        <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                        <Checkbox.Label>{t("pbl.practice.showArrows")}</Checkbox.Label>
+                      </Checkbox.Root>
+                      <Text fontSize="xs" color="fg.muted">{t("pbl.practice.arrowHint")}</Text>
+                    </VStack>
+                  </Flex>
+                  <Separator />
+                  <Text fontWeight="semibold">{t("algs.practice.timerOptions")}</Text>
+                  <TimerOptions settings={settings} onChange={update} />
+                </VStack>
                 <Separator />
                 <Text fontWeight="semibold">{t("algs.cloud.title")}</Text>
                 <Text color="fg.muted">{t("pbl.practice.cloudHint")}</Text>
@@ -208,7 +230,9 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
               {dialog === "history" && <Sq1History history={history} name={record => record.formulaName}
                 onRemove={id => { if (!id || id === state.lastRecord?.id) timer.navigate(0); }} />}
               {dialog && typeof dialog === "object" && <VStack gap="3" textAlign="center">
-                <Box maxW="16rem" w="full"><PblDiagram scramble={dialog.scramble} colors={colors} view="flat" /></Box>
+                <Box maxW="16rem" w="full">
+                  <PblDiagram scramble={dialog.scramble} colors={colors} view={settings.view} showArrows={settings.showArrows} />
+                </Box>
                 <Text fontSize="sm" color="fg.muted">{t("algs.practice.answer")}</Text>
                 <Box fontWeight="semibold" fontSize={{ base: "md", md: "lg" }}><ScrambleText scramble={dialog.answer} /></Box>
                 <Box w="full"><Square1Player setup={dialog.scramble} alg={dialog.answer} colors={colors} height={260} /></Box>

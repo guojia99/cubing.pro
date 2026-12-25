@@ -21,7 +21,7 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
   const { t, tf } = useI18n();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const { by, layer, view } = settings;
+  const { by, layer, view, showArrows } = settings;
   const family = LAYERS.P.includes(layer) ? "P" : "nP";
   const query = search.toLowerCase().replace(/\s/g, "");
   const matches = items.filter(item => query ? item.id.toLowerCase().includes(query) : item[by] === layer);
@@ -58,13 +58,11 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
             onClick={() => onChange({ selectedIds: [...new Set([...selected, ...swapped])] })}>{t("pbl.practice.addReverse")}</Button>
         </Flex>
       </Flex>
-      <SimpleGrid columns={{ base: 1, md: 3 }} w="full" maxW="56rem" mx="auto" gap={{ base: "1", md: "4" }}>
+      <SimpleGrid columns={{ base: 1, md: 2 }} w="full" maxW="38rem" mx="auto" gap={{ base: "1", md: "4" }}>
         <CaseSwitch<PblSettings["by"]> label={t("csp.practice.classification")} value={by} onChange={by => browse({ by })}
           options={[{ value: "top", label: t("pbl.practice.byTop") }, { value: "bottom", label: t("pbl.practice.byBottom") }]} />
         <CaseSwitch<keyof typeof LAYERS> label={t("pbl.practice.layerParity")} value={family} onChange={key => browse({ layer: LAYERS[key][0] })}
           options={[{ value: "nP", label: t("pbl.practice.even") }, { value: "P", label: t("pbl.practice.odd") }]} />
-        <CaseSwitch<PblSettings["view"]> label={t("pbl.practice.view")} value={view} onChange={view => onChange({ view })}
-          options={[{ value: "flat", label: t("pbl.practice.flat") }, { value: "3d", label: t("pbl.practice.threeD") }]} />
       </SimpleGrid>
       <SimpleGrid role="group" aria-label={t(by === "top" ? "pbl.practice.byTop" : "pbl.practice.byBottom")}
         templateColumns={{ base: "repeat(auto-fill, minmax(3.625rem, 1fr))", lg: "repeat(11, minmax(0, 1fr))" }}
@@ -76,7 +74,7 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
             color={pressed ? "brand.contrast" : undefined}
             variant={pressed ? "solid" : count ? "subtle" : "outline"} colorPalette={pressed || count ? "brand" : "gray"}
             onClick={() => browse({ layer: key })}>
-            <PblLayerDiagram name={key} by={by} view={view} colors={colors} />
+            <PblLayerDiagram name={key} by={by} view={view} showArrows={showArrows} colors={colors} />
             <Flex as="span" align="center" gap="1" fontSize={{ base: "xs", lg: "sm" }} lineHeight="short">
               {key}<Text as="span" fontSize="2xs" fontWeight="normal" color="inherit">{count}/{key === "-" ? 21 : 22}</Text>
             </Flex>
@@ -111,7 +109,7 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
                 <Checkbox.HiddenInput />
                 <Flex gap="2" align="center"><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
                   <Checkbox.Label fontWeight="semibold">{item.id}</Checkbox.Label></Flex>
-                <PblDiagram scramble={item.alg.scrambles[0]} view={view} colors={colors} />
+                <PblDiagram scramble={item.alg.scrambles[0]} view={view} showArrows={showArrows} colors={colors} />
               </Checkbox.Root>
               <Button size="xs" variant="ghost" colorPalette="brand" mb="1" onClick={() => onPreview(item)}>{t("csp.practice.viewFormula")}</Button>
             </Box>;

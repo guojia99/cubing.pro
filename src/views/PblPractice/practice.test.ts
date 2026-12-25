@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { playCspMoves } from "@/services/cubing-pro/algs/csp";
-import { invertSq1Alg, isSq1Solved } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
-import { defaultSettings, drawQuestion, LAYERS, parseSettings, pblCatalog, pblLayerState, pblName, type PblItem } from "./practice";
+import { applySq1Move, invertSq1Alg, isSq1Solved } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
+import { defaultSettings, drawQuestion, LAYERS, parseSettings, pblArrows, pblCatalog, pblLayerState, pblName, type PblItem } from "./practice";
 
 const examples = [
   ["-/Aa", "(1,-3)/(-4,5)/(4,-2)/(0,-3)/(3,0)/(2,5)/(1,-2)/(5,0)"],
@@ -32,6 +32,36 @@ test("all 44 filter previews show the named permutation from either layer", () =
   assert.ok(isSq1Solved(pblLayerState("-")));
 });
 
+test("PBL arrows combine reciprocal swaps, show cycle direction and follow layer turns", () => {
+  for (const layer of ["top", "bottom"] as const) {
+    assert.deepEqual(pblArrows(pblLayerState("-"), layer), []);
+    assert.deepEqual(pblArrows(pblLayerState("Adj"), layer), [{ from: 5, to: 7, swap: true }]);
+    assert.deepEqual(pblArrows(pblLayerState("H"), layer), [{ from: 1, to: 5, swap: true }, { from: 3, to: 7, swap: true }]);
+    const aa = [{ from: 2, to: 4, swap: false }, { from: 4, to: 6, swap: false }, { from: 6, to: 2, swap: false }];
+    assert.deepEqual(pblArrows(pblLayerState("Aa"), layer), aa);
+    const turned = applySq1Move(pblLayerState("Aa"), { kind: "turn", top: 3, bot: 3 });
+    assert.deepEqual(pblArrows(turned, layer), aa.map(({ from, to, swap }) => ({ from: (from + 2) % 8, to: (to + 2) % 8, swap })));
+  }
+});
+
+test("following arrows solves all 44 layers up to alignment in every grip", () => {
+  for (const name of [...LAYERS.nP, ...LAYERS.P]) for (const top of [0, 3, 6, 9]) {
+    const state = applySq1Move(pblLayerState(name), { kind: "turn", top, bot: -top });
+    for (const layer of ["top", "bottom"] as const) {
+      const slots = layer === "top" ? [0, 2, 3, 5, 6, 8, 9, 11] : [13, 15, 16, 18, 19, 21, 22, 12];
+      const pieces = slots.map(i => state.pieces[i]);
+      const result = [...pieces];
+      for (const { from, to, swap } of pblArrows(state, layer)) {
+        assert.notEqual(from, to);
+        assert.equal(from % 2, to % 2);
+        result[to] = pieces[from];
+        if (swap) result[from] = pieces[to];
+      }
+      assert.ok(result.every((piece, i) => piece % 8 === (result[0] + i) % 8), `${name} ${layer} ${top}`);
+    }
+  }
+});
+
 test("random grips retain both layer names and the displayed answer solves the exact scramble", () => {
   assert.equal(drawQuestion([]), null);
   for (const item of items) {
@@ -50,10 +80,12 @@ test("random grips retain both layer names and the displayed answer solves the e
 test("PBL restores empty and cross-group selections, and rejects invalid backup settings", () => {
   const settings = defaultSettings(items);
   assert.deepEqual(settings.selectedIds, ["-/Aa", "-/Ua"]);
-  const selected = { ...settings, by: "bottom", layer: "M", view: "3d", selectedIds: ["Aa/Jb", "M/Db"] };
+  assert.equal(settings.showArrows, false);
+  assert.deepEqual(parseSettings({ ...settings, showArrows: undefined }, items), settings);
+  const selected = { ...settings, showArrows: true, by: "bottom", layer: "M", view: "3d", selectedIds: ["Aa/Jb", "M/Db"] };
   assert.deepEqual(parseSettings({ ...selected, selectedIds: [...selected.selectedIds, "Aa/Jb"] }, items), selected);
   assert.deepEqual(parseSettings({ ...settings, selectedIds: [] }, items).selectedIds, []);
-  for (const invalid of [{ selectedIds: ["-/-"] }, { layer: "unknown" }, { holdMs: 10 }, { inspection: "true" }, { view: "3D" }]) {
+  for (const invalid of [{ selectedIds: ["-/-"] }, { layer: "unknown" }, { holdMs: 10 }, { inspection: "true" }, { view: "3D" }, { showArrows: 1 }]) {
     assert.throws(() => parseSettings({ ...settings, ...invalid }, items));
   }
 });

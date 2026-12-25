@@ -37,20 +37,45 @@ export function pblLayerState(name: string): Sq1State {
   return { pieces, sliceSolved: true };
 }
 
-function layerName(slots: number[], bottom: boolean) {
-  // Corners occupy two consecutive slots. Number both layers starting at a
-  // corner, then choose the smallest of the four possible starting corners.
-  const pieces = slots.filter((piece, i) => piece !== slots[(i + 11) % 12]).map(piece => bottom ? (piece + 7) % 8 : piece);
-  const orders = pieces.flatMap((piece, i) => piece % 2 ? [] : [pieces.map((_, j) => (pieces[(i + j) % 8] + 8 - piece) % 8).join("")]);
-  return names.get(orders.sort()[0]);
+const QUARTER_TURNS = [0, 2, 4, 6];
+
+// Number each square layer clockwise from its first corner (0 on U, 9 on D).
+// Keep the starting position as well as the canonical key: arrows need to
+// follow the actual grip, including after a randomized final layer turn.
+function canonicalLayer({ pieces }: Sq1State, layer: PblSettings["by"]) {
+  const order = [0, 2, 3, 5, 6, 8, 9, 11].map(slot => layer === "top"
+    ? pieces[slot] : (pieces[12 + (slot + 1) % 12] + 7) % 8);
+  return QUARTER_TURNS.map(start => ({ start,
+    key: order.map((_, i) => (order[(start + i) % 8] + 8 - order[start]) % 8).join(""),
+  })).sort((a, b) => a.key.localeCompare(b.key))[0];
 }
 
-export function pblName({ pieces }: Sq1State) {
+export function pblName(state: Sq1State) {
+  const { pieces } = state;
   if (pieces.some((piece, i) => (i < 12) !== (piece < 8) ||
     (i % 3 === (i < 12 ? 0 : 1)) !== (piece === pieces[i + 1]))) return null;
-  const top = layerName(pieces.slice(0, 12), false);
-  const bottom = layerName(pieces.slice(12), true);
+  const top = names.get(canonicalLayer(state, "top").key);
+  const bottom = names.get(canonicalLayer(state, "bottom").key);
   return top && bottom ? `${top}/${bottom}` : null;
+}
+
+export function pblArrows(state: Sq1State, layer: PblSettings["by"]) {
+  const { key, start } = canonicalLayer(state, layer);
+  // PBL ignores final layer alignment. Keep as many pieces in place as
+  // possible, preferring two 3-cycles over a swap + 4-cycle (G perms),
+  // then keeping corners fixed (e.g. H is two edge swaps).
+  const choices = QUARTER_TURNS.map(turn => {
+    const targets = Array.from(key, digit => (Number(digit) + turn) % 8);
+    const fixed = targets.filter((to, from) => to === from);
+    const corners = fixed.filter(piece => piece % 2 === 0).length;
+    return { targets, fixed: fixed.length, balance: Math.min(corners, fixed.length - corners), corners };
+  });
+  const [{ targets }] = choices.sort((a, b) => b.fixed - a.fixed || b.balance - a.balance || b.corners - a.corners);
+  return targets.flatMap((to, from) => {
+    const swap = targets[to] === from;
+    if (to === from || (swap && from > to)) return [];
+    return [{ from: (from + start) % 8, to: (to + start) % 8, swap }];
+  });
 }
 
 export type PblItem = {
@@ -119,13 +144,14 @@ export type PblSettings = {
   by: "top" | "bottom";
   layer: string;
   view: "flat" | "3d";
+  showArrows: boolean;
   inspection: boolean;
   holdMs: 0 | 300 | 550;
 };
 
 export function defaultSettings(items: PblItem[]): PblSettings {
   return { version: 1, selectedIds: items.filter(item => item.top === "-").map(item => item.id),
-    by: "top", layer: "-", view: "flat", inspection: false, holdMs: 0 };
+    by: "top", layer: "-", view: "flat", showArrows: false, inspection: false, holdMs: 0 };
 }
 
 export function parseSettings(value: unknown, items: PblItem[]): PblSettings {
@@ -134,7 +160,8 @@ export function parseSettings(value: unknown, items: PblItem[]): PblSettings {
   if (data?.version !== 1 || !Array.isArray(data.selectedIds) || !data.selectedIds.every(id => ids.has(id)) ||
     (data.by !== "top" && data.by !== "bottom") || !data.layer || !items.some(item => item.top === data.layer) ||
     (data.view !== "flat" && data.view !== "3d") || typeof data.inspection !== "boolean" ||
+    (data.showArrows !== undefined && typeof data.showArrows !== "boolean") ||
     (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550)) throw new ClientMessageError("shared.error.backupFormat");
   return { version: 1, selectedIds: [...new Set(data.selectedIds)], by: data.by, layer: data.layer,
-    view: data.view, inspection: data.inspection, holdMs: data.holdMs };
+    view: data.view, showArrows: data.showArrows ?? false, inspection: data.inspection, holdMs: data.holdMs };
 }
