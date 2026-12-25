@@ -3,6 +3,7 @@ import { playCspMoves } from "@/services/cubing-pro/algs/csp";
 import { historyScope } from "@/services/cubing-pro/algs/formulaPracticeHistoryDb";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
 import { applySq1Scramble, invertSq1Alg, simplifySq1Alg, type Sq1State } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
+import { DEFAULT_SCRAMBLE_PREVIEW, parseScramblePreview, type ScramblePreviewSettings } from "../Sq1Practice/scramblePreview";
 
 export const PBL_SCOPE = ["sq1", "PBL-trainer"] as const;
 export const PBL_KEY = historyScope(...PBL_SCOPE);
@@ -138,7 +139,7 @@ export function drawQuestion(pool: PblItem[], previous?: Question | null): Quest
   return makeQuestion(item, setup);
 }
 
-export type PblSettings = {
+export type PblSettings = ScramblePreviewSettings & {
   version: 1;
   selectedIds: string[];
   by: "top" | "bottom";
@@ -151,10 +152,10 @@ export type PblSettings = {
 
 export function defaultSettings(items: PblItem[]): PblSettings {
   return { version: 1, selectedIds: items.filter(item => item.top === "-").map(item => item.id),
-    by: "top", layer: "-", view: "flat", showArrows: false, inspection: false, holdMs: 0 };
+    by: "top", layer: "-", view: "flat", showArrows: false, inspection: false, holdMs: 0, ...DEFAULT_SCRAMBLE_PREVIEW };
 }
 
-export function parseSettings(value: unknown, items: PblItem[]): PblSettings {
+export function parseSettings(value: unknown, items: PblItem[], source: "local" | "backup" = "backup"): PblSettings {
   const data = value as Partial<PblSettings> | null;
   const ids = new Set(items.map(item => item.id));
   if (data?.version !== 1 || !Array.isArray(data.selectedIds) || !data.selectedIds.every(id => ids.has(id)) ||
@@ -163,5 +164,6 @@ export function parseSettings(value: unknown, items: PblItem[]): PblSettings {
     (data.showArrows !== undefined && typeof data.showArrows !== "boolean") ||
     (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550)) throw new ClientMessageError("shared.error.backupFormat");
   return { version: 1, selectedIds: [...new Set(data.selectedIds)], by: data.by, layer: data.layer,
-    view: data.view, showArrows: data.showArrows ?? false, inspection: data.inspection, holdMs: data.holdMs };
+    view: data.view, showArrows: data.showArrows ?? false, inspection: data.inspection, holdMs: data.holdMs,
+    ...parseScramblePreview(data, source === "backup") };
 }

@@ -83,6 +83,18 @@
     content: "\ea0d" !important;
 }
 
+.cubing-icon.cubing-icon-333mbo:before {
+    content: "\ea0f" !important;
+}
+
+.cubing-icon.cubing-icon-magic:before {
+    content: "\ea18" !important;
+}
+
+.cubing-icon.cubing-icon-mmagic:before {
+    content: "\ea1a" !important;
+}
+
 .cubing-icon.cubing-icon-333mbf_unlimited:before {
     /*content: "\ea4e" !important;*/
     content: "\ea0e" !important;

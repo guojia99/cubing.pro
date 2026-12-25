@@ -123,9 +123,9 @@ try {
   assert.equal(await scale.inputValue(), "100");
   assert.equal((await preview.boundingBox()).width, originalWidth);
   await scale.press("End");
-  assert.equal(await scale.getAttribute("aria-valuetext"), "200%");
-  assert.equal((await preview.boundingBox()).width, originalWidth * 2);
-  assert.equal((await sample.boundingBox()).width, sampleWidth * 2);
+  assert.equal(await scale.getAttribute("aria-valuetext"), "400%");
+  assert.equal((await preview.boundingBox()).width, originalWidth * 4);
+  assert.equal((await sample.boundingBox()).width, sampleWidth * 4);
   const showScrambleLabel = dialog.getByText("显示打乱图", { exact: true });
   const showParityLabel = dialog.getByText("显示当前奇偶", { exact: true });
   await showScrambleLabel.click();
@@ -137,7 +137,7 @@ try {
   await showParityLabel.click();
   await overlay.waitFor({ state: "detached" });
   await showScrambleLabel.click();
-  assert.equal(await scale.inputValue(), "200");
+  assert.equal(await scale.inputValue(), "400");
   await showParityLabel.click();
   await dialog.locator('[data-part="close-trigger"]').click();
   await dialog.waitFor({ state: "hidden" });
@@ -223,6 +223,8 @@ try {
   await button("全屏").click();
   await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
   await checkPreviewLayout();
+  assert.ok(await overlay.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+    "the maximum preview and parity must fit a landscape phone");
   await button("退出全屏").click();
   await page.waitForFunction(() => !document.fullscreenElement);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -329,7 +331,7 @@ try {
   await button("木桶").click();
   await page.getByRole("searchbox").fill("barrel");
   await button("计时器选项").click();
-  assert.equal(await scale.inputValue(), "200", "local size survives a reload");
+  assert.equal(await scale.inputValue(), "400", "local size survives a reload");
   await dialog.getByText("显示打乱图", { exact: true }).click();
   await dialog.getByText("显示当前奇偶", { exact: true }).click();
   assert.equal(await dialog.getByRole("checkbox", { name: "显示打乱图" }).isChecked(), false);
@@ -346,7 +348,7 @@ try {
   assert.deepEqual(JSON.parse(value), {
     version: 1, mode: "shapes", parity: "Even", selectedIds: ["fe3d17d03af293a0:cb1b60a94b85ef75"], caseNameStyle: "custom",
     customNames: { Barrel: "木桶" }, layerFilters: ["Barrel"], holdMs: 0, inspection: false,
-    showScramblePreview: false, scramblePreviewScale: 200, showParity: false,
+    showScramblePreview: false, scramblePreviewScale: 400, showParity: false,
   });
   assert.equal(reads, 1);
   backup = cloud;

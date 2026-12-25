@@ -198,8 +198,15 @@ function recapPeriod() {
   };
 }
 
-test("cards align by row, show event icons and positive gains, and keep monthly details in the calendar", async (t) => {
+test("cards align by row, show WCA event icons and positive gains, and keep monthly details in the calendar", async (t) => {
   const { page, report } = await setup(t, undefined, 1440, recapPeriod());
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
+      if (this.font.includes("cubing-icons") && document.fonts.check(this.font)) this.canvas.dataset.eventIcon = value;
+      return fillText.call(this, value, ...args);
+    };
+  });
   await page.goto(`${entry}?id=${other}&year=2025`);
   await report(other);
   const cards = page.locator(".recap-grid .recap-card");
@@ -212,13 +219,16 @@ test("cards align by row, show event icons and positive gains, and keep monthly 
     const card = page.locator(`.recap-${key}`);
     await card.locator("summary").click();
     assert.equal(await card.locator(".recap-gain").innerText(), "↑ 20.0%");
-    assert.equal(await card.locator(".recap-event-name svg").count(), 1);
+    const icon = card.locator(".recap-event-name .cubing-icon-333");
+    const glyph = await icon.evaluate(el => getComputedStyle(el, "::before").content.slice(1, -1));
+    assert.equal(glyph, "\uea0a");
+    assert.equal(await card.locator("canvas").getAttribute("data-event-icon"), glyph);
     assert.match(await card.locator("canvas").getAttribute("aria-label"), /↑ 20.0%/);
   }
   await page.locator(".recap-calendar summary").click();
   await page.locator(".recap-calendar tbody tr").first().waitFor();
   assert.match(await page.locator(".recap-calendar-stats").textContent(), /有 PB 的比赛 × 1.*同轮双 PB × 1.*刷新 PB 最多.*× 2/);
-  assert.equal(await page.locator(".recap-calendar-stats .recap-event-name svg").count(), 1);
+  assert.equal(await page.locator(".recap-calendar-stats .recap-event-name .cubing-icon-333").count(), 1);
   assert.deepEqual(await page.locator(".recap-calendar tbody td").allTextContents(), ["1", "1", "1", "2", "1", "0"]);
 });
 
@@ -413,7 +423,9 @@ test("radar hides sparse metrics, shows every eligible event and lets the viewer
   assert.deepEqual(await row.locator("td").allTextContents(), ["14.492025-01-01", "14.492025-01-01", "14.412025-02-01"]);
   assert.ok(await chart.evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.equal(await single.getByRole("slider").getAttribute("aria-valuenow"), "2");
-  assert.equal(await single.locator("tbody .recap-event-name svg").count(), 8);
+  for (const { event_id } of events) {
+    assert.equal(await single.locator(`tbody .recap-event-name .cubing-icon-${event_id}`).count(), 1);
+  }
 });
 
 test("older responses cannot show hidden peers or leave an empty chart", async (t) => {

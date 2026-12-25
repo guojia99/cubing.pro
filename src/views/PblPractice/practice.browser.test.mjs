@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { DEFAULT_PUZZLE_PREFERENCES, puzzleFaceColors } from "../../components/puzzles/preferences.ts";
 import { playCspMoves } from "../../services/cubing-pro/algs/csp.ts";
+import { renderSq1Svg } from "../../vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg.ts";
 import { isSq1Solved } from "../../vendor/puzzle-drawing/shared/src/sq1_notation.ts";
 import { PBL_KEY, SETTINGS_KEY, pblName } from "./practice.ts";
 
@@ -84,9 +86,42 @@ try {
     assert.equal(await container.locator('[data-pbl-arrow="swap"]').count(), 2);
   };
   const settings = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), SETTINGS_KEY);
+  const scrambleImage = page.locator(".fp-clock-overlay .csp-timer-scramble svg");
+  const scale = dialog.getByRole("slider", { name: "打乱图大小" });
+  const checkScrambleImage = async () => {
+    const state = playCspMoves(await setup.textContent());
+    const expected = renderSq1Svg(state, puzzleFaceColors(DEFAULT_PUZZLE_PREFERENCES, "sq1"), undefined, false);
+    assert.ok(await scrambleImage.evaluate((svg, markup) => {
+      const template = document.createElement("template");
+      template.innerHTML = markup;
+      return svg.isEqualNode(template.content.firstElementChild);
+    }, expected), "the preview must match the actual scramble, including the final turns");
+  };
   await page.goto(`${base}/tools/pbl-practice/`);
   await ready.waitFor();
   await selected(21);
+  await checkScrambleImage();
+  const originalWidth = (await scrambleImage.boundingBox()).width;
+  await button("新打乱").click();
+  await checkScrambleImage();
+  await scrambleImage.tap();
+  assert.ok(await ready.isVisible());
+  await button("配置管理").click();
+  assert.equal(await scale.inputValue(), "100");
+  assert.equal(await dialog.locator(".csp-timer-scramble svg").innerHTML(), await scrambleImage.innerHTML());
+  await scale.press("Home");
+  assert.equal((await scrambleImage.boundingBox()).width, originalWidth / 2);
+  await button("恢复默认大小").click();
+  assert.equal(await scale.inputValue(), "100");
+  await scale.press("End");
+  assert.equal((await scrambleImage.boundingBox()).width, originalWidth * 4);
+  const showScramble = dialog.getByText("显示打乱图", { exact: true });
+  await showScramble.click();
+  assert.equal(await page.locator(".fp-clock-overlay").count(), 0);
+  await showScramble.click();
+  assert.equal(await scale.inputValue(), "400");
+  await close();
+  console.log("PASS current scramble image, touch isolation, live scaling from 50% to 400%, reset and visibility");
   const inlineTop = (await cases.boundingBox()).y;
   await button("选题设置 21/967").click();
   assert.equal(await dialog.count(), 0);
@@ -122,6 +157,7 @@ try {
   await button("全不选").click();
   await selected(0);
   assert.equal(await ready.count(), 0);
+  assert.equal(await scrambleImage.count(), 0);
   await choose("按底层");
   assert.notDeepEqual(await layerPreviews("按底层", "flat"), top);
   await choose("奇数 · P");
@@ -161,6 +197,7 @@ try {
   const scramble = await setup.textContent();
   const state = playCspMoves(scramble);
   assert.equal(pblName(state), "Aa/Jb");
+  await checkScrambleImage();
   await page.locator(".csp-actions").getByText("查看公式").click();
   const answer = await dialog.locator("code").first().textContent();
   assert.ok(isSq1Solved(playCspMoves(answer, state)));
@@ -171,8 +208,10 @@ try {
   await page.keyboard.press("Space");
   await history(1).waitFor();
   assert.equal(pblName(playCspMoves(await setup.textContent())), "Jb/Aa");
+  await checkScrambleImage();
   await button("重做上题").click();
   assert.equal(await setup.textContent(), scramble);
+  await checkScrambleImage();
   await ready.tap();
   await running.tap();
   await history(2).waitFor();
@@ -194,6 +233,7 @@ try {
   await selected(2);
   await history(7).waitFor();
   await button("配置管理").click();
+  assert.equal(await scale.inputValue(), "400");
   assert.ok(await dialog.getByRole("radio", { name: "3D", exact: true }).isChecked());
   assert.ok(await arrows.isChecked());
   console.log("PASS Space, touch, repeat, manual times, ao5, exact scramble and answer, reload");
@@ -217,6 +257,7 @@ try {
   assert.deepEqual(backup.formulaPracticeHistory.other, other);
   assert.deepEqual(backup.selection, { custom: true });
   await dialog.getByRole("combobox").selectOption("0");
+  await button("恢复默认大小").click();
   await toggleArrows();
   await close();
   assert.equal(await cases.locator("[data-pbl-arrow]").count(), 0);
@@ -232,6 +273,7 @@ try {
   await button("配置管理").click();
   await button("下载").click();
   await page.waitForFunction(() => document.querySelector(".csp-dialog select")?.value === "300");
+  assert.equal(await scale.inputValue(), "400");
   await button("下载").click();
   await button("下载").click({ trial: true });
   await close();
@@ -261,6 +303,12 @@ try {
   await page.reload();
   await ready.waitFor();
   assert.equal(await cases.count(), 0);
+  const image = await scrambleImage.boundingBox();
+  const digits = await ready.locator(".fp-digits").boundingBox();
+  assert.ok(digits.x + digits.width <= image.x && image.x + image.width <= 320);
+  await button("配置管理").tap();
+  await button("恢复默认大小").tap();
+  await close();
   const clock = await ready.boundingBox();
   assert.ok(clock.height > 190 && clock.y + clock.height < 720);
   const selector = page.getByRole("dialog", { name: "选择要练习的 case" });

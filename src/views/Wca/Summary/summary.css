@@ -89,7 +89,7 @@
 .recap-feature .ant-select { margin-left: auto; min-width: 122px; max-width: 100%; font-size: 13px; }
 .recap-feature { flex-wrap: wrap; }
 .recap-event-name { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
-.recap-event-name svg { flex: none; }
+.recap-event-name .cubing-icon { line-height: 1; }
 .recap-gain { color: color-mix(in srgb, #e03238 85%, var(--foreground)); font-weight: 700; }
 .recap-cover > .recap-speed { position: absolute; top: 20px; right: 3%; }
 .recap-speed.ant-btn { font-variant-numeric: tabular-nums; min-width: 62px; border-radius: 12px; }
