@@ -91,6 +91,8 @@ test("static WCA player links and tabs never request per-player route data", { t
   await page.waitForURL(origin + playerPath);
   await tabs.waitFor();
   await page.waitForLoadState("networkidle");
+  const wcaProfileLink = page.locator(`a[href="https://www.worldcubeassociation.org/persons/${id}"]`);
+  assert.equal(await wcaProfileLink.count(), 1, "the WCA icon opens the official WCA profile");
   assert.equal(playerDocuments, 1, "opening a player loads one document");
   assert.equal(profileRequests, 1, "the HTML fallback loads the real player's profile once");
 

@@ -3,7 +3,7 @@
 import { Box, Button, Flex, Image, Link, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import NextLink from "next/link";
 import { LuLayers } from "react-icons/lu";
-import { FiBookOpen, FiGrid, FiActivity, FiAward, FiArrowUpRight, FiGithub, FiBox } from "react-icons/fi";
+import { FiBookOpen, FiGrid, FiActivity, FiAward, FiArrowUpRight, FiGithub, FiBox, FiMessageSquare } from "react-icons/fi";
 
 import { FeatureLink, PageHeader, SectionHeader, Surface } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -42,6 +42,11 @@ export function WelcomePageView() {
                 <Button asChild variant="outline" size="sm">
                   <a href="https://github.com/guojia99/cubing.pro" target="_blank" rel="noopener noreferrer" title={sc("siteContent.githubDescription")}>
                     <FiGithub aria-hidden="true" />{sc("siteContent.githubRepository")}<FiArrowUpRight aria-hidden="true" />
+                  </a>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <a href="https://github.com/guojia99/cubing.pro/issues/new" target="_blank" rel="noopener noreferrer" title={sc("siteContent.githubIssueDescription")}>
+                    <FiMessageSquare aria-hidden="true" />{sc("siteContent.githubIssue")}<FiArrowUpRight aria-hidden="true" />
                   </a>
                 </Button>
               </Flex>
