@@ -57,6 +57,16 @@ try {
     assert.equal(new Set(patterns).size, 22);
     return patterns;
   };
+  // A side sticker's local axes follow two unit cube edges. Compare the
+  // projected lengths, not the SVG box, which can hide a squashed drawing.
+  const checkProjection = async diagram => {
+    const ratios = await diagram.locator("rect").evaluateAll(stickers => stickers.map(sticker => {
+      const { a, b, c, d } = sticker.getScreenCTM();
+      return Math.hypot(a, b) / Math.hypot(c, d);
+    }));
+    assert.ok(ratios.length && ratios.every(ratio => Math.abs(ratio - 1) < 0.001));
+  };
+  const pair = cases.locator("label svg:has(rect)");
   const dialog = page.locator(".csp-dialog");
   const close = async () => {
     await page.keyboard.press("Escape");
@@ -77,6 +87,10 @@ try {
   await page.goto(`${base}/tools/pbl-practice/`);
   await ready.waitFor();
   await selected(21);
+  const inlineTop = (await cases.boundingBox()).y;
+  await button("选题设置 21/967").click();
+  assert.equal(await dialog.count(), 0);
+  assert.ok((await cases.boundingBox()).y < inlineTop);
   const top = await layerPreviews("按顶层", "flat");
   assert.equal(await cases.getByRole("radiogroup").count(), 2);
   assert.equal(await cases.locator("[data-pbl-arrow]").count(), 0);
@@ -88,8 +102,15 @@ try {
   assert.equal(await cases.locator("button[aria-pressed=true] [data-pbl-arrow]").count(), 0);
   assert.equal(await cases.getByRole("button", { name: /^Aa/ }).locator('[data-pbl-arrow="cycle"]').count(), 3);
   assert.equal(await cases.getByRole("button", { name: /^H / }).locator('[data-pbl-arrow="swap"]').count(), 2);
-  await setView("3D");
+  await button("配置管理").click();
+  await choose("3D");
+  await checkProjection(dialog);
+  await toggleArrows();
+  await checkProjection(dialog);
+  await toggleArrows();
+  await close();
   await layerPreviews("按顶层", "3d");
+  await checkProjection(cases.getByRole("group", { name: "按顶层" }));
   await setView("上下图");
   assert.ok(await page.getByRole("link", { name: "CSP练习器", exact: true }).isVisible());
   await button("配置管理").click();
@@ -125,9 +146,10 @@ try {
   await checkExample(cases.locator("label").filter({ hasText: "Aa/Jb" }).first());
   await setView("3D");
   await layerPreviews("按底层", "3d");
-  await cases.locator('svg[viewBox="-3 -3 204 100"]').waitFor();
+  await pair.waitFor();
+  await checkProjection(pair);
   await cases.getByRole("button", { name: "查看公式" }).click();
-  await checkExample(cases.locator('svg[viewBox="-3 -3 204 100"]'));
+  await checkExample(pair);
   await dialog.getByText("Aa/Jb").waitFor();
   await checkExample(dialog);
   await dialog.locator("canvas").first().waitFor();
@@ -235,11 +257,53 @@ try {
   console.log("PASS corrupt cloud data cannot overwrite local settings or trigger an upload");
 
   await page.setViewportSize({ width: 320, height: 720 });
+  await cases.waitFor({ state: "detached" });
+  await page.reload();
+  await ready.waitFor();
+  assert.equal(await cases.count(), 0);
+  const clock = await ready.boundingBox();
+  assert.ok(clock.height > 190 && clock.y + clock.height < 720);
+  const selector = page.getByRole("dialog", { name: "选择要练习的 case" });
+  await button("选题设置 2/967").tap();
+  await selector.waitFor();
+  assert.equal(await cases.count(), 1);
+  assert.ok(await page.locator(".fp-timer").isDisabled());
+  assert.ok(await selector.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight <= innerHeight));
+  const done = button("完成");
+  const doneAt = await done.boundingBox();
+  assert.ok(doneAt.y + doneAt.height <= 720);
+  await checkProjection(pair.first());
   await layerPreviews("按底层", "3d");
   assert.ok(await cases.locator("[data-pbl-arrow]").count() > 0);
+  await search.fill("Aa");
+  await search.press("Space");
+  assert.equal(await running.count(), 0);
+  await button("下一页").tap();
+  const preview = cases.getByRole("button", { name: "查看公式" }).nth(8);
+  await preview.scrollIntoViewIfNeeded();
+  const beforePreview = await preview.boundingBox();
+  await preview.tap();
+  await dialog.last().locator("canvas").first().waitFor();
+  await page.keyboard.press("Escape");
+  await selector.waitFor();
+  assert.equal(await search.inputValue(), "Aa ");
+  assert.equal(await cases.getByRole("checkbox").count(), 19);
+  assert.ok(Math.abs((await preview.boundingBox()).y - beforePreview.y) < 2);
+  assert.equal((await done.boundingBox()).y, doneAt.y);
+  await cases.getByText("Jb/Aa", { exact: true }).tap();
+  await selector.getByText("已选 1/967 个 case").waitFor();
+  await done.tap();
+  await page.locator(".fp-timer:focus").waitFor();
+  await selected(1);
+  assert.equal(await cases.count(), 0);
+  assert.equal(pblName(playCspMoves(await setup.textContent())), "Aa/Jb");
   await setView("上下图");
+  await button("选题设置 1/967").tap();
   await layerPreviews("按底层", "flat");
+  await selector.getByRole("button", { name: "关闭" }).tap();
+  await page.locator(".fp-timer:focus").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log("PASS mobile timer, full-screen selection, preview return, selection count and focus after closing");
   await history(8).click();
   await button("清空记录").click();
   await button("确认").click();
@@ -258,8 +322,63 @@ try {
   await running.waitFor();
   await page.keyboard.press("Space");
   await history(1).waitFor();
-  assert.deepEqual(errors, []);
   console.log("PASS narrow display, confirmed clearing, inspection and hold-to-start after clearing");
+
+  // A full store can recover by evicting the PBL catalog. A permission
+  // failure must keep cached data and the last successfully saved settings.
+  const cacheKey = "alg_class_cache_v3_sq1_PBL";
+  const notice = page.getByText(/设置暂未保存/);
+  await page.evaluate(([key, cache]) => {
+    localStorage.setItem(cache, "pbl-catalog");
+    localStorage.setItem("alg_class_cache_v3_sq1_CSP", "other-catalog");
+    const write = Storage.prototype.setItem;
+    window.restoreStorage = () => { Storage.prototype.setItem = write; };
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key && this.getItem(cache)) throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, name, value);
+    };
+  }, [SETTINGS_KEY, cacheKey]);
+  await button("选题设置 1/967").tap();
+  await button("全选").tap();
+  const allCases = await settings();
+  assert.equal(allCases.selectedIds.length, 967);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), cacheKey), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("alg_class_cache_v3_sq1_CSP")), "other-catalog");
+  assert.equal(await notice.count(), 0);
+
+  await page.evaluate(([key, cache]) => {
+    window.restoreStorage();
+    localStorage.setItem(cache, "pbl-catalog");
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException("Denied", "SecurityError");
+      write.call(this, name, value);
+    };
+  }, [SETTINGS_KEY, cacheKey]);
+  await button("全不选").tap();
+  await notice.waitFor();
+  await done.tap();
+  await page.locator('.csp-tools button[aria-haspopup="dialog"]:focus').waitFor();
+  await button("选题设置 0/967").tap();
+  await button("选中本组 (22)").tap();
+  await selector.getByText("已选 22/967 个 case").waitFor();
+  assert.equal(await notice.count(), 1);
+  assert.equal(await page.getByText(/操作未完成/).count(), 0);
+  assert.deepEqual(await settings(), allCases);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), cacheKey), "pbl-catalog");
+  await done.tap();
+  await selected(22);
+  await ready.waitFor();
+  await notice.waitFor();
+  await page.evaluate(() => window.restoreStorage());
+  await button("重试").tap();
+  await notice.waitFor({ state: "detached" });
+  assert.equal((await settings()).selectedIds.length, 22);
+  await page.reload();
+  await selected(22);
+  await history(1).waitFor();
+  assert.deepEqual(errors, []);
+  console.log("PASS storage quota recovery, single save warning, empty selection focus, retry and reload with history");
 } finally {
   await browser.close();
 }

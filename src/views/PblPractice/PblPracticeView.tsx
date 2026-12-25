@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Button, Card, Checkbox, CloseButton, Dialog, Flex, Heading, Portal, Separator, Spinner, Text, VStack } from "@chakra-ui/react";
+import { Box, Button, Card, Checkbox, CloseButton, Dialog, Flex, Heading, Portal, Separator, Spinner, Text, VStack, useBreakpointValue } from "@chakra-ui/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -19,7 +19,7 @@ import ScrambleText from "../Sq1Practice/ScrambleText";
 import Sq1History, { Averages, useSq1Records } from "../Sq1Practice/Sq1History";
 import TimerOptions from "../Sq1Practice/TimerOptions";
 import { createSq1Timer } from "../Sq1Practice/timer";
-import { restoreBackup, uploadPayload } from "./backup";
+import { restoreBackup, savePblSettings, uploadPayload } from "./backup";
 import PblCaseSelection from "./PblCaseSelection";
 import PblDiagram from "./PblDiagram";
 import {
@@ -72,11 +72,16 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
   const preferences = usePuzzlePreferences();
   const colors = useMemo(() => puzzleFaceColors(preferences, "sq1"), [preferences]);
   const [settings, setSettings] = useState(initial);
+  const [saveFailed, setSaveFailed] = useState(false);
   const { holdMs, inspection, selectedIds } = settings;
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   const pool = useMemo(() => items.filter(item => selected.has(item.id)), [items, selected]);
   const [question, setQuestion] = useState(() => drawQuestion(pool));
+  const isMobile = useBreakpointValue({ base: true, md: false }, { fallback: "base" }) ?? true;
+  // Keep the selector mounted behind a formula preview, including its scroll position.
+  const [selecting, setSelecting] = useState(false);
   const [dialog, setDialog] = useState<"history" | "options" | Question | null>(null);
+  const timerOpen = !selecting && !dialog;
   const [syncing, setSyncing] = useState(false);
   const [timer] = useState(() => createSq1Timer(PBL_SCOPE));
   const state = useSyncExternalStore(timer.subscribe, timer.getSnapshot, timer.getSnapshot);
@@ -87,6 +92,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
   const last = records[0];
   const previous = last && pool.find(item => item.id === last.formulaKey);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const selectionButton = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const returnToTimer = useRef(false);
   const advanced = useRef<string | null>(null);
@@ -109,10 +115,18 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
   const prepared: PreparedQuestion | null = question && {
     scramble: question.scramble, algs: [question.answer], source: { algIdx: question.item.algIdx, key: question.item.id },
   };
-  const canTime = !!question && !dialog && !!state.sessionId && state.snapshot?.inspection === inspection &&
+  const canTime = !!question && timerOpen && !!state.sessionId && state.snapshot?.inspection === inspection &&
     state.snapshot.holdMs === holdMs && (!state.lastRecord || state.lastRecord.id === advanced.current);
   const controls = useRef({ canTime, question: prepared });
   controls.current = { canTime, question: prepared };
+  const persist = (next: PblSettings) => {
+    try {
+      savePblSettings(next);
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  };
   const update = (patch: Partial<PblSettings>) => {
     const next = { ...settings, ...patch };
     if (patch.selectedIds && (!question || !patch.selectedIds.includes(question.item.id))) {
@@ -120,31 +134,43 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
       setQuestion(drawQuestion(items.filter(item => ids.has(item.id))));
     }
     setSettings(next);
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); }
-    catch { toaster.create({ type: "error", title: t("algs.practice.actionError") }); }
+    persist(next);
   };
   const focusClock = () => requestAnimationFrame(() => buttonRef.current?.focus({ preventScroll: true }));
   const count = tf("csp.practice.selected", { count: selected.size, total: items.length });
+  const saveNotice = saveFailed && <Flex w="full" gap="2" align="center" justify="center">
+    <Text role="alert" fontSize="sm" color="fg.error">{t("pbl.practice.unsaved")}</Text>
+    <Button size="sm" variant="outline" onClick={() => persist(settings)}>{t("algs.practice.retry")}</Button>
+  </Flex>;
+  const selection = <PblCaseSelection items={items} settings={settings} selected={selected} colors={colors} onChange={update} disabled={locked}
+    onPreview={item => setDialog(makeQuestion(item, item.alg.scrambles[0]))} inDialog={selecting} saveNotice={!dialog && saveNotice}
+    onDone={() => {
+      if (selecting) setSelecting(false);
+      else { stage.current?.scrollIntoView(); focusClock(); }
+    }} />;
   return <>
     <Card.Root ref={stage} scrollMarginTop="20" variant="outline" borderRadius="xl">
-      <div className={`csp-trainer ${active ? "fp-active" : ""}`}>
+      <Box className={`csp-trainer ${active ? "fp-active" : ""}`} minH={{ base: "calc(100svh - 10rem)", md: "auto" }}
+        css={{ "& :is(.fp-clock, .csp-idle)": { flexGrow: { base: 1, md: 0 } } }}>
         <Flex align="center" justify="space-between" gap="1" wrap="wrap" className="csp-tools" inert={active}>
           <Button size="sm" variant="ghost" disabled={locked} onClick={() => setDialog("history")}
             aria-label={`${t("algs.practice.history")} ${history.data?.total ?? 0}`}>
             <LuHistory /><span className="csp-tool-label">{t("algs.practice.history")}</span>
             <span className="csp-history-count">{history.data?.total ?? 0}</span>
           </Button>
-          <Button size="sm" variant="subtle" colorPalette="brand" disabled={locked} title={count}
-            onClick={() => document.getElementById("pbl-cases")?.scrollIntoView()}>
+          <Button ref={selectionButton} size="sm" variant="subtle" colorPalette="brand" disabled={locked} title={count}
+            aria-haspopup={isMobile ? "dialog" : undefined}
+            onClick={() => isMobile ? setSelecting(true) : document.getElementById("pbl-cases")?.scrollIntoView()}>
             <LuListFilter />{t("csp.practice.openSelection")} {selected.size}/{items.length}
           </Button>
           <Button size="sm" variant="ghost" disabled={locked} aria-label={t("pbl.practice.settings")} title={t("pbl.practice.settings")} onClick={() => setDialog("options")}>
             <LuSlidersHorizontal /><span className="csp-tool-label">{t("pbl.practice.settings")}</span>
           </Button>
         </Flex>
+        {isMobile && timerOpen && !active && saveNotice}
         <div className="csp-setup">{question ? <ScrambleText scramble={question.scramble} /> :
           <Text fontSize="sm" color="fg.muted">{t("csp.practice.noSelection")}</Text>}</div>
-        {question ? <PracticeTimerPanel timer={timer} state={state} controls={controls} buttonRef={buttonRef} open={!dialog}
+        {question ? <PracticeTimerPanel timer={timer} state={state} controls={controls} buttonRef={buttonRef} open={timerOpen}
           previousTime={last?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined} /> :
           <button type="button" className="csp-idle" disabled>00<span>.00</span></button>}
         {state.phase === "error" && <Flex justify="center" gap="2" align="center" wrap="wrap">
@@ -168,11 +194,20 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
           </Flex>}
           <Averages records={records} />
         </div>}
-      </div>
+      </Box>
     </Card.Root>
-    <PblCaseSelection items={items} settings={settings} selected={selected} colors={colors} onChange={update} disabled={locked}
-      onPreview={item => setDialog(makeQuestion(item, item.alg.scrambles[0]))}
-      onDone={() => { stage.current?.scrollIntoView(); focusClock(); }} />
+    {!isMobile && !selecting && selection}
+    <Dialog.Root open={selecting} onOpenChange={({ open }) => setSelecting(open)} size="full" scrollBehavior="inside" motionPreset="none"
+      finalFocusEl={() => buttonRef.current ?? selectionButton.current}>
+      <Portal>
+        <Dialog.Backdrop />
+        <Dialog.Positioner>
+          <Dialog.Content className="csp-dialog" h="100dvh" maxH="100dvh" pt="env(safe-area-inset-top)" pb="env(safe-area-inset-bottom)">
+            {selecting && selection}
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
     <Dialog.Root open={!!dialog} placement="center" scrollBehavior="inside" motionPreset="none" size={dialog === "options" ? "md" : "lg"}
       finalFocusEl={() => returnToTimer.current ? buttonRef.current : null}
       onOpenChange={({ open }) => {
@@ -192,6 +227,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
             <Dialog.Body>
               {dialog === "options" && <VStack gap="4" align="stretch" fontSize="sm">
                 <VStack align="stretch" inert={syncing} gap="4">
+                  {saveNotice}
                   <CaseSwitch<PblSettings["view"]> label={t("pbl.practice.view")} value={settings.view} onChange={view => update({ view })}
                     options={[{ value: "flat", label: t("pbl.practice.flat") }, { value: "3d", label: t("pbl.practice.threeD") }]} />
                   <Flex align="center" gap="3" direction={{ base: "column", sm: "row" }}>
@@ -220,6 +256,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
                   uploadButtonText={t("algs.cloud.upload")} syncButtonText={t("algs.cloud.sync")}
                   getPayloadForUpload={() => uploadPayload(settings)} applyCloudPayload={async raw => {
                     const restored = await restoreBackup(raw, items);
+                    setSaveFailed(false);
                     setSettings(restored);
                     const ids = new Set(restored.selectedIds);
                     setQuestion(drawQuestion(items.filter(item => ids.has(item.id))));

@@ -2,6 +2,7 @@ import type { Locale } from "../locales";
 
 // Columns: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
+  "pbl.practice.unsaved": ["设置暂未保存，刷新后会丢失。请检查浏览器的存储空间或权限。", "Changes will be lost on reload. Check your browser’s storage space or permissions.", "設定が保存されていないため、再読み込みすると変更が失われます。ブラウザーの空き容量や保存権限をご確認ください。", "設定未儲存，重新載入就會丟失。請檢查瀏覽器嘅儲存空間或權限。", "설정이 저장되지 않아 새로고침하면 변경 사항이 사라집니다. 브라우저의 저장 공간이나 권한을 확인하세요.", "Les modifications seront perdues au rechargement. Vérifiez l’espace de stockage ou les autorisations du navigateur.", "Los cambios se perderán al recargar la página. Comprueba el espacio o los permisos de almacenamiento del navegador."],
   "pbl.practice.loadError": ["PBL 题库加载失败，请重试。", "Could not load PBL cases. Please retry.", "PBL の読み込みに失敗しました。再試行してください。", "載入 PBL 題庫失敗，請重試。", "PBL을 불러오지 못했습니다. 다시 시도하세요.", "Chargement des cas PBL impossible. Réessayez.", "Error al cargar los casos PBL. Inténtalo de nuevo."],
   "pbl.practice.byTop": ["按顶层", "By top", "上段別", "按頂層", "윗층별", "Par le haut", "Por arriba"],
   "pbl.practice.byBottom": ["按底层", "By bottom", "下段別", "按底層", "아랫층별", "Par le bas", "Por abajo"],

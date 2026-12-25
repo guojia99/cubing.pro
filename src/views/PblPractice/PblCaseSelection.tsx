@@ -1,5 +1,5 @@
-import { Box, Button, Card, Checkbox, Flex, Input, SimpleGrid, Text } from "@chakra-ui/react";
-import { useState } from "react";
+import { Box, Button, Card, Checkbox, CloseButton, Dialog, Flex, Input, SimpleGrid, Text } from "@chakra-ui/react";
+import { useState, type ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import CaseSwitch from "../Sq1Practice/CaseSwitch";
@@ -8,7 +8,7 @@ import { LAYERS, type PblItem, type PblSettings } from "./practice";
 
 const PAGE_SIZE = 24;
 
-export default function PblCaseSelection({ items, settings, selected, colors, onChange, onPreview, onDone, disabled }: {
+export default function PblCaseSelection({ items, settings, selected, colors, onChange, onPreview, onDone, disabled, inDialog, saveNotice }: {
   items: PblItem[];
   settings: PblSettings;
   selected: Set<string>;
@@ -17,6 +17,8 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
   onPreview: (item: PblItem) => void;
   onDone: () => void;
   disabled: boolean;
+  inDialog: boolean;
+  saveNotice: ReactNode;
 }) {
   const { t, tf } = useI18n();
   const [search, setSearch] = useState("");
@@ -44,14 +46,22 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
     setPage(0);
     onChange(patch);
   };
-  return <Card.Root id="pbl-cases" variant="outline" borderRadius="xl" minW="0" inert={disabled} scrollMarginTop="20">
+  const title = t("csp.practice.chooseCases");
+  const count = tf("csp.practice.selected", { count: selected.size, total: items.length });
+  const footer = <>
+    {saveNotice}
+    <Text fontSize="sm" color="fg.muted" aria-live={inDialog ? "polite" : undefined}>{count}</Text>
+    <Button colorPalette="brand" color="brand.contrast" size={inDialog ? "md" : "sm"} onClick={onDone}>{t("csp.practice.done")}</Button>
+  </>;
+  const cases = <Card.Root id="pbl-cases" variant="outline" borderRadius={inDialog ? "none" : "xl"} borderWidth={inDialog ? "0" : undefined}
+    minW="0" inert={disabled} scrollMarginTop="20">
     <Card.Header gap="4" p={{ base: "3", md: "5" }}>
-      <Flex align="center" justify="space-between" wrap="wrap" gap="2">
-        <Box>
-          <Text fontSize="lg" fontWeight="semibold">{t("csp.practice.chooseCases")}</Text>
-          <Text fontSize="sm" color="fg.muted" aria-live="polite">{tf("csp.practice.selected", { count: selected.size, total: items.length })}</Text>
-        </Box>
-        <Flex gap="2" wrap="wrap">
+      <Flex align="center" justify={inDialog ? "center" : "space-between"} wrap="wrap" gap="2">
+        {!inDialog && <Box>
+          <Text fontSize="lg" fontWeight="semibold">{title}</Text>
+          <Text fontSize="sm" color="fg.muted" aria-live="polite">{count}</Text>
+        </Box>}
+        <Flex gap="2" wrap="wrap" justify="center">
           <Button size="sm" variant="outline" disabled={selected.size === items.length} onClick={() => toggle(items)}>{t("csp.practice.selectAll")}</Button>
           <Button size="sm" variant="outline" disabled={!selected.size} onClick={() => onChange({ selectedIds: [] })}>{t("csp.practice.selectNone")}</Button>
           <Button size="sm" variant="outline" disabled={[...swapped].every(id => selected.has(id))}
@@ -82,7 +92,7 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
         })}
       </SimpleGrid>
       <Flex align="center" justify="center" wrap="wrap" gap="2">
-        <Input type="search" w={{ base: "full", sm: "16rem" }} size="sm" borderRadius="md" value={search}
+        <Input type="search" w={{ base: "full", sm: "16rem" }} size="sm" fontSize={inDialog ? "md" : undefined} borderRadius="md" value={search}
           aria-label={t("pbl.practice.search")} placeholder={t("pbl.practice.search")} onChange={event => { setPage(0); setSearch(event.target.value); }} />
         <Button size="sm" variant="outline" disabled={!matches.length} onClick={() => toggle(matches)}>
           {t(groupSelected && matches.length ? "pbl.practice.clearGroup" : "pbl.practice.selectGroup")} ({matches.length})
@@ -116,10 +126,18 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
           })}
         </SimpleGrid>
       </Card.Body>
-      <Card.Footer position="sticky" bottom="0" zIndex="1" bg="bg.panel" borderTopWidth="1px" borderBottomRadius="xl" py="3" px="4" justifyContent="space-between">
-        <Text fontSize="sm" color="fg.muted">{tf("csp.practice.selected", { count: selected.size, total: items.length })}</Text>
-        <Button colorPalette="brand" color="brand.contrast" size="sm" onClick={onDone}>{t("csp.practice.done")}</Button>
-      </Card.Footer>
+      {!inDialog && <Card.Footer position="sticky" bottom="0" zIndex="1" bg="bg.panel" borderTopWidth="1px" borderBottomRadius="xl" py="3" px="4" justifyContent="space-between" flexWrap="wrap">
+        {footer}
+      </Card.Footer>}
     </Box>
   </Card.Root>;
+  if (!inDialog) return cases;
+  return <>
+    <Dialog.Header position="relative" py="3" ps="4" pe="14" borderBottomWidth="1px">
+      <Dialog.Title fontSize="md">{title}</Dialog.Title>
+      <Dialog.CloseTrigger asChild><CloseButton size="sm" aria-label={t("algs.modal.close")} /></Dialog.CloseTrigger>
+    </Dialog.Header>
+    <Dialog.Body p="0" minH="0" overscrollBehavior="contain">{cases}</Dialog.Body>
+    <Dialog.Footer py="3" px="4" borderTopWidth="1px" justifyContent="space-between" flexWrap="wrap">{footer}</Dialog.Footer>
+  </>;
 }

@@ -12,6 +12,14 @@ const FACES = [
   [6, 5, 4, 17, 18, 19], [3, 2, 1, 20, 21, 22],
 ];
 const cuts = [0, 36.6, 63.4, 100];
+
+// At 30° to the horizontal, each projected edge (46, ±rise) is 2 * rise long.
+// Give vertical edges that same length; arrows only overlay the projection.
+const rise = 46 / Math.sqrt(3);
+const cubeHeight = 4 * rise;
+const pairWidth = 204;
+const pairHeight = cubeHeight + 6;
+
 type DiagramProps = Pick<PblSettings, "view" | "showArrows"> & { colors: Record<string, string> };
 type FaceProps = Pick<DiagramProps, "colors" | "showArrows"> & { state: Sq1State; layer: PblSettings["by"] };
 
@@ -52,7 +60,7 @@ function FlatLayer({ state, layer, colors, showArrows }: FaceProps) {
   </Box>;
 }
 
-function LayerFace({ state, layer, colors, showArrows, back, rise }: FaceProps & { back: boolean; rise: number }) {
+function LayerFace({ state, layer, colors, showArrows, back }: FaceProps & { back: boolean }) {
   // Before the vertical flip, FR on the bottom is the near corner in the
   // single-layer view and the far corner when looking from the back.
   const point = (i: number) => {
@@ -71,10 +79,8 @@ function LayerFace({ state, layer, colors, showArrows, back, rise }: FaceProps &
 // Draw opposite views in one SVG. A grid of independent WebGL players would
 // exhaust mobile context limits. The solution dialog has the interactive player.
 function Isometric({ state, colors, layer, showArrows }: Omit<FaceProps, "layer"> & { layer?: PblSettings["by"] }) {
-  // Tilt a little further toward the viewer when arrows need room on the face.
-  const rise = showArrows ? 28 : 18;
   const slope = rise / 100;
-  const height = (94 - 2 * rise) / 100;
+  const height = 2 * slope;
   const projections = [
     `matrix(.46 ${slope} 0 ${height} 0 ${rise})`, `matrix(.46 ${-slope} 0 ${height} 46 ${2 * rise})`,
     `matrix(-.46 ${-slope} 0 ${-height} 92 ${rise - 6})`, `matrix(-.46 ${slope} 0 ${-height} 46 -6)`,
@@ -89,16 +95,16 @@ function Isometric({ state, colors, layer, showArrows }: Omit<FaceProps, "layer"
     // Unfold the two hidden sticker rows behind the face so all four sides
     // are visible even on a single small filter button.
     const bottom = layer === "bottom";
-    return <svg viewBox={`-3 ${rise - 52} 98 98`} stroke="#151b22" strokeWidth="1.6" strokeLinejoin="round" style={{ width: "100%", height: "100%" }}>
+    return <svg viewBox={`-6 ${rise - 55} 104 104`} stroke="#151b22" strokeWidth="1.6" strokeLinejoin="round" style={{ width: "100%", height: "100%" }}>
       <g transform={bottom ? `translate(0 ${2 * rise - 6}) scale(1 -1)` : undefined}>
-        <LayerFace state={state} layer={layer} colors={colors} showArrows={showArrows} back={false} rise={rise} />
+        <LayerFace state={state} layer={layer} colors={colors} showArrows={showArrows} back={false} />
         {projections.map((transform, face) => <g key={face} transform={transform} strokeWidth="3">{row(face, bottom, 0)}</g>)}
       </g>
     </svg>;
   }
-  return <svg viewBox="-3 -3 204 100" stroke="#151b22" strokeWidth="1.6" strokeLinejoin="round" width="100%" height="100%">
-    {[false, true].map(back => <g key={String(back)} transform={back ? "translate(106 94) scale(1 -1)" : undefined}>
-      <LayerFace state={state} layer={back ? "bottom" : "top"} colors={colors} showArrows={showArrows} back={back} rise={rise} />
+  return <svg viewBox={`-3 -3 ${pairWidth} ${pairHeight}`} stroke="#151b22" strokeWidth="1.6" strokeLinejoin="round" width="100%" height="100%">
+    {[false, true].map(back => <g key={String(back)} transform={back ? `translate(106 ${cubeHeight}) scale(1 -1)` : undefined}>
+      <LayerFace state={state} layer={back ? "bottom" : "top"} colors={colors} showArrows={showArrows} back={back} />
       {[0, 1].map(side => {
         const face = (back ? 2 : 0) + side;
         const middle = "FRBL"[face];
@@ -126,7 +132,7 @@ export const PblLayerDiagram = memo(function PblLayerDiagram({ name, by, view, .
 
 export default memo(function PblDiagram({ scramble, view, ...props }: DiagramProps & { scramble: string }) {
   const state = applySq1Scramble(scramble);
-  return <Box aria-hidden="true" w="full" aspectRatio={2} pointerEvents="none">
+  return <Box aria-hidden="true" w="full" aspectRatio={view === "3d" ? pairWidth / pairHeight : 2} pointerEvents="none">
     {view === "3d" ? <Isometric state={state} {...props} /> :
       <Box display="grid" gridTemplateColumns="43% 43%" gap="3%" alignItems="center" justifyContent="center" h="full">
         <FlatLayer state={state} layer="top" {...props} />

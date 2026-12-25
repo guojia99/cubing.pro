@@ -1,4 +1,5 @@
 import { isAxiosError } from "axios";
+import { algClassCacheKey } from "@/services/cubing-pro/algs/algs";
 import { playCspMoves } from "@/services/cubing-pro/algs/csp";
 import {
   exportHistory, historyTransaction, migrateHistoryScope, normalizeHistory, putHistory,
@@ -7,6 +8,18 @@ import type { PracticeConfigExport } from "@/services/cubing-pro/algs/practiceCo
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
 import { getUserKv, USER_KV_KEYS } from "@/services/cubing-pro/user/user_kv";
 import { parseSettings, PBL_KEY, pblName, SETTINGS_KEY, type PblItem, type PblSettings } from "./practice";
+
+export function savePblSettings(settings: PblSettings) {
+  const value = JSON.stringify(settings);
+  try {
+    localStorage.setItem(SETTINGS_KEY, value);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+    // The PBL catalog can be fetched again. Leave all user data intact.
+    localStorage.removeItem(algClassCacheKey("sq1", "PBL"));
+    localStorage.setItem(SETTINGS_KEY, value);
+  }
+}
 
 function readBackup(raw: string): Partial<PracticeConfigExport> {
   try {
@@ -53,7 +66,7 @@ export async function restoreBackup(raw: string, items: PblItem[]) {
   }
   const db = await migrateHistoryScope(PBL_KEY);
   const previous = localStorage.getItem(SETTINGS_KEY);
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  savePblSettings(settings);
   try {
     // Merge by record ID. Repeated downloads must retain newer local attempts.
     await historyTransaction<void>(db, "readwrite", (tx, done) => {
