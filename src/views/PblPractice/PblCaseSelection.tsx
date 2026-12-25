@@ -3,7 +3,7 @@ import { useState } from "react";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import CaseSwitch from "../Sq1Practice/CaseSwitch";
-import PblDiagram from "./PblDiagram";
+import PblDiagram, { PblLayerDiagram } from "./PblDiagram";
 import { LAYERS, type PblItem, type PblSettings } from "./practice";
 
 const PAGE_SIZE = 24;
@@ -66,15 +66,20 @@ export default function PblCaseSelection({ items, settings, selected, colors, on
         <CaseSwitch<PblSettings["view"]> label={t("pbl.practice.view")} value={view} onChange={view => onChange({ view })}
           options={[{ value: "flat", label: t("pbl.practice.flat") }, { value: "3d", label: t("pbl.practice.threeD") }]} />
       </SimpleGrid>
-      <SimpleGrid templateColumns={{ base: "repeat(auto-fill, minmax(3.75rem, 1fr))", lg: "repeat(11, minmax(0, 1fr))" }} gap="1.5" w="full" maxW="64rem" mx="auto">
+      <SimpleGrid role="group" aria-label={t(by === "top" ? "pbl.practice.byTop" : "pbl.practice.byBottom")}
+        templateColumns={{ base: "repeat(auto-fill, minmax(3.625rem, 1fr))", lg: "repeat(11, minmax(0, 1fr))" }}
+        gap="1.5" w="full" maxW="64rem" mx="auto">
         {LAYERS[family].map(key => {
           const pressed = !query && key === layer;
           const count = counts.get(key) ?? 0;
-          return <Button key={key} aria-pressed={pressed} size="sm" px="1" gap="1" minW={0} fontSize="sm"
+          return <Button key={key} aria-pressed={pressed} size="sm" h="auto" minW={0} px="0.5" py="1.5" gap="1" flexDirection="column"
             color={pressed ? "brand.contrast" : undefined}
             variant={pressed ? "solid" : count ? "subtle" : "outline"} colorPalette={pressed || count ? "brand" : "gray"}
             onClick={() => browse({ layer: key })}>
-            {key}<Text as="span" fontSize="2xs" fontWeight="normal" color="inherit">{count}/{key === "-" ? 21 : 22}</Text>
+            <PblLayerDiagram name={key} by={by} view={view} colors={colors} />
+            <Flex as="span" align="center" gap="1" fontSize={{ base: "xs", lg: "sm" }} lineHeight="short">
+              {key}<Text as="span" fontSize="2xs" fontWeight="normal" color="inherit">{count}/{key === "-" ? 21 : 22}</Text>
+            </Flex>
           </Button>;
         })}
       </SimpleGrid>

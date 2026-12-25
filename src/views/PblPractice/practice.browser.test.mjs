@@ -41,6 +41,22 @@ try {
   const selected = n => button(`选题设置 ${n}/967`).waitFor();
   const cases = page.locator("#pbl-cases");
   const search = cases.getByRole("searchbox");
+  const layerPreviews = async (label, view) => {
+    const buttons = cases.getByRole("group", { name: label }).getByRole("button");
+    await buttons.first().locator("svg").waitFor();
+    const diagrams = await buttons.evaluateAll((nodes, selector) => nodes.map(button => {
+      const svg = button.querySelector("svg");
+      const { width, height } = svg.getBoundingClientRect();
+      const colors = [...svg.querySelectorAll(selector)].map(sticker => sticker.getAttribute("fill"));
+      return { width, height, colors, overflow: button.scrollWidth > button.clientWidth };
+    }), view === "3d" ? "rect" : "path");
+    assert.equal(diagrams.length, 22);
+    assert.ok(diagrams.every(d => d.width >= 40 && d.height >= 40 && !d.overflow));
+    assert.ok(diagrams.every(d => d.colors.length === (view === "3d" ? 12 : 20)));
+    const patterns = diagrams.map(d => d.colors.join(","));
+    assert.equal(new Set(patterns).size, 22);
+    return patterns;
+  };
   const dialog = page.locator(".csp-dialog");
   const close = async () => {
     await page.keyboard.press("Escape");
@@ -50,6 +66,10 @@ try {
   await page.goto(`${base}/tools/pbl-practice/`);
   await ready.waitFor();
   await selected(21);
+  const top = await layerPreviews("按顶层", "flat");
+  await choose("3D");
+  await layerPreviews("按顶层", "3d");
+  await choose("上下图");
   assert.ok(await page.getByRole("link", { name: "CSP练习器", exact: true }).isVisible());
   await button("计时器选项").click();
   await dialog.getByText("登录后可同步练习配置到云端").waitFor();
@@ -61,9 +81,15 @@ try {
   await selected(0);
   assert.equal(await ready.count(), 0);
   await choose("按底层");
+  assert.notDeepEqual(await layerPreviews("按底层", "flat"), top);
   await choose("奇数 · P");
+  await layerPreviews("按底层", "flat");
+  const opp = cases.getByRole("button", { name: /^Opp/ });
+  await opp.click();
+  assert.equal(await opp.getAttribute("aria-pressed"), "true");
   await button("选中本组 (22)").click();
   await selected(22);
+  await opp.getByText("22/22").waitFor();
   await button("反选").click();
   await selected(0);
   await search.fill("Aa");
@@ -76,6 +102,7 @@ try {
   await selected(2);
   assert.deepEqual((await settings()).selectedIds, ["Aa/Jb", "Jb/Aa"]);
   await choose("3D");
+  await layerPreviews("按底层", "3d");
   await cases.locator('svg[viewBox="-3 -3 204 100"]').waitFor();
   await cases.getByRole("button", { name: "查看公式" }).click();
   await dialog.getByText("Aa/Jb").waitFor();
@@ -83,7 +110,7 @@ try {
   await close();
   await button("完成").click();
   await page.locator(".fp-timer:focus").waitFor();
-  console.log("PASS 967 cases, group filters, cross-group search and paging, swapped selection and 3D solution");
+  console.log("PASS 967 cases, single-layer previews in both views, group filters, cross-group search and paging, swapped selection and 3D solution");
 
   const scramble = await setup.textContent();
   const state = playCspMoves(scramble);
@@ -181,8 +208,9 @@ try {
   console.log("PASS corrupt cloud data cannot overwrite local settings or trigger an upload");
 
   await page.setViewportSize({ width: 320, height: 720 });
+  await layerPreviews("按底层", "3d");
   await choose("上下图");
-  await cases.locator("svg").first().waitFor();
+  await layerPreviews("按底层", "flat");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await history(8).click();
   await button("清空记录").click();

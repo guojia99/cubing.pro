@@ -2,7 +2,7 @@ import type { AlgClassDetail } from "@/services/cubing-pro/algs/algs";
 import { playCspMoves } from "@/services/cubing-pro/algs/csp";
 import { historyScope } from "@/services/cubing-pro/algs/formulaPracticeHistoryDb";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
-import { invertSq1Alg, simplifySq1Alg, type Sq1State } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
+import { applySq1Scramble, invertSq1Alg, simplifySq1Alg, type Sq1State } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
 
 export const PBL_SCOPE = ["sq1", "PBL-trainer"] as const;
 export const PBL_KEY = historyScope(...PBL_SCOPE);
@@ -23,7 +23,19 @@ const ODD = {
   pJ: "01236547", pN: "01634527", Q: "03614725", Sa: "03654127", Sb: "01654723", W: "03274165", X: "07654321",
 };
 export const LAYERS = { nP: Object.keys(EVEN), P: Object.keys(ODD) };
-const names = new Map(Object.entries({ ...EVEN, ...ODD }).map(([name, order]) => [order, name]));
+const LAYER_ORDERS: Record<string, string> = { ...EVEN, ...ODD };
+const names = new Map(Object.entries(LAYER_ORDERS).map(([name, order]) => [order, name]));
+
+// Use the same canonical permutation on both faces so the filter can preview
+// either one independently of a particular scramble. Bottom IDs start on an
+// edge (8), one piece before the first corner (9) in the PBL numbering.
+export function pblLayerState(name: string): Sq1State {
+  const order = Array.from(LAYER_ORDERS[name], Number);
+  const pieces = applySq1Scramble("").pieces.map(piece => piece < 8
+    ? order[piece]
+    : 8 + (order[(piece + 7) % 8] + 1) % 8);
+  return { pieces, sliceSolved: true };
+}
 
 function layerName(slots: number[], bottom: boolean) {
   // Corners occupy two consecutive slots. Number both layers starting at a

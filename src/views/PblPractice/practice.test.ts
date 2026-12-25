@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { playCspMoves } from "@/services/cubing-pro/algs/csp";
 import { invertSq1Alg, isSq1Solved } from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
-import { defaultSettings, drawQuestion, LAYERS, parseSettings, pblCatalog, pblName, type PblItem } from "./practice";
+import { defaultSettings, drawQuestion, LAYERS, parseSettings, pblCatalog, pblLayerState, pblName, type PblItem } from "./practice";
 
 const examples = [
   ["-/Aa", "(1,-3)/(-4,5)/(4,-2)/(0,-3)/(3,0)/(2,5)/(1,-2)/(5,0)"],
@@ -23,6 +23,13 @@ test("PBL partitions the 44 layers into two parity families and rejects incomple
   assert.throws(() => pblCatalog({ name: "PBL", sets: [] }), /Missing SQ1 PBL setup/);
   assert.equal(pblName(playCspMoves("(0,0)/")!), null);
   assert.equal(pblName(playCspMoves(invertSq1Alg(examples[3][1]))!), "M/Ba");
+});
+
+test("all 44 filter previews show the named permutation from either layer", () => {
+  for (const name of [...LAYERS.nP, ...LAYERS.P]) {
+    assert.equal(pblName(pblLayerState(name)), `${name}/${name}`);
+  }
+  assert.ok(isSq1Solved(pblLayerState("-")));
 });
 
 test("random grips retain both layer names and the displayed answer solves the exact scramble", () => {
