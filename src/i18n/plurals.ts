@@ -38,7 +38,7 @@ export const pluralMessages = {
   "algs.formulaPractice.totalRecords": ["total", ["{total} record", "{total} records"], ["Enregistrement {total}", "Enregistrements {total}"], ["Registro {total}", "Registros {total}"]],
   "algs.practiceHistoryStats.modalDesc": ["total", ["{total} record total, stats by formula", "{total} records total, stats by formula"], ["{total} enregistrement au total, statistiques par formule", "{total} enregistrements au total, statistiques par formule"], ["{total} registro en total, estadísticas por fórmula", "{total} registros en total, estadísticas por fórmula"]],
   "algs.batchCustom.pendingCount": ["count", ["{count} formula to fill this session", "{count} formulas to fill this session"], ["{count} formule pour remplir cette session", "{count} formules pour remplir cette session"], ["{count} fórmula para llenar en esta sesión", "{count} fórmulas para llenar en esta sesión"]],
-  "home.thanks.count": ["count", ["{count} supporter", "{count} supporters"], ["{count} supporter", "{count} supporters"], ["Seguidor de {count}", "Seguidores de {count}"]],
+  "home.thanks.count": ["count", ["{count} supporter", "{count} supporters"], ["{count} personne", "{count} personnes"], ["{count} persona", "{count} personas"]],
   "wca.comps.resultCount": ["count", ["{count} competition", "{count} competitions"], ["Compétition {count}", "Compétitions {count}"], ["Competencia {count}", "Competencias {count}"]],
   "wca.rating.comps": ["n", ["{n} competition", "{n} competitions"], ["{n} compétition", "{n} compétitions"], ["{n} competición", "{n} competiciones"]],
   "wca.rating.events": ["n", ["{n} event", "{n} events"], ["{n} épreuve", "{n} épreuves"], ["{n} prueba", "{n} pruebas"]],

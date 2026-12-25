@@ -1,48 +1,161 @@
-.thanks-person {
+.thanks-wall {
+  container: thanks / inline-size;
+  --thanks-blue: #08799c;
+  --thanks-star: #d78a0e;
+  --thanks-sky: linear-gradient(105deg, #f6fcff, #e9f8fe 61%, #cff4ff);
+  --thanks-water: #96def4;
+  font-family: var(--font-body);
+  color: var(--foreground);
+}
+
+.dark .thanks-wall {
+  --thanks-blue: #73d7f1;
+  --thanks-star: #ffcd6a;
+  --thanks-sky: linear-gradient(105deg, #192e3c, #173d50 61%, #105370);
+  --thanks-water: #3388ae;
+}
+
+.thanks-header {
   position: relative;
   isolation: isolate;
-  background: var(--card);
-  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+  padding: 24px min(42%, 280px) 28px 24px;
+  min-height: 112px;
+  background: var(--thanks-sky);
 }
 
-.thanks-person::before {
+.thanks-header h2, .thanks-count, .thanks-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.thanks-header h2 { flex-wrap: wrap; gap: 6px 12px; font-size: 25px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.thanks-count { padding: 4px 9px; border-radius: 100px; background: var(--accent-soft); color: var(--thanks-blue); font-size: 12px; font-weight: 500; }
+.thanks-header p { margin: 7px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.6; text-wrap: balance; }
+.thanks-waves, .thanks-art { position: absolute; z-index: -1; pointer-events: none; }
+.thanks-waves { inset: auto 0 -1px; width: 100%; height: 49px; color: var(--thanks-water); }
+.thanks-art { width: min(43%, 240px); right: min(2%, 28px); bottom: 0; }
+
+.thanks-body { padding: 0 22px 12px; }
+.thanks-body h3 { font-size: 13px; font-weight: 600; line-height: 20px; }
+.thanks-body h3 svg { color: var(--thanks-star); }
+.thanks-body ul { display: grid; list-style: none; padding: 0; margin: 10px 0 4px; }
+.thanks-person { min-width: 0; --tint: #38b5fe; }
+.thanks-person:nth-child(4n + 2) { --tint: #9e7cee; }
+.thanks-person:nth-child(4n + 3) { --tint: #2bbb9c; }
+.thanks-person:nth-child(4n) { --tint: #f7a342; }
+.thanks-avatar {
+  --avatar-size: 32px;
+  --avatar-font-size: calc(var(--avatar-size) * .4);
+  background: color-mix(in srgb, var(--tint) 26%, var(--card));
+  color: color-mix(in srgb, var(--tint) 20%, var(--foreground));
+}
+.thanks-name { min-width: 0; max-width: 100%; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.thanks-id { font: 12px/1.3 "SFMono-Regular", Consolas, "Liberation Mono", monospace; color: var(--muted-foreground); }
+.thanks-amount { line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.thanks-amount span { font-size: .85em; font-weight: 500; margin-right: 1px; }
+.thanks-person a:hover { color: var(--thanks-blue); text-decoration: underline; }
+.thanks-person a:focus-visible { outline: 2px solid var(--thanks-blue); outline-offset: 2px; border-radius: 3px; }
+
+.thanks-featured { grid-template-columns: repeat(auto-fit, minmax(calc((100% - 30px) / 4), 1fr)); gap: 10px; }
+.thanks-featured .thanks-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  padding: 15px 8px 12px;
+  font-size: 14px;
+  border-radius: 14px;
+  background: linear-gradient(153deg, color-mix(in srgb, var(--tint) 15%, var(--card)), color-mix(in srgb, var(--tint) 4%, var(--card)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 18%, var(--card));
+}
+.thanks-featured .thanks-person::before {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: radial-gradient(ellipse at top left, var(--accent-soft), transparent 80%);
-  opacity: 0;
+  top: -45px;
+  right: -33px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--tint) 19%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--tint) 15%, transparent);
+  outline-offset: 7px;
   pointer-events: none;
-  transition: opacity 200ms ease;
+}
+.thanks-sparkle { position: absolute; top: 10px; right: 12px; color: color-mix(in srgb, var(--tint) 82%, var(--foreground)); }
+.thanks-featured .thanks-avatar { --avatar-size: 47px; box-shadow: 0 0 0 3px var(--card), 0 4px 12px color-mix(in srgb, var(--tint) 24%, transparent); }
+.thanks-featured .thanks-name { margin-top: 10px; }
+.thanks-featured .thanks-id { margin-top: 3px; }
+.thanks-featured .thanks-amount { margin-top: auto; padding-top: 6px; font-size: 15px; color: var(--thanks-blue); }
+
+.thanks-others { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 25px; }
+.thanks-others .thanks-person {
+  container: sponsor / inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(50%);
+  align-content: center;
+  align-items: center;
+  gap: 2px 9px;
+  min-height: 55px;
+  padding-block: 6px;
+  font-size: 13px;
+}
+.thanks-others .thanks-person:nth-child(n + 4) { border-top: 1px solid var(--border-default); }
+.thanks-others .thanks-avatar { grid-area: 1 / 1 / 3; }
+.thanks-others .thanks-name { grid-area: 1 / 2; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.thanks-others .thanks-id { grid-area: 2 / 2; justify-self: start; }
+.thanks-others .thanks-amount { grid-area: 1 / 3 / 3; font-weight: 500; }
+.thanks-others .thanks-person:not(:has(.thanks-id)) .thanks-name { grid-row: 1 / 3; }
+.thanks-toggle { display: flex; margin-inline: auto; min-height: 38px; color: var(--thanks-blue); font-weight: 600; font-size: 13px; }
+.thanks-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .thanks-featured .thanks-person { transition: transform .2s ease; }
+  .thanks-featured .thanks-person:hover { transform: translateY(-3px); }
+}
+@media (pointer: coarse) {
+  .thanks-toggle { min-height: 44px; }
 }
 
-.thanks-person-avatar {
-  flex-shrink: 0;
-  transition: transform 240ms ease, box-shadow 200ms ease;
+@container thanks (max-width: 720px) {
+  .thanks-body { padding-inline: 16px; }
+  .thanks-header { padding-left: 18px; }
+  .thanks-art { right: 0; }
+  .thanks-others { column-gap: 16px; }
+  .thanks-others .thanks-person { column-gap: 6px; }
 }
-
-.thanks-person:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--shadow-card);
+@container thanks (max-width: 589px) {
+  .thanks-header { min-height: 97px; padding: 16px 42% 24px 14px; }
+  .thanks-header h2 { font-size: clamp(17px, 6.5cqi, 22px); column-gap: 8px; }
+  .thanks-header p { font-size: 12px; line-height: 1.5; margin-top: 6px; }
+  .thanks-count { padding: 3px 7px; font-size: 11px; }
+  .thanks-art { width: min(48%, 204px); right: -3%; bottom: 3px; }
+  .thanks-body { padding: 0 12px 8px; }
+  .thanks-featured { grid-template-columns: repeat(auto-fit, minmax(calc((100% - 8px) / 2), 1fr)); gap: 8px; }
+  .thanks-featured .thanks-person { padding: 12px 6px 10px; font-size: 13px; }
+  .thanks-featured .thanks-avatar { --avatar-size: 37px; }
+  .thanks-featured .thanks-name { margin-top: 7px; }
+  .thanks-featured .thanks-amount { font-size: 14px; padding-top: 4px; }
+  .thanks-others { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+  .thanks-others .thanks-person { min-height: 50px; font-size: 12px; }
+  .thanks-others .thanks-person:nth-child(n + 3) { border-top: 1px solid var(--border-default); }
+  .thanks-others .thanks-avatar { --avatar-size: 28px; }
+  .thanks-others .thanks-id { font-size: 11px; }
 }
-
-.thanks-person:focus-within::before { opacity: 1; }
-
-@media (hover: hover) and (pointer: fine) {
-  .thanks-person:hover {
-    transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-default));
-    box-shadow: var(--shadow-float);
-  }
-  .thanks-person:hover::before { opacity: 1; }
-  .thanks-person:hover .thanks-person-avatar {
-    transform: scale(1.08) rotate(-4deg);
-    box-shadow: 0 0 0 3px var(--card), 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
-  }
+@container thanks (max-width: 420px) {
+  .thanks-body { padding-inline: 10px; }
+  .thanks-others { column-gap: 12px; }
+  .thanks-others .thanks-person { column-gap: 5px; }
+  .thanks-others .thanks-avatar { --avatar-size: 25px; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .thanks-person, .thanks-person::before, .thanks-person-avatar { transition: none; }
-  .thanks-person:hover, .thanks-person:hover .thanks-person-avatar { transform: none; }
+@container thanks (max-width: 280px) {
+  .thanks-others { grid-template-columns: minmax(0, 1fr); }
+  .thanks-others .thanks-person + .thanks-person { border-top: 1px solid var(--border-default); }
+}
+@container sponsor (max-width: 210px) {
+  .thanks-others .thanks-id { grid-column: 2 / 4; }
+  .thanks-others .thanks-id + .thanks-amount { grid-row: 1; }
 }

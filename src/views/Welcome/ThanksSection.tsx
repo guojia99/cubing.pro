@@ -1,191 +1,136 @@
 "use client";
 
-import {
-  Avatar,
-  Badge,
-  Box,
-  Button,
-  Grid,
-  Link,
-  SimpleGrid,
-  Text,
-  VStack,
-} from "@chakra-ui/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar, Button } from "@chakra-ui/react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { LuChevronDown, LuSparkles, LuStar, LuUsers } from "react-icons/lu";
 
 import { WcaPlayerLink } from "@/components/Link/WcaLinks";
+import { Surface } from "@/components/ui/page";
 import { useI18n } from "@/contexts/I18nProvider";
-import { getSiteContent } from "@/i18n/messages/site-content";
-import { SectionHeader, Surface } from "@/components/ui/page";
 import { getAcknowledgments } from "@/services/cubing-pro/public/orgs";
 import type { Thank } from "@/services/cubing-pro/public/types";
-import { apiGetWCAPersonProfile } from "@/services/cubing-pro/wca/wca_api";
+import { apiGetWCAPersonProfiles } from "@/services/cubing-pro/wca/wca_api";
+import { normalizeWcaId } from "@/views/Wca/utils/wcaIds";
+import { ThanksArtwork } from "./ThanksArtwork";
 import "./thanks.css";
 
-const VISIBLE_ROWS = 3;
-const MAX_COLUMNS = 5;
-const MIN_CARD_WIDTH = 150;
-const GRID_GAP = 12;
+const COLLAPSED_COUNT = 6;
 
-function columnsForWidth(width: number): number {
-  return Math.min(MAX_COLUMNS, Math.max(1, Math.floor((width + GRID_GAP) / (MIN_CARD_WIDTH + GRID_GAP))));
+function useSponsorAvatars(featured: Thank[], others: Thank[]) {
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const ids = new Set<string>();
+    for (const { avatar, wcaID } of [...featured, ...others]) {
+      if (!avatar && wcaID && !(wcaID in avatars)) ids.add(wcaID);
+    }
+    if (!ids.size) return;
+
+    const controller = new AbortController();
+    void apiGetWCAPersonProfiles([...ids], controller.signal).then(({ profiles }) => {
+      if (controller.signal.aborted) return;
+      // Remember empty results too, so toggling the list doesn't re-request missing avatars.
+      const urls = Object.fromEntries([...ids].map((id) => [id, ""]));
+      for (const { person } of profiles) urls[person.wca_id] = person.avatar?.thumb_url || "";
+      setAvatars((previous) => ({ ...previous, ...urls }));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [featured, others, avatars]);
+
+  return avatars;
 }
 
-type ThanksPerson = {
-  wcaID: string;
-  nickname: string;
-  amount: number;
-  avatar?: string;
-  pinned?: boolean;
-};
-
-function hasValidWcaId(wcaID: string): boolean {
-  return !!wcaID && wcaID !== "-" && wcaID.length === 10;
-}
-
-function thankToThanksPerson(t: Thank): ThanksPerson {
-  return {
-    wcaID: t.wcaID ?? "",
-    nickname: t.nickname ?? "",
-    amount: t.amount ?? 0,
-    avatar: t.avatar || undefined,
-    pinned: !!t.pinned,
-  };
-}
-
-function getAvatarUrl(person: ThanksPerson, avatarCache: Record<string, string>): string | undefined {
-  if (person.avatar) return person.avatar;
-  if (avatarCache[person.wcaID]) return avatarCache[person.wcaID];
-  return undefined;
+function Sponsor({ person, avatar }: { person: Thank; avatar?: string }) {
+  const { nickname, wcaID, amount, pinned } = person;
+  return (
+    <li className="thanks-person">
+      {pinned && <LuSparkles className="thanks-sparkle" size={16} aria-hidden="true" />}
+      <Avatar.Root className="thanks-avatar" aria-hidden="true">
+        {avatar && <Avatar.Image src={avatar} alt="" />}
+        <Avatar.Fallback name={nickname} />
+      </Avatar.Root>
+      {wcaID ? (
+        <>
+          <WcaPlayerLink className="thanks-name" wcaId={wcaID} title={nickname}>{nickname}</WcaPlayerLink>
+          <WcaPlayerLink className="thanks-id" wcaId={wcaID}>{wcaID}</WcaPlayerLink>
+        </>
+      ) : (
+        <span className="thanks-name" title={nickname}>{nickname}</span>
+      )}
+      {amount > 0 && <span className="thanks-amount"><span>¥</span>{amount}</span>}
+    </li>
+  );
 }
 
 export function ThanksSection({ data }: { data?: Thank[] }) {
-  const { t, tf, locale } = useI18n();
+  const { t, tf } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  const [avatarCache, setAvatarCache] = useState<Record<string, string>>({});
-  const [thanksList, setThanksList] = useState<ThanksPerson[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [columns, setColumns] = useState(1);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const [remoteData, setRemoteData] = useState<Thank[]>([]);
+  const listId = useId();
 
   useEffect(() => {
-    const el = gridRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? 0;
-      if (width > 0) setColumns(columnsForWidth(width));
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [loading, thanksList.length]);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const list = data ?? (await getAcknowledgments());
-        setThanksList(list.map(thankToThanksPerson));
-      } catch {
-        setThanksList([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    void fetchData();
+    if (data) return;
+    let active = true;
+    void getAcknowledgments().then((list) => {
+      if (active && Array.isArray(list)) setRemoteData(list);
+    }).catch(() => {});
+    return () => { active = false; };
   }, [data]);
 
-  useEffect(() => {
-    const toFetch = thanksList.filter((p) => !p.avatar && p.wcaID?.length === 10);
-    for (const person of toFetch) {
-      void apiGetWCAPersonProfile(person.wcaID)
-        .then((res) => {
-          const url = res.person?.avatar?.thumb_url;
-          if (url) {
-            setAvatarCache((prev) => ({ ...prev, [person.wcaID]: url }));
-          }
-        })
-        .catch(() => {});
-    }
-  }, [thanksList]);
+  const sponsors = data ?? remoteData;
+  const { featured, others, remaining } = useMemo(() => {
+    const normalized = sponsors.map((person) => ({ ...person, wcaID: normalizeWcaId(person.wcaID) }));
+    const regular = normalized.filter((person) => !person.pinned);
+    return {
+      featured: normalized.filter((person) => person.pinned),
+      others: expanded ? regular : regular.slice(0, COLLAPSED_COUNT),
+      remaining: regular.length - COLLAPSED_COUNT,
+    };
+  }, [sponsors, expanded]);
+  const avatars = useSponsorAvatars(featured, others);
 
-  const sortedList = useMemo(() => {
-    const pinned = thanksList.filter((p) => p.pinned);
-    const normal = thanksList.filter((p) => !p.pinned);
-    return [...pinned, ...normal];
-  }, [thanksList]);
+  if (!sponsors.length) return null;
 
-  const maxVisible = columns * VISIBLE_ROWS;
-  const hasMore = sortedList.length > maxVisible;
-  const displayList = expanded ? sortedList : sortedList.slice(0, maxVisible);
-
-  if (loading || sortedList.length === 0) return null;
+  const renderSponsor = (person: Thank, index: number) => (
+    <Sponsor
+      key={person.contentId || `${person.wcaID}-${person.nickname}-${index}`}
+      person={person}
+      avatar={person.avatar || avatars[person.wcaID]}
+    />
+  );
 
   return (
-    <Surface as="section" p={{ base: "4", md: "5" }}>
-        <SectionHeader eyebrow={getSiteContent(locale)("siteContent.withThanks")} title={t("home.thanks.title")} description={t("home.thanks.sponsorNote")} actions={<Text fontSize="xs" color="fg.muted">{tf("home.thanks.count", { count: sortedList.length })}</Text>} />
-        <Box ref={gridRef} mt="4">
-          <SimpleGrid templateColumns={`repeat(${columns}, minmax(0, 1fr))`} gap="3">
-          {displayList.map((person, index) => (
-            <Box
-              key={hasValidWcaId(person.wcaID) ? person.wcaID : `anon-${person.nickname}-${index}`}
-              className="thanks-person"
-              borderWidth="1px"
-              borderColor="border"
-              borderRadius="xl"
-              minW="0"
-            >
-              <Box display="flex" alignItems="center" gap="2.5" p="3">
-                <Avatar.Root size="sm" className="thanks-person-avatar">
-                  {getAvatarUrl(person, avatarCache) ? <Avatar.Image src={getAvatarUrl(person, avatarCache)} alt={person.nickname} /> : null}
-                  <Avatar.Fallback name={person.nickname} />
-                </Avatar.Root>
-                <VStack gap="0" align="start" minW="0" flex="1">
-                  {hasValidWcaId(person.wcaID) ? (
-                    <Link asChild color="accent" fontWeight="medium" fontSize="sm" truncate maxW="100%">
-                      <WcaPlayerLink wcaId={person.wcaID}>{person.nickname}</WcaPlayerLink>
-                    </Link>
-                  ) : (
-                    <Text fontSize="sm" fontWeight="medium" truncate maxW="100%">
-                      {person.nickname}
-                    </Text>
-                  )}
-                  {person.pinned && (
-                    <Badge colorPalette="brand" variant="subtle" borderRadius="full" mt="1">
-                      {t("home.thanks.pinned")}
-                    </Badge>
-                  )}
-                  {hasValidWcaId(person.wcaID) && (
-                    <Link
-                      asChild
-                      fontSize="2xs"
-                       fontFamily="mono"
-                       maxW="100%"
-                       overflowWrap="anywhere"
-                      color="fg.muted"
-                      _hover={{ color: "accent" }}
-                    >
-                      <WcaPlayerLink wcaId={person.wcaID}>{person.wcaID}</WcaPlayerLink>
-                    </Link>
-                  )}
-                  {person.amount > 0 && (
-                    <Text fontSize="2xs" color="fg.muted">
-                      ¥{person.amount}
-                    </Text>
-                  )}
-                </VStack>
-              </Box>
-            </Box>
-          ))}
-        </SimpleGrid>
-        </Box>
-        {hasMore && (
-          <Grid placeItems="center" mt="4">
-            <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
-              {expanded
-                ? t("home.thanks.collapse")
-                : tf("home.thanks.expand", { count: sortedList.length - maxVisible })}
-            </Button>
-          </Grid>
+    <Surface as="section" className="thanks-wall" p="0" overflow="hidden" aria-labelledby={`${listId}-title`}>
+      <header className="thanks-header">
+        <h2 id={`${listId}-title`}>
+          {t("home.thanks.title")}
+          <span className="thanks-count"><LuUsers aria-hidden="true" />{tf("home.thanks.count", { count: sponsors.length })}</span>
+        </h2>
+        <p>{t("home.thanks.sponsorNote")}</p>
+        <ThanksArtwork />
+      </header>
+      <div className="thanks-body">
+        {featured.length > 0 && (
+          <>
+            <h3 id={`${listId}-featured`}><LuStar aria-hidden="true" size={16} fill="currentColor" />{t("home.thanks.pinned")}</h3>
+            <ul className="thanks-featured" aria-labelledby={`${listId}-featured`}>{featured.map(renderSponsor)}</ul>
+          </>
         )}
+        {others.length > 0 && <ul id={listId} className="thanks-others">{others.map(renderSponsor)}</ul>}
+        {remaining > 0 && (
+          <Button
+            className="thanks-toggle"
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? t("home.thanks.collapse") : tf("home.thanks.expand", { count: remaining })}
+            <LuChevronDown aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </Surface>
   );
 }

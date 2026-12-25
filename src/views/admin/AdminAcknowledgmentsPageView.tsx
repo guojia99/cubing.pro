@@ -8,8 +8,10 @@ import {
   Badge,
   Button,
   Card,
+  CloseButton,
   Dialog,
   Field,
+  Grid,
   HStack,
   Image,
   Input,
@@ -38,9 +40,11 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuArrowDownWideNarrow, LuEye, LuGripVertical, LuPlus, LuRefreshCw } from "react-icons/lu";
 
 import { AdminGuard } from "@/components/admin/AdminGuard";
+import { WcaPersonSearchInput } from "@/components/admin/WcaPersonSearchSelect";
 import { toaster } from "@/components/ui/toaster";
 import { useI18n } from "@/contexts/I18nProvider";
 import { getIntlLocale } from "@/i18n/locales";
@@ -51,6 +55,8 @@ import {
 } from "@/services/cubing-pro/auth/system";
 import type { Thank } from "@/services/cubing-pro/public/types";
 import { apiGetWCAPersonProfile } from "@/services/cubing-pro/wca/wca_api";
+import { formatWcaPersonName } from "@/views/Wca/utils/personName";
+import { normalizeWcaId } from "@/views/Wca/utils/wcaIds";
 import { ThanksSection } from "@/views/Welcome/ThanksSection";
 
 const ROW_ID_PREFIX = "ack-";
@@ -70,9 +76,7 @@ const emptyThank = (): Thank => ({
   pinned: false,
 });
 
-function hasValidWcaId(wcaID: string): boolean {
-  return !!wcaID && wcaID !== "-" && wcaID.length === 10;
-}
+type SponsorDraft = Thank & { nameFromWca?: boolean };
 
 function normalizeThanks(list: Thank[]): Thank[] {
   return [...list.filter((x) => x.pinned), ...list.filter((x) => !x.pinned)];
@@ -81,17 +85,20 @@ function normalizeThanks(list: Thank[]): Thank[] {
 function SortableRow({
   id,
   pinned,
+  disabled,
   dragLabel,
   children,
 }: {
   id: string;
   pinned: boolean;
+  disabled: boolean;
   dragLabel: string;
   children: React.ReactNode;
 }) {
   const m = useAdminManagement();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
+    disabled,
     attributes: { roleDescription: m("adminManagement.dragInstructions") },
   });
   return (
@@ -105,8 +112,11 @@ function SortableRow({
         zIndex: isDragging ? 10 : undefined,
       }}
     >
-      <HStack
-        gap="3"
+      <Grid
+        templateColumns={{ base: "auto auto minmax(0, 1fr) auto", md: "auto auto minmax(0, 1fr) auto auto" }}
+        alignItems="center"
+        columnGap={{ base: "2", md: "3" }}
+        rowGap="1"
         px="3"
         py="2"
         borderWidth="1px"
@@ -114,20 +124,20 @@ function SortableRow({
         bg={pinned ? "var(--accent-soft)" : "var(--card)"}
         borderColor="var(--border-default)"
         _hover={{ bg: "var(--muted)" }}
-        flexWrap="wrap"
       >
         <button
           type="button"
           {...attributes}
           {...listeners}
+          disabled={disabled}
           aria-label={dragLabel}
           title={dragLabel}
-          style={{ cursor: "grab", border: "none", background: "none", fontSize: 16, padding: 0 }}
+          style={{ cursor: "grab", touchAction: "none", color: "var(--muted-foreground)" }}
         >
-          ⋮⋮
+          <LuGripVertical aria-hidden="true" size={16} />
         </button>
         {children}
-      </HStack>
+      </Grid>
     </div>
   );
 }
@@ -170,8 +180,8 @@ function AvatarUrlField({
   }, [value]);
 
   const fetchWcaAvatar = async () => {
-    const id = wcaID.trim();
-    if (!hasValidWcaId(id)) {
+    const id = normalizeWcaId(wcaID);
+    if (!id) {
       toaster.create({ type: "warning", title: t("admin.acknowledgments.wcaIdInvalid") });
       return;
     }
@@ -195,7 +205,7 @@ function AvatarUrlField({
   return (
     <Field.Root>
       <Field.Label>{m("adminManagement.avatarUrl")}</Field.Label>
-      <HStack align="flex-start" gap="4">
+      <HStack align="flex-start" gap="4" w="full">
         <Stack gap="2" flex="1" minW="0">
           <Input
             placeholder="https://..."
@@ -206,7 +216,7 @@ function AvatarUrlField({
             <Button size="2xs" variant="outline" loading={fetchingWca} onClick={() => void fetchWcaAvatar()}>
               {t("admin.acknowledgments.fetchWcaAvatar")}
             </Button>
-            <Text fontSize="xs" color="fg.muted">
+            <Text as="span" fontSize="xs" color="fg.muted">
               {t("admin.acknowledgments.avatarHint")}
             </Text>
           </HStack>
@@ -237,12 +247,14 @@ export function AdminAcknowledgmentsPageView() {
   const dragAccessibility = useAdminDragAccessibility();
   const { t, locale } = useI18n();
   const [list, setList] = useState<Thank[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [saving, setSaving] = useState(false);
+  const loading = loadState === "loading";
+  const disabled = loadState !== "ready" || saving;
   const [editOpen, setEditOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [editIndex, setEditIndex] = useState(-1);
-  const [form, setForm] = useState<Thank>(emptyThank());
+  const [form, setForm] = useState<SponsorDraft>(emptyThank);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -251,15 +263,14 @@ export function AdminAcknowledgmentsPageView() {
   );
 
   const fetchList = useCallback(async () => {
-    setLoading(true);
+    setLoadState("loading");
     try {
       const data = await getAcknowledgmentsWithAdmin();
       setList(normalizeThanks(data ?? []));
+      setLoadState("ready");
     } catch {
       toaster.create({ type: "error", title: m("adminManagement.sponsorsFailed") });
-      setList([]);
-    } finally {
-      setLoading(false);
+      setLoadState("error");
     }
   }, [m]);
 
@@ -269,6 +280,7 @@ export function AdminAcknowledgmentsPageView() {
 
   const persist = useCallback(
     async (next: Thank[], successTitle?: string) => {
+      if (disabled) return;
       setList(next);
       setSaving(true);
       try {
@@ -276,13 +288,17 @@ export function AdminAcknowledgmentsPageView() {
         if (successTitle) toaster.create({ type: "success", title: successTitle });
       } catch {
         toaster.create({ type: "error", title: t("admin.acknowledgments.saveError") });
-        void fetchList();
+        await fetchList();
       } finally {
         setSaving(false);
       }
     },
-    [fetchList, t],
+    [disabled, fetchList, t],
   );
+
+  // Stable sort keeps the manual order of ties. The homepage renders pinned entries first.
+  const byAmount = useMemo(() => normalizeThanks([...list].sort((a, b) => b.amount - a.amount)), [list]);
+  const canSort = byAmount.some((record, index) => record !== list[index]);
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -327,19 +343,26 @@ export function AdminAcknowledgmentsPageView() {
 
   const openEdit = (record: Thank, index: number) => {
     setEditIndex(index);
-    setForm({ ...record });
+    setForm({ ...emptyThank(), ...record });
     setEditOpen(true);
   };
 
   const handleSave = () => {
+    const rawId = form.wcaID.trim();
+    const wcaID = normalizeWcaId(rawId);
+    if (rawId && !wcaID && rawId !== list[editIndex]?.wcaID) {
+      toaster.create({ type: "error", title: m("adminManagement.invalidPersonCode") });
+      return;
+    }
     if (!form.nickname.trim()) {
       toaster.create({ type: "error", title: m("adminManagement.nameRequired") });
       return;
     }
     const item: Thank = {
+      ...list[editIndex],
       nickname: form.nickname.trim(),
       amount: Number(form.amount) || 0,
-      wcaID: form.wcaID?.trim() ?? "",
+      wcaID: wcaID || rawId,
       avatar: form.avatar?.trim() ?? "",
       other: form.other?.trim() ?? "",
       pinned: editIndex >= 0 ? !!list[editIndex]?.pinned : false,
@@ -360,6 +383,7 @@ export function AdminAcknowledgmentsPageView() {
         key={rowId(index)}
         id={rowId(index)}
         pinned={pinned}
+        disabled={disabled}
         dragLabel={t("admin.acknowledgments.dragRow")}
       >
         {record.avatar ? (
@@ -377,9 +401,9 @@ export function AdminAcknowledgmentsPageView() {
             <Avatar.Fallback name={record.nickname} />
           </Avatar.Root>
         )}
-        <VStack align="start" gap="0" flex="1" minW="0">
+        <VStack align="stretch" gap="0.5" minW="0">
           <HStack gap="2" minW="0">
-            <Text fontSize="sm" fontWeight="medium" truncate>
+            <Text as="span" fontSize="sm" fontWeight="medium" truncate title={record.nickname}>
               {record.nickname}
             </Text>
             {pinned && (
@@ -393,27 +417,28 @@ export function AdminAcknowledgmentsPageView() {
               </Badge>
             )}
           </HStack>
-          <HStack gap="2" fontSize="xs" color="fg.muted" minW="0" flexWrap="wrap">
-            {record.wcaID && <Text fontFamily="mono">{record.wcaID}</Text>}
-            <Text>¥{record.amount}</Text>
-            {record.other && (
-              <Text truncate maxW="260px">
-                {record.other}
-              </Text>
-            )}
-          </HStack>
+          {(record.wcaID || record.other) && (
+            <HStack columnGap="3" rowGap="0" fontSize="xs" color="fg.muted" flexWrap={{ base: "wrap", md: "nowrap" }}>
+              {record.wcaID && <Text as="span" fontFamily="mono" flexShrink="0">{record.wcaID}</Text>}
+              {record.other && <Text as="span" truncate title={record.other}>{record.other}</Text>}
+            </HStack>
+          )}
         </VStack>
-        <HStack gap="1" style={{ flexShrink: 0 }}>
-          <Button size="xs" variant="ghost" onClick={() => togglePin(index)}>
+        <Text as="span" fontWeight="semibold" fontSize="sm" fontVariantNumeric="tabular-nums" me={{ md: "3" }}>
+          ¥{record.amount}
+        </Text>
+        <HStack gap="1" gridColumn={{ base: "1 / -1", md: "auto" }} justify="end">
+          <Button size="xs" minW="5.5rem" variant="ghost" disabled={disabled} onClick={() => togglePin(index)}>
             {pinned ? t("admin.acknowledgments.unpin") : t("admin.acknowledgments.pin")}
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => openEdit(record, index)}>
+          <Button size="xs" variant="ghost" disabled={disabled} onClick={() => openEdit(record, index)}>
             {t("teamMatch.edit")}
           </Button>
           <Button
             size="xs"
             variant="ghost"
             colorPalette="red"
+            disabled={disabled}
             onClick={() => handleDelete(index)}
           >
             {t("teamMatch.delete")}
@@ -425,33 +450,41 @@ export function AdminAcknowledgmentsPageView() {
 
   return (
     <AdminGuard>
-      <VStack className="admin-page" align="stretch" gap="6">
-        <PageHeader eyebrow={t("admin.admins.siteManagement")} title={t("admin.acknowledgments.title")} />
-
-        <HStack className="admin-toolbar" flexWrap="wrap" gap="2">
-          <Button colorPalette="brand" onClick={openAdd}>
-            {t("teamMatch.add")}
-          </Button>
-          <Button variant="outline" onClick={() => setPreviewOpen(true)}>
-            {t("admin.acknowledgments.preview")}
-          </Button>
-          <Button variant="ghost" onClick={() => void fetchList()}>
-            {t("admin.acknowledgments.reload")}
-          </Button>
-          {saving && (
-            <HStack gap="2" color="fg.muted">
-              <Spinner size="xs" />
-              <Text fontSize="xs">{t("admin.acknowledgments.saving")}</Text>
-            </HStack>
-          )}
-        </HStack>
-
-        <Text fontSize="xs" color="fg.muted">
-          {t("admin.acknowledgments.dragHint")}
-        </Text>
+      <VStack className="admin-page" align="stretch" gap="0">
+        <PageHeader eyebrow={t("admin.admins.siteManagement")} title={t("admin.acknowledgments.title")}>
+          <HStack flexWrap="wrap" gap="2">
+            <Button colorPalette="brand" disabled={disabled} onClick={openAdd}>
+              <LuPlus aria-hidden="true" /> {t("teamMatch.add")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={disabled || !canSort}
+              onClick={() => void persist(byAmount, m("adminManagement.sponsorsSorted"))}
+            >
+              <LuArrowDownWideNarrow aria-hidden="true" /> {m("adminManagement.sortSponsors")}
+            </Button>
+            <Button variant="outline" disabled={loadState !== "ready"} onClick={() => setPreviewOpen(true)}>
+              <LuEye aria-hidden="true" /> {t("admin.acknowledgments.preview")}
+            </Button>
+            <Button variant="ghost" disabled={loading || saving} onClick={() => void fetchList()}>
+              <LuRefreshCw aria-hidden="true" /> {t("admin.acknowledgments.reload")}
+            </Button>
+            {saving && (
+              <HStack gap="2" color="fg.muted" role="status">
+                <Spinner size="xs" />
+                <Text as="span" fontSize="xs">{t("admin.acknowledgments.saving")}</Text>
+              </HStack>
+            )}
+          </HStack>
+          <Text as="span" display="block" mt="3" fontSize="xs" color="fg.muted">
+            {t("admin.acknowledgments.dragHint")}
+          </Text>
+        </PageHeader>
 
         {loading ? (
           <Spinner size="lg" color="brand.solid" alignSelf="center" />
+        ) : loadState === "error" ? (
+          <Text role="alert" color="fg.muted">{m("adminManagement.sponsorsFailed")}</Text>
         ) : list.length === 0 ? (
           <Card.Root variant="outline" borderRadius="var(--radius-card)" bg="var(--card)" borderColor="var(--border-default)">
             <Card.Body>
@@ -466,13 +499,13 @@ export function AdminAcknowledgmentsPageView() {
                 strategy={verticalListSortingStrategy}
               >
                 {pinnedCount > 0 && (
-                  <Text fontSize="sm" color="fg.muted" mb="1">
+                  <Text fontSize="sm" fontWeight="semibold" mb="1">
                     {t("admin.acknowledgments.pinnedZone")}（{pinnedCount}）
                   </Text>
                 )}
                 {list.slice(0, pinnedCount).map((record, i) => renderRow(record, i))}
                 {list.length - pinnedCount > 0 && (
-                  <Text fontSize="sm" color="fg.muted" mb="1" mt={pinnedCount > 0 ? "3" : "0"}>
+                  <Text fontSize="sm" fontWeight="semibold" mb="1" mt={pinnedCount > 0 ? "3" : "0"}>
                     {t("admin.acknowledgments.normalZone")}（{list.length - pinnedCount}）
                   </Text>
                 )}
@@ -483,7 +516,7 @@ export function AdminAcknowledgmentsPageView() {
         )}
       </VStack>
 
-      <Dialog.Root open={editOpen} onOpenChange={(e) => setEditOpen(e.open)}>
+      <Dialog.Root open={editOpen} onOpenChange={(e) => setEditOpen(e.open)} unmountOnExit>
         <Portal>
           <Dialog.Backdrop />
           <Dialog.Positioner>
@@ -493,30 +526,48 @@ export function AdminAcknowledgmentsPageView() {
               </Dialog.Header>
               <Dialog.Body>
                 <Stack gap="4">
-                  <Field.Root required>
-                    <Field.Label>{t("competitionAdmin.name")}</Field.Label>
-                    <Input
-                      value={form.nickname}
-                      onChange={(e) => setForm((f) => ({ ...f, nickname: e.target.value }))}
-                    />
-                  </Field.Root>
-                  <Field.Root required>
-                    <Field.Label>{m("adminManagement.amount")}</Field.Label>
-                     <NumberInput.Root
-                       locale={getIntlLocale(locale)}
-                      value={String(form.amount)}
-                      onValueChange={(e) => setForm((f) => ({ ...f, amount: Number(e.value) || 0 }))}
-                    >
-                      <NumberInput.Input />
-                    </NumberInput.Root>
-                  </Field.Root>
-                  <Field.Root>
-                    <Field.Label>{m("adminManagement.optionalWcaId")}</Field.Label>
-                    <Input
+                  <Field.Root position="relative">
+                    <Field.Label htmlFor="sponsor-wca-id">{m("adminManagement.optionalWcaId")}</Field.Label>
+                    <WcaPersonSearchInput
+                      id="sponsor-wca-id"
                       value={form.wcaID}
-                      onChange={(e) => setForm((f) => ({ ...f, wcaID: e.target.value }))}
+                      onChange={(wcaID) => setForm((f) => ({
+                        ...f,
+                        wcaID,
+                        nickname: f.nameFromWca && wcaID !== f.wcaID ? "" : f.nickname,
+                      }))}
+                      onSelect={(person) => setForm((f) => {
+                        const nameFromWca = !f.nickname.trim() || f.nameFromWca;
+                        return {
+                          ...f,
+                          wcaID: normalizeWcaId(person.wca_id),
+                          nickname: nameFromWca ? formatWcaPersonName(person.name) : f.nickname,
+                          nameFromWca,
+                        };
+                      })}
                     />
+                    <Field.HelperText>{m("adminManagement.sponsorSearchHint")}</Field.HelperText>
                   </Field.Root>
+                  <Grid templateColumns={{ base: "1fr", sm: "3fr 2fr" }} gap="4">
+                    <Field.Root required>
+                      <Field.Label>{t("competitionAdmin.name")}</Field.Label>
+                      <Input
+                        value={form.nickname}
+                        onChange={(e) => setForm((f) => ({ ...f, nickname: e.target.value, nameFromWca: false }))}
+                      />
+                    </Field.Root>
+                    <Field.Root required>
+                      <Field.Label>{m("adminManagement.amount")}</Field.Label>
+                      <NumberInput.Root
+                        w="full"
+                        locale={getIntlLocale(locale)}
+                        defaultValue={String(form.amount)}
+                        onValueChange={({ valueAsNumber }) => setForm((f) => ({ ...f, amount: valueAsNumber || 0 }))}
+                      >
+                        <NumberInput.Input borderRadius="xl" />
+                      </NumberInput.Root>
+                    </Field.Root>
+                  </Grid>
                   <AvatarUrlField
                     value={form.avatar}
                     wcaID={form.wcaID}
@@ -537,11 +588,13 @@ export function AdminAcknowledgmentsPageView() {
                 <Button variant="outline" onClick={() => setEditOpen(false)}>
                   {t("teamMatch.cancel")}
                 </Button>
-                <Button colorPalette="brand" onClick={handleSave}>
+                <Button colorPalette="brand" disabled={disabled} onClick={handleSave}>
                   {t("teamMatch.save")}
                 </Button>
               </Dialog.Footer>
-              <Dialog.CloseTrigger aria-label={t("competitionAdmin.close")} />
+              <Dialog.CloseTrigger asChild>
+                <CloseButton size="sm" aria-label={t("competitionAdmin.close")} />
+              </Dialog.CloseTrigger>
             </Dialog.Content>
           </Dialog.Positioner>
         </Portal>
@@ -571,7 +624,9 @@ export function AdminAcknowledgmentsPageView() {
                   />
                 )}
               </Dialog.Body>
-              <Dialog.CloseTrigger aria-label={t("competitionAdmin.close")} />
+              <Dialog.CloseTrigger asChild>
+                <CloseButton size="sm" aria-label={t("competitionAdmin.close")} />
+              </Dialog.CloseTrigger>
             </Dialog.Content>
           </Dialog.Positioner>
         </Portal>
@@ -594,7 +649,9 @@ export function AdminAcknowledgmentsPageView() {
                   </Text>
                 )}
               </Dialog.Body>
-              <Dialog.CloseTrigger aria-label={t("competitionAdmin.close")} />
+              <Dialog.CloseTrigger asChild>
+                <CloseButton size="sm" aria-label={t("competitionAdmin.close")} />
+              </Dialog.CloseTrigger>
             </Dialog.Content>
           </Dialog.Positioner>
         </Portal>
