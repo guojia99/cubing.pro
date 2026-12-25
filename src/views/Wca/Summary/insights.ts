@@ -1,8 +1,7 @@
 import { CubesCn } from "@/components/CubeIcon/cube";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import { count, yearTicks, type Story } from "./charts";
-import { blue, box, clamp, dot, ease, ink, lineTip, muted, text, type Context } from "./draw";
-import { eventText } from "./eventName";
+import { blue, box, clamp, dot, ease, eventText, ink, lineTip, muted, text, type Context } from "./draw";
 import { gainBaseline, gainPercent, gainRows, gapLabel, nearRows, recordFor, resultKind, scores, type GainsKey, type HistoryKey, type NearKey, type RecordKey } from "./results";
 
 export function calendarMonths(p: Story["p"]) {

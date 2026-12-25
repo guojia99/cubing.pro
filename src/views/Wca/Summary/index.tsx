@@ -18,7 +18,7 @@ import { formatRankingResult } from "../CustomRanking/ranking";
 import { Animation, CoverArt, Preview, type VideoChoice } from "./Animation";
 import { stats, type Story } from "./charts";
 import { downloadStory } from "./export";
-import type { Context } from "./draw";
+import { loadEventIcons, type Context } from "./draw";
 import { MusicError } from "./music";
 import { MusicPicker, useMusicPicker } from "./MusicPicker";
 import { PeerChart } from "./PeerChart";
@@ -263,7 +263,7 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
     setReport(undefined);
     if (!id) return;
     const request = new AbortController();
-    loadBoundaries().then((data) => {
+    Promise.all([loadBoundaries(), loadEventIcons()]).then(([data]) => {
       if (!request.signal.aborted) setGeo(data);
     });
     getPlayerSummary(id, year, request.signal).then((data) => {

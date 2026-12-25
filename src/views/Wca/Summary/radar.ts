@@ -1,10 +1,9 @@
-import { eventText } from "./eventName";
 import { CubesCn } from "@/components/CubeIcon/cube";
 import type { Locale } from "@/i18n/locales";
 import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import type { Story } from "./charts";
-import { clamp, dot, ease, fontFamily, muted, text, type Context } from "./draw";
+import { clamp, dot, ease, eventText, fontFamily, muted, text, type Context } from "./draw";
 import { isMulti } from "./opening";
 import { scores, type ResultKind } from "./results";
 
