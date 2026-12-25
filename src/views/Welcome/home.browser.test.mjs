@@ -44,6 +44,8 @@ try {
         assert.equal(await feedback.getAttribute("title"), locale === "zh-CN" ? "提交问题、建议或功能需求" : "Report a bug, suggest an improvement or request a feature");
         const shortcuts = await page.locator(".welcome-shortcuts a").evaluateAll((links) => links.map((link) => link.getAttribute("href").replace(/\/$/, "")));
         assert.deepEqual(shortcuts.sort(), ["/algs", "/tools/floppy-reduction", "/tools/pbl-practice", "/tools/solver/222", "/tools/solver/333/f2l"].sort());
+        assert.equal(await page.locator('.welcome-hero a[href^="/wca/summary"]').count(), 1);
+        assert.equal(await page.locator('.welcome-directory-group a[href^="/wca/summary"]').count(), 1);
         const groups = page.locator(".welcome-directory-group");
         assert.equal(await groups.count(), 5);
         const directorySizes = await groups.evaluateAll((elements) => elements.map((element) => element.querySelectorAll(".welcome-directory-link").length).sort((a, b) => a - b));

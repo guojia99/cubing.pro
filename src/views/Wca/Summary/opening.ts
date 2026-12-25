@@ -3,6 +3,7 @@ import { formatRoundName } from "@/i18n/messages/domain";
 import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import type { Story } from "./charts";
+import { maxOpeningSeconds } from "./settings";
 import { drawCube, plainCube, prepareCube } from "./cube";
 import { drawSkewb, prepareSkewb } from "./skewb";
 import type { Puzzle } from "./puzzleModel";
@@ -70,7 +71,7 @@ export async function diagramFrames(opening: Opening) {
 export function openingSeconds(o?: Opening) {
   if (!o?.cube && !o?.frames) return 4;
   const rate = o.event.event_id === "clock" ? 2 : o.event.event_id === "sq1" ? 4 : o.event.event_id === "minx" ? 6 : 8;
-  return Math.min(16, Math.max(6, 2 + Math.ceil((o.cube?.turns.length ?? o.frames!.length - 1) / rate)));
+  return Math.min(maxOpeningSeconds, Math.max(6, 2 + Math.ceil((o.cube?.turns.length ?? o.frames!.length - 1) / rate)));
 }
 export function openingCopy({ opening: o, label, locale }: Story) {
   if (!o) return;

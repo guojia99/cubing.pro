@@ -1,4 +1,4 @@
-import type { SummaryEvent, SummaryGain } from "@/services/cubing-pro/wca/summary";
+import type { SummaryEvent, SummaryGain, SummaryPeriod } from "@/services/cubing-pro/wca/summary";
 import type { Story } from "./charts";
 import { isMulti } from "./opening";
 import { formatRankingResult } from "../CustomRanking/ranking";
@@ -7,8 +7,11 @@ export type ResultKind = "single" | "average";
 export type HistoryKey = "history" | "averageHistory";
 export type GainsKey = "gains" | "averageGains";
 
-export const resultKind = (key: HistoryKey | GainsKey): ResultKind =>
-  key === "averageHistory" || key === "averageGains" ? "average" : "single";
+export type NearKey = "singleNearPB" | "averageNearPB";
+export type RecordKey = "singleRecord" | "averageRecord";
+export const resultKind = (key: HistoryKey | GainsKey | NearKey | RecordKey): ResultKind => key.startsWith("average") ? "average" : "single";
+export const nearRows = (p: SummaryPeriod, key: NearKey) => p.near_pbs.filter((row) => row.kind === resultKind(key));
+export const recordFor = (p: SummaryPeriod, key: RecordKey) => (key === "singleRecord" ? p.longest_single : p.longest_average)!;
 export const scores = (e: SummaryEvent, kind: ResultKind) => kind === "average" ?
   { points: e.average_history, best: e.average } : { points: e.history, best: e.best };
 
@@ -25,7 +28,7 @@ export function gainBaseline(rows: SummaryGain[]) {
   if (!rows.some((g) => g.from_first)) return "before";
   return rows.every((g) => g.from_first) ? "fromFirst" : "mixedFirst";
 }
-export const gainPercent = (value: number, k = 1) => value ? `↓ ${(value * k).toFixed(1)}%` : "↓ <0.1%";
+export const gainPercent = (value: number, k = 1) => value ? `↑ ${(value * k).toFixed(1)}%` : "↑ <0.1%";
 
 export function gapLabel({ label }: Pick<Story, "label">, row: Story["p"]["near_pbs"][number]) {
   return row.gap ? `+${formatRankingResult(row.gap, row.event_id, row.kind)}` : label("pbTie");

@@ -4,7 +4,9 @@ import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { summaryLabels } from "@/i18n/messages/wca-summary";
 import { yearTicks, type Story } from "./charts";
 import { gainBaseline, gainPercent, gapLabel, historyOptions, scores, selectHistory } from "./results";
-import { chapters } from "./story";
+import { availableModules, chapters, duration, sceneAt } from "./story";
+import { calendarMonths } from "./insights";
+import { defaults, selectModules, speedFor, type Settings } from "./settings";
 import { milestones } from "./milestones";
 import { prepareCube } from "./cube";
 import { chooseOpening, hasDiagrams, openingSeconds } from "./opening";
@@ -302,8 +304,8 @@ test("gain labels distinguish prior PBs, first results and strictly positive sub
   assert.equal(gainBaseline([old]), "before");
   assert.equal(gainBaseline([old, first]), "mixedFirst");
   assert.equal(gainBaseline([first]), "fromFirst");
-  assert.equal(gainPercent(0), "↓ <0.1%");
-  assert.equal(gainPercent(old.percent), "↓ 7.4%");
+  assert.equal(gainPercent(0), "↑ <0.1%");
+  assert.equal(gainPercent(old.percent), "↑ 7.4%");
 });
 
 test("near PB differences retain official time and move precision and identify ties", () => {
@@ -318,12 +320,54 @@ test("near PB differences retain official time and move precision and identify t
 test("preview and export include both result kinds in order, omitting unavailable insights", () => {
   const empty = { radar: [], averageRadar: [], p: { competitions: 0, gains: [], average_gains: [], consistency: [], near_pbs: [], placements: [] } } as unknown as Story;
   assert.deepEqual(chapters(empty), []);
-  const sparse = { ...empty, p: { ...empty.p, competitions: 1 } };
-  assert.deepEqual(chapters(sparse), ["pbs", "rate", "favorites", "trend"]);
+  const sparse = { ...empty, p: { ...empty.p, competitions: 1, attempts: 1, events: [event("333", [])] } };
+  assert.deepEqual(chapters(sparse), ["rate", "favorites", "calendar"]);
   const gain = { event_id: "333", before: 1250, best: 1000, percent: 20, from_first: false };
   const both = { ...event("333", []), history: [{ meet_id: "A", date: "2026-01-01", best: 1250 },
     { meet_id: "B", date: "2026-02-02", best: 1000 }] };
-  const full = { ...sparse, history: both, averageHistory: both, p: { ...sparse.p, competitions: 2, gains: [gain], average_gains: [gain] } };
-  assert.deepEqual(chapters(full), ["gains", "averageGains", "history", "averageHistory", "pbs", "rate", "favorites", "trend", "calendar", "highlights"]);
-  assert.deepEqual(chapters({ ...sparse, p: { ...sparse.p, average_gains: [gain] } }).slice(0, 2), ["averageGains", "pbs"]);
+  const meet = { ...sparse.p.first, id: "A", solved: 2, pbs: 2, events: 1 };
+  const full = { ...sparse, history: both, averageHistory: both, p: { ...sparse.p, competitions: 2, single_pbs: 1, average_pbs: 1,
+    most_solved: meet, most_events: meet, most_pbs: meet, gains: [gain], average_gains: [gain] } };
+  assert.deepEqual(chapters(full), ["gains", "averageGains", "history", "averageHistory", "singlePB", "averagePB", "rate", "favorites", "calendar", "highlights"]);
+  assert.deepEqual(chapters({ ...sparse, p: { ...sparse.p, average_gains: [gain] } }).slice(0, 2), ["averageGains", "rate"]);
+});
+
+test("the calendar locates a single meet in a multi-year period without a month series", () => {
+  const p = { years: 3, start_year: 2023, first: { date: "2025-02-01" } } as Story["p"];
+  const months = calendarMonths(p);
+  assert.equal(months.length, 36);
+  assert.deepEqual(months.flatMap((n, i) => n ? [i] : []), [25]);
+});
+
+test("module selection only changes available sections and can invert an empty selection", () => {
+  const story = { radar: [], averageRadar: [], p: { competitions: 1, gains: [], average_gains: [], consistency: [],
+    near_pbs: [{ kind: "average" }], longest_single: {}, placements: [] } } as unknown as Story;
+  const available = availableModules(story);
+  assert.deepEqual(available, ["singleRecord", "averageNearPB", "calendar", "timeline"]);
+  const prefs: Settings = { ...defaults, hidden: ["map", "averageNearPB"] };
+  const all = selectModules(prefs, available, "all");
+  assert.deepEqual(all.hidden, ["map"]);
+  const none = selectModules(all, available, "invert");
+  assert.deepEqual(chapters({ ...story, settings: none }), []);
+  assert.deepEqual(selectModules(none, available, "invert"), all);
+  assert.deepEqual(chapters({ ...story, settings: prefs }), ["singleRecord", "calendar"]);
+});
+
+test("preview and video use each visible scene's speed, including the solve and optional timeline", () => {
+  const settings: Settings = { speed: 2, overrides: { opening: 4, map: 0.5 }, hidden: ["calendar"] };
+  const story = { settings, radar: [], averageRadar: [], p: { competitions: 1, gains: [], average_gains: [], consistency: [],
+    near_pbs: [], city_count: 1, placements: [] } } as unknown as Story;
+  assert.equal(speedFor(settings, "map"), 0.5);
+  assert.equal(speedFor(settings, "timeline"), 2);
+  assert.equal(duration(story), 11);
+  assert.equal(sceneAt(story, 0.5).t, 2);
+  assert.equal(sceneAt(story, 1).key, "map");
+  assert.equal(sceneAt(story, 5).t, 2);
+  assert.equal(sceneAt(story, 9).key, "timeline");
+  assert.equal(sceneAt(story, 11).t, 4);
+  settings.hidden.push("timeline", "map");
+  assert.equal(duration(story), 1);
+  assert.equal(sceneAt(story, 1).key, "opening");
+  settings.overrides.opening = 3;
+  assert.equal(duration(story), 1.33);
 });

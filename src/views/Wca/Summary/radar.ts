@@ -1,9 +1,10 @@
+import { eventText } from "./eventName";
 import { CubesCn } from "@/components/CubeIcon/cube";
 import type { Locale } from "@/i18n/locales";
 import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import type { Story } from "./charts";
-import { clamp, dot, ease, fontFamily, ink, muted, text, type Context } from "./draw";
+import { clamp, dot, ease, fontFamily, muted, text, type Context } from "./draw";
 import { isMulti } from "./opening";
 import { scores, type ResultKind } from "./results";
 
@@ -175,12 +176,12 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
     if (showScores) {
       const left = side < 0 ? 4 : 350, dense = n > 16;
       const size = dense ? 12 : n > 12 ? 14 : 16;
-      text(c, axisName(c, v, 59), left, ty - (dense ? 6 : 7), size, ink, 650, "left", 59);
+      eventText(c, v.id, axisName(c, v, 42), left, ty - (dense ? 6 : 7), 59, size);
       text(c, best.value, left + 126, ty - (dense ? 6 : 7), size, bestColor, 700, "right", 64);
       text(c, `${first.value} → ${frames[shown]?.value ?? "—"}`, left, ty + (dense ? 6 : 8), size - (dense ? 2 : 3), muted, 550, "left", 126);
     } else {
       const result = selected === "first" ? first : selected === "last" ? frames[shown] : best;
-      text(c, axisName(c, v, 86), tx, ty - 9, 18, ink, 650, "center", 86);
+      eventText(c, v.id, axisName(c, v, 63), tx, ty - 9, 86, 18, true);
       text(c, result?.value ?? "—", tx, ty + 11, 17, radarColors[selected ?? "best"], 650, "center", 86);
     }
   }

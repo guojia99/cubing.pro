@@ -184,6 +184,109 @@ function oneCompetition() {
   };
 }
 
+function recapPeriod() {
+  const base = oneCompetition();
+  const meet = { ...base.first, solved: 3, pbs: 2, events: 1 };
+  const gain = { event_id: "333", before: 1250, best: 1000, percent: 20, from_first: false };
+  const city = { city: "Hangzhou", country: "China", located: true, lat: 30.27, lng: 120.15, competitions: 2, first_date: meet.date };
+  return {
+    ...base, pb_meets: 1, double_pbs: 1, top_pb_event: { event_id: "333", pbs: 2 },
+    competitions: 2, active_months: 2, calendar: [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+    last: { ...meet, id: "Open2025", name: "May Open", date: "2025-05-11" }, most_solved: meet, most_pbs: meet, most_events: meet,
+    cities: [city], city_count: 1, top_city: city, pbs: 2, single_pbs: 1, average_pbs: 1, gains: [gain], average_gains: [gain],
+    trend: [{ ...base.trend[0], solved: 1, rounds: 1, pbs: 2, single_pbs: 1, average_pbs: 1, finals: 1, podiums: 0 }],
+  };
+}
+
+test("cards align by row, show event icons and positive gains, and keep monthly details in the calendar", async (t) => {
+  const { page, report } = await setup(t, undefined, 1440, recapPeriod());
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  await report(other);
+  const cards = page.locator(".recap-grid .recap-card");
+  await page.locator(".recap-calendar canvas[data-settled]").waitFor();
+  assert.equal(await page.locator(".recap-trend").count(), 0);
+  assert.equal(await page.locator(".recap-singlePB, .recap-averagePB").count(), 2);
+  const boxes = await cards.evaluateAll(nodes => nodes.map(node => [node.offsetTop, node.offsetHeight]));
+  for (let i = 1; i < boxes.length; i += 2) assert.deepEqual(boxes[i - 1], boxes[i]);
+  for (const key of ["gains", "averageGains"]) {
+    const card = page.locator(`.recap-${key}`);
+    await card.locator("summary").click();
+    assert.equal(await card.locator(".recap-gain").innerText(), "↑ 20.0%");
+    assert.equal(await card.locator(".recap-event-name svg").count(), 1);
+    assert.match(await card.locator("canvas").getAttribute("aria-label"), /↑ 20.0%/);
+  }
+  await page.locator(".recap-calendar summary").click();
+  await page.locator(".recap-calendar tbody tr").first().waitFor();
+  assert.match(await page.locator(".recap-calendar-stats").textContent(), /有 PB 的比赛 × 1.*同轮双 PB × 1.*刷新 PB 最多.*× 2/);
+  assert.equal(await page.locator(".recap-calendar-stats .recap-event-name svg").count(), 1);
+  assert.deepEqual(await page.locator(".recap-calendar tbody td").allTextContents(), ["1", "1", "1", "2", "1", "0"]);
+});
+
+test("settings disable missing data, support select all and invert, and keep overrides across reloads and exports", async (t) => {
+  const { page, report } = await setup(t, undefined, 390, recapPeriod());
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("wca.summary.settings.v1")) localStorage.setItem("wca.summary.settings.v1", "malformed");
+  });
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  await report(other);
+  const preferences = page.getByRole("button", { name: "总结设置" });
+  const dialog = page.getByRole("dialog", { name: "总结设置" });
+  const pickSpeed = async (selector, rate) => {
+    await page.locator(`${selector} .recap-speed`).click();
+    const option = page.getByRole("menuitem", { name: `${rate}×`, exact: true });
+    await option.click();
+    await option.waitFor({ state: "hidden" });
+  };
+  await preferences.click();
+  const inputs = dialog.getByRole("checkbox");
+  assert.ok(await dialog.getByRole("checkbox", { name: "各项目平均变化" }).isDisabled());
+  const invert = dialog.getByRole("button", { name: /反\s*选/ });
+  await invert.click();
+  assert.equal(await inputs.and(page.locator(":checked")).count(), 0);
+  await dialog.getByRole("button", { name: /全\s*选/ }).click();
+  assert.equal(await inputs.and(page.locator(":checked")).count(), await inputs.and(page.locator(":enabled")).count());
+  await invert.click();
+  await dialog.getByRole("checkbox", { name: "赛场足迹" }).check();
+  await pickSpeed(".recap-settings-row", 2);
+  await dialog.getByRole("button", { name: /应\s*用/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".recap-grid .recap-card").count(), 1);
+  assert.equal(await page.locator(".recap-endpoints").count(), 0);
+  assert.equal(await page.locator(".recap-map .recap-speed").innerText(), "2×");
+  await pickSpeed(".recap-map", 0.5);
+  await pickSpeed(".recap-cover", 4);
+  await page.reload();
+  await report(other);
+  assert.equal(await page.locator(".recap-grid .recap-card").count(), 1);
+  assert.equal(await page.locator(".recap-map .recap-speed").innerText(), "0.5×");
+  assert.equal(await page.locator(".recap-cover .recap-speed").innerText(), "4×");
+  await page.getByRole("button", { name: "播放回顾", exact: true }).click();
+  const preview = page.locator(".recap-preview");
+  assert.equal(await preview.getByRole("slider").getAttribute("max"), "9.5");
+  await preview.locator(".ant-modal-close").click();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "保存长图" }).click();
+  const poster = await pending;
+  const file = await poster.createReadStream();
+  const bytes = await file.toArray();
+  const png = Buffer.concat(bytes);
+  assert.equal(png.readUInt32BE(16), 1080);
+  assert.equal(png.readUInt32BE(20), (558 + 356 + 14 + 62) * 2);
+  await preferences.click();
+  await dialog.getByRole("button", { name: "恢复默认" }).click();
+  await dialog.getByRole("button", { name: /取\s*消/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".recap-grid .recap-card").count(), 1);
+  await preferences.click();
+  await dialog.getByRole("button", { name: "恢复默认" }).click();
+  await dialog.getByRole("button", { name: /应\s*用/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.locator(".recap-calendar").waitFor();
+  assert.equal(await page.locator(".recap-map .recap-speed").innerText(), "1×");
+  assert.equal(await page.locator(".recap-cover .recap-speed").innerText(), "1×");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
 test("a missing period offers retry and another period works without refetching", async (t) => {
   const { page, requests, report } = await setup(t);
   await page.goto(`${entry}?id=${other}&year=2025&span=all`);
@@ -277,7 +380,8 @@ test("radar hides sparse metrics, shows every eligible event and lets the viewer
     history: points([1319, 1119, 1487]), average_history: points(i === 4 ? [1441] : [1449, 1441, 1593]),
   }));
   const { page, report } = await setup(t, undefined, 390, period);
-  const chart = page.locator(".recap-radar"), canvas = chart.locator("canvas[data-settled]");
+  const single = page.locator('[data-chapter="radar"]'), chart = page.locator('[data-chapter="averageRadar"]');
+  const canvas = chart.locator("canvas[data-settled]");
   const open = async (count) => {
     period.events = events.slice(0, count);
     await page.goto(`${entry}?id=${other}&year=2025`);
@@ -285,16 +389,14 @@ test("radar hides sparse metrics, shows every eligible event and lets the viewer
     await page.locator(".recap-actions").waitFor();
   };
   await open(4);
-  assert.equal(await chart.count(), 0);
+  assert.equal(await page.locator(".recap-radar").count(), 0);
   await open(5);
-  await canvas.waitFor();
-  assert.equal(await chart.locator("tbody tr").count(), 5);
-  assert.equal(await chart.locator(".ant-segmented").count(), 0);
+  await single.locator("canvas[data-settled]").waitFor();
+  assert.equal(await single.locator("tbody tr").count(), 5);
+  assert.equal(await chart.count(), 0);
   await open(8);
   await canvas.waitFor();
-  assert.equal(await chart.locator("tbody tr").count(), 8);
-  await chart.locator(".ant-segmented-item").last().click();
-  await canvas.waitFor();
+  assert.equal(await single.locator("tbody tr").count(), 8);
   assert.equal(await chart.locator("tbody tr").count(), 7);
   const row = chart.locator("tbody tr").first();
   assert.deepEqual(await row.locator("td").allTextContents(), ["14.492025-01-01", "15.932025-03-01", "14.412025-02-01"]);
@@ -303,13 +405,15 @@ test("radar hides sparse metrics, shows every eligible event and lets the viewer
   const combined = await image();
   await best.click();
   assert.equal(await best.getAttribute("aria-pressed"), "true");
-  await page.waitForFunction(before => document.querySelector(".recap-radar canvas[data-settled]")?.toDataURL() !== before, combined);
+  await page.waitForFunction(before => document.querySelector('[data-chapter="averageRadar"] canvas[data-settled]')?.toDataURL() !== before, combined);
   assert.notEqual(await image(), combined);
   await best.click();
-  await page.waitForFunction(before => document.querySelector(".recap-radar canvas[data-settled]")?.toDataURL() === before, combined);
+  await page.waitForFunction(before => document.querySelector('[data-chapter="averageRadar"] canvas[data-settled]')?.toDataURL() === before, combined);
   await chart.getByRole("slider").press("Home");
   assert.deepEqual(await row.locator("td").allTextContents(), ["14.492025-01-01", "14.492025-01-01", "14.412025-02-01"]);
   assert.ok(await chart.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.equal(await single.getByRole("slider").getAttribute("aria-valuenow"), "2");
+  assert.equal(await single.locator("tbody .recap-event-name svg").count(), 8);
 });
 
 test("older responses cannot show hidden peers or leave an empty chart", async (t) => {
@@ -389,6 +493,10 @@ test("the cover gently moves without starting the solve, and changing groups cle
   await page.waitForFunction(() => Number(document.querySelector(".recap-solve circle")?.style.strokeDashoffset) < 1);
   await pause.click();
   const paused = await progress();
+  await page.locator(".recap-cover .recap-speed").click();
+  const faster = page.getByRole("menuitem", { name: "2×", exact: true });
+  await faster.click();
+  await faster.waitFor({ state: "hidden" });
   await checkSway();
   assert.equal(await progress(), paused);
   await control("继续还原演示").press("Enter");
@@ -516,7 +624,7 @@ test("short local audio uses the recap clock for loops, seeking, aspect changes 
   const toggle = name => preview.getByRole("button", { name, exact: true }).click();
   await page.waitForFunction(() => Number(document.querySelector('.recap-preview input[type="range"]')?.value) > 0.6);
   await toggle("暂停");
-  await page.waitForFunction(() => window.audioStarts[0].context.state === "closed");
+  await page.waitForFunction(() => window.audioStarts.every(a => a.context.state === "closed"));
   const total = Number(await slider.getAttribute("max"));
   assert.deepEqual(await page.evaluate(() => {
     const { loop, channels, rate, offset, duration } = window.audioStarts[0];
@@ -529,12 +637,33 @@ test("short local audio uses the recap clock for loops, seeking, aspect changes 
   await toggle("播放回顾");
   await preview.getByRole("button", { name: "播放回顾", exact: true }).waitFor();
   assert.equal(Number(await slider.inputValue()), total);
-  assert.ok(Math.abs(await page.evaluate(() => window.audioStarts[1].offset) - 0.24) < 0.001);
+  assert.ok(Math.abs(await page.evaluate(() => window.audioStarts.at(-1).offset) - 0.24) < 0.001);
   await toggle("播放回顾");
   await page.waitForFunction(() => window.audioStarts.at(-1).offset === 0);
   await slider.press("Home");
   await preview.locator(".ant-modal-close").click();
   await page.waitForFunction(() => window.audioStarts.every(a => a.context.state === "closed"));
+});
+
+test("a recap longer than the selected track keeps playing and can seek across loops", async (t) => {
+  const { page } = await setup(t, undefined, 390, oneCompetition());
+  const { buffer } = silentWav("loop.wav", 0.5);
+  await page.route("**/audio/summary/*.mp3", route => route.fulfill({
+    status: 206, contentType: "audio/wav", body: buffer,
+    headers: { "accept-ranges": "bytes", "content-range": `bytes 0-${buffer.length - 1}/${buffer.length}` },
+  }));
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  await page.getByRole("combobox", { name: "视频配乐" }).selectOption("joy");
+  await page.getByRole("button", { name: "播放回顾", exact: true }).click();
+  const preview = page.locator(".recap-preview"), slider = preview.getByRole("slider");
+  await page.waitForFunction(() => Number(document.querySelector('.recap-preview input[type="range"]')?.value) > 1.1);
+  await preview.getByRole("button", { name: "暂停", exact: true }).click();
+  await slider.press("End");
+  await slider.press("ArrowLeft");
+  assert.ok(await preview.locator("audio").evaluate(el => el.paused && Math.abs(el.currentTime - 0.49) < 0.01));
+  await preview.getByRole("button", { name: "播放回顾", exact: true }).click();
+  await preview.getByRole("button", { name: "播放回顾", exact: true }).waitFor();
+  assert.equal(await slider.inputValue(), await slider.getAttribute("max"));
 });
 
 test("music is opt-in, with source links behind the help button and playback synced to the recap", async (t) => {

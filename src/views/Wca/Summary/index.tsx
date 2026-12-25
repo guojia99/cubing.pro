@@ -16,7 +16,7 @@ import { formatWcaPersonName } from "../utils/personName";
 import { normalizeWcaId } from "../utils/wcaIds";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import { Animation, CoverArt, Preview, type VideoChoice } from "./Animation";
-import { drawTrend, metrics, stats, type Metric, type Story } from "./charts";
+import { stats, type Story } from "./charts";
 import { downloadStory } from "./export";
 import type { Context } from "./draw";
 import { MusicError } from "./music";
@@ -26,15 +26,19 @@ import { peerStats } from "./peers";
 import { usePeerOrbs } from "./usePeerOrbs";
 import { RadarChart } from "./RadarChart";
 import { ResultDetails } from "./ResultDetails";
-import { gainPercent, gainRows, gapLabel, historyOptions, resultKind, scores, selectHistory, type HistoryKey } from "./results";
-import { hasRadar, radarAxes } from "./radar";
+import { gainPercent, gainRows, gapLabel, historyOptions, nearRows, recordFor, resultKind, scores, selectHistory, type HistoryKey } from "./results";
+import { radarAxes } from "./radar";
 import { chooseOpening, diagramFrames, hasDiagrams, loadPuzzleRenderer, openingCopy, type Opening } from "./opening";
 import { cityName, loadBoundaries, makeMap } from "./map";
 import { chapterInfo, chapters, drawChapter, highlight, storyTitle, videoFormats, videoSizes, type Chapter, type VideoFormat } from "./story";
+import { EventName } from "./eventName";
+import { calendarMonths } from "./insights";
+import { speedFor } from "./settings";
+import { SettingsPanel, SpeedPicker, useSettings, type Preferences } from "./SettingsPanel";
 import { Timeline } from "./Timeline";
 import "./summary.css";
 
-function Controls({ story, video }: { story: Story; video: VideoChoice }) {
+function Controls({ story, video, prefs }: { story: Story; video: VideoChoice; prefs: Preferences }) {
   const { label } = story;
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<"image" | "video" | null>(null);
@@ -54,6 +58,7 @@ function Controls({ story, video }: { story: Story; video: VideoChoice }) {
     finally { current.current = null; setBusy(null); }
   };
   return <div className="recap-actions">
+    <SettingsPanel story={story} prefs={prefs} />
     <Button icon={<LuCirclePlay />} disabled={video.music.reading} onClick={() => setPreview(true)}>{label("play")}</Button>
     <Button icon={<LuImageDown />} loading={busy === "image"} disabled={busy === "video"} onClick={() => start("image")}>{label("poster")}</Button>
     {busy === "video" ? <Button onClick={() => current.current?.abort()}>{label("cancel")} · {progress}%</Button> :
@@ -81,68 +86,67 @@ function Controls({ story, video }: { story: Story; video: VideoChoice }) {
 
 type SelectEvent = (key: HistoryKey, id: string) => void;
 
-function Card({ story, chapter, selectEvent, orbs }: {
-  story: Story; chapter: Chapter; selectEvent: SelectEvent; orbs?: ReturnType<typeof usePeerOrbs>;
+function Card({ story, chapter, selectEvent, orbs, prefs }: {
+  story: Story; chapter: Chapter; selectEvent: SelectEvent; prefs: Preferences; orbs?: ReturnType<typeof usePeerOrbs>;
 }) {
-  const [metric, setMetric] = useState<Metric>("competitions");
+  const speed = speedFor(prefs.settings, chapter);
   const [replay, setReplay] = useState(0);
   const { label, p, locale } = story;
   const { n, feature, detail } = chapterInfo(story, chapter);
   const icon = chapter === "map" ? <LuMapPin /> : chapter === "peers" ? <LuUsersRound /> : <LuChartNoAxesColumn />;
-  const peers = chapter === "peers", map = chapter === "map", trend = chapter === "trend";
-  const line = trend && metric !== "competitions" ? "" : highlight(story, chapter);
+  const peers = chapter === "peers", map = chapter === "map", calendar = chapter === "calendar";
+  const line = highlight(story, chapter);
   const history = chapter === "history" || chapter === "averageHistory" ? chapter : undefined;
-  const metricKey = chapter === "pbs" ? "pbs" : metric;
-  const description = trend || chapter === "pbs" ? p.trend.map((v) => metricKey === "pbs" ?
-    `${v.label} · ${label("singlePB")} ${v.single_pbs} · ${label("averagePB")} ${v.average_pbs}` : `${v.label} · ${v[metricKey]}`).join(", ") :
-    chapter === "calendar" ? p.calendar.join(", ") :
+  const record = chapter === "singleRecord" || chapter === "averageRecord" ? recordFor(p, chapter) : undefined;
+  const description = chapter === "singlePB" || chapter === "averagePB" ? p.trend.map((v) =>
+    `${v.label} · ${v[chapter === "singlePB" ? "single_pbs" : "average_pbs"]}`).join(", ") :
+    calendar ? calendarMonths(p).join(", ") :
     chapter === "gains" || chapter === "averageGains" ? gainRows(story, chapter).map((g) => `${CubesCn(g.event_id, locale)} ${gainPercent(g.percent)}`).join(", ") :
     history ? scores(story[history]!, resultKind(history)).points.map((v) => `${v.date} ${formatRankingResult(v.best, story[history]!.event_id, resultKind(history))}`).join(", ") :
     chapter === "consistency" ? p.consistency.map((v) => `${CubesCn(v.event_id, locale)} ${v.near_best}/${v.rounds} · ${v.percent}%`).join(", ") :
-    chapter === "nearPBs" ? p.near_pbs.map((v) => `${CubesCn(v.event_id, locale)} ${label(v.kind)} ${gapLabel(story, v)}`).join(", ") :
+    chapter === "singleNearPB" || chapter === "averageNearPB" ? nearRows(p, chapter).map((v) => `${CubesCn(v.event_id, locale)} ${label(v.kind)} ${gapLabel(story, v)}`).join(", ") :
     chapter === "placements" ? p.placements.map((v) => `${CubesCn(v.event_id, locale)} #${v.place}`).join(", ") :
-    chapter === "records" ? [p.longest_single, p.longest_average].map((v, i) => v && `${CubesCn(v.event_id, locale)} ${label(i ? "averagePB" : "singlePB")} · ${label("elapsed", v.days)}`).filter(Boolean).join(", ") :
+    record ? `${CubesCn(record.event_id, locale)} · ${label("elapsed", record.days)}` :
     chapter === "rate" ? `${p.success_rate}% · ${p.dnf} DNF · ${p.dns} DNS` :
     chapter === "podiums" ? p.medals.join(" / ") : detail;
   const paint = useCallback((c: Context, k: number, t: number) => {
-    if (chapter === "trend") drawTrend(c, story, k, metric);
-    else drawChapter(c, story, chapter, k, t);
-  }, [story, chapter, metric]);
+    drawChapter(c, story, chapter, k, t);
+  }, [story, chapter]);
   return <section className={`recap-card recap-${chapter}`}>
     <div className="recap-card-head">
       <h2>{icon}{label(chapter)}</h2>
-      {(map || peers) && <div className="recap-chart-actions">
+      <div className="recap-chart-actions">
         {peers && orbs && <Button size="small" loading={orbs.loading} type={orbs.draw ? "default" : "text"}
           aria-pressed={!!orbs.draw} aria-label={`${label("peers")} ${label("orbs")}`} onClick={orbs.toggle}>{label("orbs")}</Button>}
-        <Button size="small" type="text" icon={<LuRotateCcw />} onClick={() => setReplay((v) => v + 1)}>{label(map ? "relight" : "regroup")}</Button>
-      </div>}
-      {trend && <Select<Metric> aria-label={label("trend")} options={metrics.map((key) => ({ label: label(key), value: key }))} value={metric} onChange={setMetric} />}
-      {history && <Select aria-label={label(history)} value={story[history]!.event_id} onChange={(value) => selectEvent(history, value)}
-        options={historyOptions(p.events, resultKind(history)).map(({ event_id }) => ({ value: event_id, label: CubesCn(event_id, locale) }))} />}
-      {!map && !trend && !peers && !history && detail !== label(chapter) && <span>{detail}</span>}
+        <Button size="small" type="text" icon={<LuRotateCcw />} onClick={() => setReplay((v) => v + 1)}
+          aria-label={label(map ? "relight" : peers ? "regroup" : "replay")} title={label("replay")} />
+        <SpeedPicker scene={chapter} prefs={prefs} label={label} />
+      </div>
     </div>
     <div className="recap-feature">
-      <strong>{(trend ? p[metric] : n).toLocaleString(locale)}</strong>{trend ? label(metric) : feature}
+      <strong>{n.toLocaleString(locale)}</strong>{record ? label("days") : feature}
       {peers && <span className="recap-peer-stats">{peerStats(story).map(item => <span key={item}>{item}</span>)}</span>}
-      {(map || trend) && <span>{trend && metric !== "competitions" ? label(p.years === 1 ? "monthly" : "yearly") : detail}</span>}
+      {history ? <Select aria-label={label(history)} value={story[history]!.event_id} onChange={(value) => selectEvent(history, value)}
+        options={historyOptions(p.events, resultKind(history)).map(({ event_id }) => ({ value: event_id, label: <EventName id={event_id} locale={locale} /> }))} /> :
+        !peers && !record && detail && detail !== label(chapter) && <span>{detail}</span>}
     </div>
     <div className="recap-figure">
-      {peers ? <PeerChart story={story} replay={replay} onBackground={orbs?.setBackground} /> : <Animation key={`${metric}-${replay}`} replay={replay > 0} label={`${label(chapter)} · ${description}`} seconds={map ? 3.75 : 1.45}
-        paint={paint} />}
+      {peers ? <PeerChart story={story} speed={speed} replay={replay} onBackground={orbs?.setBackground} /> :
+        <Animation key={replay} replay={replay > 0} label={`${label(chapter)} · ${description}`} seconds={map ? 3.75 : calendar ? 2.4 : 1.45}
+          speed={speed} paint={paint} />}
     </div>
-    {line && <p className="recap-highlight">{line}</p>}
+    {line && <p className="recap-highlight">
+      {chapter === "favorites" && p.debuts.length <= 3 ? <>{label("debuts")} · {p.debuts.map((id) =>
+        <EventName key={id} id={id} locale={locale} />)}</> : line}
+    </p>}
     {map && <details className="recap-list">
       <summary>{label("cities")} · {p.city_count}<LuChevronDown /></summary>
       <div className="recap-city-list">{p.cities.map((city) => <span key={`${city.country}/${city.city}`} title={`${city.city} · ${city.first_date}`}>
         {cityName(city, locale)}{city.new && " ✦"} <b>× {city.competitions}</b>
       </span>)}</div>
     </details>}
-    {trend && <div className="recap-dates"><span>{p.first.date}</span><i /><span>{p.last.date}</span></div>}
-    {chapter === "pbs" && p.pb_meets > 0 && !p.longest_single && !p.longest_average && <p className="recap-note">
-      {label("pbRun", p.pb_streak)} · {label("doublePB")} × {p.double_pbs}
-    </p>}
+    {calendar && p.competitions > 1 && <div className="recap-dates"><span>{p.first.date}</span><i /><span>{p.last.date}</span></div>}
     <ResultDetails story={story} chapter={chapter} />
-    {chapter === "pbs" && <p className="recap-note">{label("pbNote")}</p>}
   </section>;
 }
 
@@ -158,7 +162,7 @@ function OpeningPicker({ story, pick }: { story: Story; pick: PickOpening }) {
       <strong>{label("opening")}</strong>
       <Select aria-label={label("opening")} value={event.event_id} onChange={(id) => pick(id)}
         options={p.events.filter((e) => e.source).map((e) => ({ value: e.event_id,
-          label: `${CubesCn(e.event_id, locale)} · ${formatRankingResult(e.best, e.event_id, "single")}` }))} />
+          label: <><EventName id={e.event_id} locale={locale} /> · {formatRankingResult(e.best, e.event_id, "single")}</> }))} />
       {candidate && <Select aria-label={label("group")} value={group} onSelect={(g) => pick(event.event_id, g)}
         options={source.scrambles.map((s) => ({ value: s.group, label: `${label("group")} ${s.group}` }))} />}
     </div>
@@ -168,28 +172,29 @@ function OpeningPicker({ story, pick }: { story: Story; pick: PickOpening }) {
   </section>;
 }
 
-function Summary({ story: base, pick, video, orbs }: {
-  story: Story; pick: PickOpening; video: VideoChoice; orbs: ReturnType<typeof usePeerOrbs>;
+function Summary({ story: base, pick, video, orbs, prefs }: {
+  story: Story; pick: PickOpening; video: VideoChoice; prefs: Preferences; orbs: ReturnType<typeof usePeerOrbs>;
 }) {
   const [selected, setSelected] = useState<Partial<Record<HistoryKey, string>>>({});
   const selectEvent: SelectEvent = (key, id) => setSelected((prev) => ({ ...prev, [key]: id }));
   const { name, range, label, p, report } = base;
   const peerStory = useMemo(() => ({ ...base, drawOrbs: orbs.draw, peerBackground: orbs.background }), [base, orbs.draw, orbs.background]);
-  const story = useMemo(() => {
+  const results = useMemo(() => {
     const preferred = base.opening?.event.event_id;
     return { ...peerStory, history: selectHistory(p.events, "single", selected.history ?? preferred),
       averageHistory: selectHistory(p.events, "average", selected.averageHistory ?? preferred) };
   }, [base, peerStory, p, selected]);
-  // The page shares a switchable card. Exports give each metric its own scene.
-  const list = chapters(story).filter((chapter) => chapter !== "averageRadar" || !hasRadar(story.radar));
+  const story = useMemo(() => ({ ...results, settings: prefs.settings }), [results, prefs.settings]);
+  const list = chapters(story);
   return <>
     <header className="recap-cover">
       <div className="recap-copy">
         <WcaPlayerLink wcaId={report.wca_id} className="recap-person">{name} <span>{report.wca_id}</span></WcaPlayerLink>
         <h1><strong className={p.years > 1 ? "recap-range" : undefined}>{range}</strong> {storyTitle(story)}</h1>
-        {p.competitions > 0 && <Controls story={story} video={video} />}
+        {p.competitions > 0 && <Controls story={story} video={video} prefs={prefs} />}
       </div>
       <CoverArt key={story.opening?.group} story={story} />
+      {p.competitions > 0 && <SpeedPicker scene="opening" prefs={prefs} label={label} />}
       <dl className="recap-stats">{stats.map((key) => <div key={key}>
         <dt>{label(key)}</dt><dd>{(key === "cities" ? p.city_count : p[key]).toLocaleString(story.locale)}</dd>
       </div>)}</dl>
@@ -197,11 +202,11 @@ function Summary({ story: base, pick, video, orbs }: {
     {p.competitions > 0 ? <>
       <OpeningPicker story={story} pick={pick} />
       <div className="recap-grid">
-        {list.map((chapter) => chapter === "radar" || chapter === "averageRadar" ? <RadarChart key={chapter} story={base} /> :
-          <Card key={chapter} chapter={chapter} selectEvent={selectEvent} orbs={orbs}
-            story={chapter === "peers" ? peerStory : chapter === "history" || chapter === "averageHistory" ? story : base} />)}
+        {list.map((chapter) => chapter === "radar" || chapter === "averageRadar" ? <RadarChart key={chapter} chapter={chapter} story={base} prefs={prefs} /> :
+          <Card key={chapter} chapter={chapter} selectEvent={selectEvent} orbs={orbs} prefs={prefs}
+            story={chapter === "peers" ? peerStory : chapter === "history" || chapter === "averageHistory" ? results : base} />)}
       </div>
-      <Timeline story={story} />
+      {!prefs.settings.hidden.includes("timeline") && <Timeline story={story} prefs={prefs} />}
     </> : <p className="recap-state">{label("empty")}</p>}
     <footer>{label("asOf")} {report.as_of}</footer>
   </>;
@@ -234,6 +239,7 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
   const year = Number.isInteger(requestedYear) && requestedYear >= 1982 && requestedYear <= now ? requestedYear : now;
   const span = periods.find((y) => String(y) === params?.get("span")) ?? 1;
   const [format, setFormat] = useState<VideoFormat>(() => window.matchMedia("(max-width: 740px)").matches ? "portrait" : "landscape");
+  const prefs = useSettings();
   const music = useMusicPicker();
   const orbs = usePeerOrbs();
   const [report, setReport] = useState<PlayerSummary>();
@@ -309,7 +315,7 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
       <div className="recap-copy"><h1><strong>{year}</strong> {label(span === "all" ? "career" : span === 1 ? "annual" : "recap")}</h1><p>{label(requestedId?.trim() ? "missing" : "welcome")}</p></div>
       <CoverArt />
     </header> : error ? <Alert type="error" title={label(error)} action={<Button onClick={() => setRetry(retry + 1)}>{label("retry")}</Button>} /> :
-      story ? <Summary orbs={orbs} key={`${id}-${year}-${span}-${story.opening?.event.event_id}`} story={story} pick={pick}
+      story ? <Summary orbs={orbs} prefs={prefs} key={`${id}-${year}-${span}-${story.opening?.event.event_id}`} story={story} pick={pick}
         video={{ format, onChange: setFormat, music }} /> : <div className="recap-state"><Spin size="large" /></div>}
   </div>;
 }

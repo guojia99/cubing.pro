@@ -2,6 +2,7 @@ import { Modal, Segmented } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { LuPause, LuPlay, LuRotateCcw } from "react-icons/lu";
 import { siteMeta } from "@/config/defaultSettings";
+import { speedFor } from "./settings";
 import type { Story } from "./charts";
 import { drawOpeningFrame, openingCopy, openingSeconds } from "./opening";
 import { clamp, type Context } from "./draw";
@@ -41,8 +42,8 @@ export function observeFrames(node: HTMLCanvasElement, advance: (delta: number, 
 }
 
 // Run only while visible, and leave static charts at their final frame.
-export function Animation({ paint, label, seconds = 1.45, replay = false, focus = -1, height = 268 }: {
-  paint: Paint; label: string; seconds?: number; replay?: boolean; focus?: number; height?: number;
+export function Animation({ paint, label, speed = 1, seconds = 1.45, replay = false, focus = -1, height = 268 }: {
+  paint: Paint; label: string; speed?: number; seconds?: number; replay?: boolean; focus?: number; height?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const selected = useRef(focus);
@@ -58,7 +59,7 @@ export function Animation({ paint, label, seconds = 1.45, replay = false, focus 
     let elapsed = 0;
     delete node.dataset.settled;
     const loop = observeFrames(node, (delta, reduceMotion) => {
-      elapsed += delta;
+      elapsed += delta * speed;
       const reduced = reduceMotion && !replay;
       const k = reduced || selected.current >= 0 ? 1 : clamp(elapsed / seconds);
       c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, 480, height);
@@ -71,13 +72,14 @@ export function Animation({ paint, label, seconds = 1.45, replay = false, focus 
       repaint.current = undefined;
       loop.dispose();
     };
-  }, [paint, seconds, height, replay]);
+  }, [paint, seconds, height, replay, speed]);
   return <canvas ref={ref} width={960} height={2 * height} aria-label={label} role="img" className="recap-drawing" />;
 }
 
 const solveActions = { idle: "playSolve", playing: "pauseSolve", paused: "resumeSolve", finished: "replaySolve" } as const;
 
 export function CoverArt({ story }: { story?: Story }) {
+  const speed = speedFor(story?.settings, "opening");
   const opening = story?.opening;
   const canvas = useRef<HTMLCanvasElement>(null);
   const ring = useRef<SVGCircleElement>(null);
@@ -89,8 +91,8 @@ export function CoverArt({ story }: { story?: Story }) {
   useEffect(() => {
     const node = canvas.current!, c = node.getContext("2d")!;
     const loop = observeFrames(node, (delta, reduced) => {
-      if (!reduced) orbit.current += delta;
-      if (playing) cursor.current += delta;
+      if (!reduced) orbit.current += delta * speed;
+      if (playing) cursor.current += delta * speed;
       const progress = clamp(cursor.current / turnSeconds);
       const sway = Math.sin(orbit.current * 0.78);
       c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, 480, 300);
@@ -100,7 +102,7 @@ export function CoverArt({ story }: { story?: Story }) {
       return playing || (!reduced && (!opening || Boolean(opening.cube || opening.frames)));
     }, { minInterval: playing ? 0 : 32 });
     return loop.dispose;
-  }, [opening, playing, turnSeconds]);
+  }, [opening, playing, turnSeconds, speed]);
 
   const toggle = () => {
     if (playing) { setState("paused"); return; }
@@ -137,6 +139,7 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
   const canvas = useRef<HTMLCanvasElement>(null);
   // The modal mounts its portal after Preview. Wait for the actual media element.
   const [player, setPlayer] = useState<HTMLAudioElement | null>(null);
+  const audioOffset = useRef(0);
   const localPlayer = useRef<ReturnType<typeof playLocalMusic> | null>(null);
   const [musicError, setMusicError] = useState(false);
   const [playing, setPlaying] = useState(true);
@@ -168,7 +171,11 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
       // Use the audio clock so waiting for data or changing formats cannot cause drift.
       if (playing && localPlayer.current) cursor.current = localPlayer.current.time();
       else if (playing && player) {
-        cursor.current = Math.min(total, player.currentTime);
+        // A slow recap can span multiple loops of the same recording.
+        if (audioOffset.current + player.currentTime < cursor.current - player.duration / 2) {
+          audioOffset.current += player.duration;
+        }
+        if (player.readyState) cursor.current = Math.min(total, audioOffset.current + player.currentTime);
         player.volume = musicGain(total - cursor.current);
       } else if (last && playing) cursor.current = Math.min(total, cursor.current + (now - last) / 1000);
       last = now;
@@ -180,13 +187,17 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [playing, story, total, format, player]);
+  const syncPlayer = (audio: HTMLAudioElement, seconds: number) => {
+    if (!audio.duration) return;
+    const offset = seconds % audio.duration;
+    audioOffset.current = seconds - offset;
+    audio.currentTime = offset;
+    audio.volume = musicGain(total - seconds);
+  };
   const seek = (s: number) => {
     cursor.current = s; setPosition(s);
     localPlayer.current?.seek(s);
-    if (player) {
-      player.currentTime = s;
-      player.volume = musicGain(total - s);
-    }
+    if (player) syncPlayer(player, s);
     frame(canvas.current!.getContext("2d")!, story, s);
   };
   return (
@@ -196,7 +207,8 @@ export function Preview({ story, close, video }: { story: Story; close: () => vo
         options={videoFormats.map((value) => ({ value, label: `${label(value)} ${videoSizes[value].ratio}` }))} />}>
       <canvas ref={canvas} width={width * 0.75} height={height * 0.75} aria-label={label("play")} />
       {typeof music === "string" && music !== "noMusic" && !musicError &&
-        <audio ref={setPlayer} src={musicUrl(music)} onError={() => setMusicError(true)} />}
+        <audio ref={setPlayer} loop src={musicUrl(music)} onLoadedMetadata={(e) => syncPlayer(e.currentTarget, cursor.current)}
+          onError={() => setMusicError(true)} />}
       {musicError && <p role="status">{label("musicError")}</p>}
       <div className="recap-playbar">
         <button type="button" aria-label={label(playing ? "pause" : "play")} onClick={() => {

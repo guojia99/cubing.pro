@@ -39,8 +39,8 @@ export async function downloadStory(s: Story, kind: "image" | VideoFormat, signa
   if (sound && (!codec || (codec !== "avc" && !await canEncodeAudio("opus", audioSettings)))) throw new MusicError();
   if (!codec) throw Error("No video encoder");
   const mp4 = codec === "avc";
-  const seconds = duration(s);
-  const samples = sound ? await loadMusic(music, seconds, signal) : null;
+  const frames = Math.round(duration(s) * fps), seconds = frames / fps;
+  const samples = sound ? await loadMusic(music, signal) : null;
   signal.throwIfAborted();
   const target = new BufferTarget();
   const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
@@ -48,7 +48,6 @@ export async function downloadStory(s: Story, kind: "image" | VideoFormat, signa
   output.addVideoTrack(source, { frameRate: fps });
   const audio = samples && new AudioBufferSource({ codec: mp4 ? "aac" : "opus", bitrate: audioSettings.bitrate });
   if (audio) output.addAudioTrack(audio);
-  const frames = seconds * fps;
   try {
     await output.start();
     for (let i = 0; i < frames; i++) {

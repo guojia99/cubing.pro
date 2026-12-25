@@ -47,7 +47,8 @@ export function WelcomeView() {
         { title: sc("siteContent.records"), desc: sc("siteContent.recordsDesc"), href: "/group-competitions/records" },
         { title: sc("siteContent.players"), desc: sc("siteContent.playersDesc"), href: "/group-competitions/players" },
       ]} />
-      <DirectoryGroup title={t("home.welcome.wca.title")} desc={sc("siteContent.wcaDirectory")} image={<Image src="/images/wca.svg" alt="WCA" w="full" h="full" objectFit="contain" />} items={[
+      <DirectoryGroup title={t("home.welcome.wca.title")} desc={sc("siteContent.wcaDirectory")} image={<Image src="/images/wca.svg" alt="WCA" w="full" h="full" objectFit="contain" />}
+        footer={<Link asChild fontSize="xs" color="accent"><NextLink href="/wca/summary">{t("shell.route.wca-summary")}<FiArrowUpRight /></NextLink></Link>} items={[
         { title: sc("siteContent.competitions"), desc: sc("siteContent.wcaCompetitionsDesc"), href: "/wca/wca-comps" },
         { title: sc("siteContent.players"), desc: sc("siteContent.wcaPlayersDesc"), href: "/wca/players" },
         { title: sc("siteContent.statistics"), desc: sc("siteContent.statisticsDesc"), href: "/wca/statistics" },

@@ -10,8 +10,8 @@ import { drawPeers, orbitTurn } from "./peers";
 
 const backgrounds = [["cubes", LuBox], ["stars", LuSparkles], ["plain", LuOrbit]] as const;
 
-export function PeerChart({ story, replay, onBackground }: {
-  story: Story; replay: number; onBackground?: (choice: PeerBackground) => void;
+export function PeerChart({ story, speed, replay, onBackground }: {
+  story: Story; speed: number; replay: number; onBackground?: (choice: PeerBackground) => void;
 }) {
   const { p, label, report } = story;
   const group = useId();
@@ -39,7 +39,8 @@ export function PeerChart({ story, replay, onBackground }: {
     let from = turn, target = turn, transition = 1, duration = 1;
     let background = scene.current.peerBackground, fade: BackgroundFade | undefined;
     delete node.dataset.settled;
-    const loop = observeFrames(node, (delta, reduced) => {
+    const loop = observeFrames(node, (elapsed, reduced) => {
+      const delta = elapsed * speed;
       const moving = !reduced && !state.paused && !state.hover && !state.focus;
       if (reduced && !replay) time = seconds;
       else if (time < seconds || moving || transition < 1) time += delta;
@@ -86,7 +87,7 @@ export function PeerChart({ story, replay, onBackground }: {
       loop.resume();
     };
     return () => { repaint.current = undefined; loop.dispose(); };
-  }, [p, replay]);
+  }, [p, replay, speed]);
 
   const choose = (i: number, pin = false) => {
     const state = motion.current;
