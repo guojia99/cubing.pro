@@ -13,6 +13,8 @@ import { applySq1Scramble, type Sq1State } from '../../shared/src/sq1_notation';
 import type { MaskRenderOptions } from '../../shared/src/cube_unfolded_svg';
 
 export interface Sq1RenderOptions extends MaskRenderOptions {
+  /** Draw only this face in a square viewport, without the equator. */
+  singleLayer?: 'top' | 'bottom';
   /** Solved-cubeshape stages can safely use the tighter square-face spacing. */
   compactFaces?: boolean;
   /** Put the top and bottom layers left-to-right instead of top-to-bottom. */
@@ -156,6 +158,14 @@ export function renderSq1Svg(
   );
 
   const halfSquareWidth = (RADIUS * RADIUS_MULTIPLIER * MULTIPLIER) / Math.sqrt(2);
+  if (opts?.singleLayer) {
+    const parts: string[] = [];
+    const top = opts.singleLayer === 'top';
+    const radius = (opts.compactFaces ? halfSquareWidth : W / 2) + STROKE_WIDTH;
+    drawFace(parts, top ? pieces.slice(0, 12) : pieces.slice(12), radius, radius,
+      top ? 105 : -105, scheme, opts, opts.countingStarts?.[opts.singleLayer]);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${2 * radius} ${2 * radius}" style="width:100%;height:100%">${parts.join('')}</svg>`;
+  }
   const edgeWidth = 2 * RADIUS * MULTIPLIER * Math.sin(Math.PI * 15 / 180);
   const cornerWidth = halfSquareWidth - edgeWidth / 2;
   const equatorH = RADIUS * (MULTIPLIER - 1);

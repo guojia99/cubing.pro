@@ -5,6 +5,16 @@ import "./ui.mjs";
 import "./more.mjs";
 
 alias("radar", "LuRadar");
+alias("help", "LuCircleHelp");
+alias("external", "LuExternalLink");
+alias("play-circle", "LuMusic2");
+alias("upload", "LuUpload");
+alias("cube", "LuBox");
+alias("globe", "LuOrbit");
+alias("star", "LuSparkles");
+alias("system", "LuMonitor");
+alias("mobile", "LuSmartphone");
+alias("search", "LuSearchX");
 const comp = set("comp");
 comp("event-results", "分项目成绩", (p) => {
   p.paste(get("event-333"), -1, 0, 17);
@@ -85,6 +95,7 @@ Object.assign(routes, {
   "draw-fto": "event-fto",
   "tool-fr": "fr",
   "tool-csp-practice": "csp",
+  "tool-pbl-practice": "event-sq1",
   "tool-two-solver": "two-solver",
   "tool-two-one-look": "one-look",
   "tool-f2l-solver": "f2l",

@@ -78,6 +78,7 @@ export const APP_ROUTES: AppRoute[] = [
   { id: "draw-fto", name: "FTO 绘图", pattern: "/draw-tools/fto-d", implType: "frontend-only", renderMode: "client-spa", pageComponent: "Tools/Draws/FtoDraw.tsx", tags: ["tool"] },
   { id: "tool-fr", name: "FR练习器", pattern: "/tools/floppy-reduction", implType: "frontend-only", renderMode: "client-spa", pageComponent: "FloppyReduction/FloppyReductionView.tsx", tags: ["tool"] },
   { id: "tool-csp-practice", name: "CSP练习器", pattern: "/tools/csp-practice", implType: "frontend-only", renderMode: "client-spa", pageComponent: "CspPractice/CspPracticeView.tsx", tags: ["tool"] },
+  { id: "tool-pbl-practice", name: "SQ1 PBL练习器", pattern: "/tools/pbl-practice", implType: "frontend-only", renderMode: "client-spa", pageComponent: "PblPractice/PblPracticeView.tsx", tags: ["tool"] },
   { id: "tool-two-solver", name: "二阶求解器", pattern: "/tools/solver/222", implType: "frontend-only", renderMode: "client-spa", pageComponent: "TwoSolver/TwoSolverView.tsx", tags: ["tool"] },
   { id: "tool-two-one-look", name: "二阶做底预判器", pattern: "/tools/one-look/222", implType: "frontend-only", renderMode: "client-spa", pageComponent: "TwoOneLook/TwoOneLookView.tsx", tags: ["tool"] },
   { id: "tool-f2l-solver", name: "三阶 F2L 求解器", pattern: "/tools/solver/333/f2l", implType: "frontend-only", renderMode: "client-spa", pageComponent: "F2LSolver/F2LSolverView.tsx", tags: ["tool"] },

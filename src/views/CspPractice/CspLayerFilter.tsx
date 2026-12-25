@@ -4,7 +4,7 @@ import { Box, Button, Flex, SimpleGrid, Text } from "@chakra-ui/react";
 import { useMemo, useState } from "react";
 import { LuCheck, LuChevronDown, LuChevronUp } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
-import { cspLayers } from "./caseNames";
+import { layerGroup } from "./caseNames";
 import { CspLayerPreview, layerPreviews } from "./CspLayerPreview";
 import type { CspPracticeItem } from "./practice";
 
@@ -18,16 +18,17 @@ export default function CspLayerFilter({ items, selected, displayName, onChange 
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  // Keep the most common shapes first, with stable positions across languages and filters.
-  const layers = useMemo(() => {
-    const frequency = new Map<string, number>();
-    for (const name of new Set(items.map(item => item.shapeName))) {
-      for (const id of new Set(cspLayers(name))) frequency.set(id, (frequency.get(id) ?? 0) + 1);
-    }
-    return layerPreviews(items).sort(([a], [b]) => (frequency.get(b) ?? 0) - (frequency.get(a) ?? 0));
-  }, [items]);
+  const layers = useMemo(() => layerPreviews(items), [items]);
+  const visible = expanded ? layers : layers.filter(([id], index) => index < COLLAPSED_COUNT || selected.includes(id));
+  const groups = new Map<number, typeof visible>();
+  for (const layer of visible) {
+    const key = layerGroup(layer[0]);
+    const group = groups.get(key);
+    if (group) group.push(layer);
+    else groups.set(key, [layer]);
+  }
   const label = t("csp.practice.layerFilter");
-  return <Box role="group" aria-label={label} w="full" maxW="70rem" mx="auto">
+  return <Box role="group" aria-label={label} w="full" maxW="80rem" mx="auto">
     <Flex align="center" justify="center" gapX="2" gapY="1" flexWrap="wrap" mb="2" textAlign="center">
       <Text as="span" color="fg.muted" fontSize="sm">{label}</Text>
       <Flex justify="center" gap="1" flexWrap="wrap">
@@ -46,10 +47,10 @@ export default function CspLayerFilter({ items, selected, displayName, onChange 
         </Button>
       </Flex>
     </Flex>
-    <SimpleGrid columns={{ base: 2, sm: 4, lg: expanded ? 6 : 4, xl: 8 }} gap="2">
-      {layers.map(([id, preview], index) => {
+    {Array.from(groups, ([key, group], index) => <SimpleGrid key={key} columns={{ base: 2, sm: 3, md: 4, lg: 6, xl: 8 }} gap="2"
+      borderTopWidth={index ? "1px" : 0} mt={index ? "3" : 0} pt={index ? "3" : 0}>
+      {group.map(([id, preview]) => {
         const pressed = selected.includes(id);
-        if (!expanded && index >= COLLAPSED_COUNT && !pressed) return null;
         const name = displayName(id);
         return <Button key={id} size="sm" variant="outline" aria-pressed={pressed} title={id}
           borderColor={pressed ? "brand.solid" : "border"} bg={pressed ? "brand.subtle" : "bg.elevated"}
@@ -62,6 +63,6 @@ export default function CspLayerFilter({ items, selected, displayName, onChange 
           </Box>}
         </Button>;
       })}
-    </SimpleGrid>
+    </SimpleGrid>)}
   </Box>;
 }

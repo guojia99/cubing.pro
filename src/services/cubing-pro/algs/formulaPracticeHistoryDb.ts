@@ -6,8 +6,8 @@ export type SessionRow = Omit<PracticeSession, 'records'> & { scope: string };
 export type RecordRow = FormulaPracticeRecord & { scope: string; sessionId: string };
 export interface HistorySnapshot { version: 2; sessions: PracticeSession[] }
 
-// The library backup enumerates every row in its database. Keep standalone
-// trainers in a separate database, not just another exportable library scope.
+// Full backups enumerate every row in the library database. Keep local-only
+// practice history (e.g. CSP) in its own database.
 const databases = new Map<string, Promise<IDBDatabase>>();
 
 export function openHistoryDb(localOnly = false): Promise<IDBDatabase> {
@@ -250,18 +250,21 @@ export async function migrateHistoryScope(scope: string, legacyScope?: string): 
   return db;
 }
 
-export async function exportHistory(): Promise<Record<string, HistorySnapshot>> {
+export async function exportHistory(onlyScope?: string): Promise<Record<string, HistorySnapshot>> {
   const sources: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key?.startsWith(HISTORY_PREFIX)) sources.push(key.slice(HISTORY_PREFIX.length));
+    if (!key?.startsWith(HISTORY_PREFIX)) continue;
+    const source = key.slice(HISTORY_PREFIX.length);
+    if (!onlyScope || canonicalHistoryScope(source) === onlyScope) sources.push(source);
   }
   for (const source of sources) await migrateHistoryScope(canonicalHistoryScope(source), source);
   const db = await openHistoryDb();
   return historyTransaction(db, 'readonly', (tx, done) => {
     const result: Record<string, HistorySnapshot> = Object.create(null);
     const sessions = new Map<string, PracticeSession>();
-    const request = tx.objectStore('sessions').openCursor();
+    const cursorFor = (name: string) => onlyScope ? tx.objectStore(name).index('scope').openCursor(onlyScope) : tx.objectStore(name).openCursor();
+    const request = cursorFor('sessions');
     request.onsuccess = () => {
       const cursor = request.result;
       if (cursor) {
@@ -271,7 +274,7 @@ export async function exportHistory(): Promise<Record<string, HistorySnapshot>> 
         sessions.set(JSON.stringify([scope, session.id]), session);
         cursor.continue();
       } else {
-        const records = tx.objectStore('records').openCursor();
+        const records = cursorFor('records');
         records.onsuccess = () => {
           const cursor = records.result;
           if (cursor) {

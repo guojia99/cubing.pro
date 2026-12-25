@@ -5,7 +5,7 @@ import { buildFormulaKey } from "@/services/cubing-pro/algs/formulaPracticeSelec
 import { formulaKey } from "@/views/Algs/components/formulaPracticeTimer";
 import { legacyFormulaKey } from "@/views/Algs/utils/formulaPracticeCases";
 import { buildAlgsKey } from "@/views/Algs/utils/storage";
-import { matchesCspName, translateCspCaseName } from "./caseNames";
+import { compareCspShapes, layerGroup, matchesCspName, translateCspCaseName } from "./caseNames";
 import { cleanCustomNames, cloudSettings, cspProficiencyStats, DEFAULT_SETTINGS, filterPracticeItems, parseSettings } from "./practice";
 
 const items = [
@@ -156,4 +156,12 @@ test("CSP rejects missing, incompatible, and corrupt downloads instead of cleari
   ].map(patch => JSON.stringify({ ...valid, ...patch }))]) {
     assert.throws(() => parseSettings(raw, items, DEFAULT_SETTINGS), { messageKey: "shared.error.backupFormat" });
   }
+});
+
+test("CSP sorts compatible layer families together and keeps future shapes accessible", () => {
+  const shapes = ["Kite", "Star", "Right 4-2", "8", "Perpendicular Edges", "4-4", "Paired Edges", "Left Fist", "New", "Parallel Edges"];
+  assert.deepEqual(shapes.sort(compareCspShapes), ["Paired Edges", "Parallel Edges", "Perpendicular Edges", "Right 4-2",
+    "Star", "4-4", "8", "Left Fist", "Kite", "New"]);
+  assert.deepEqual(shapes.map(layerGroup), [0, 0, 0, 0, 1, 1, 1, 2, 2, 3]);
+  assert.ok(compareCspShapes("6 / Parallel Edges", "6 / Perpendicular Edges") < 0);
 });

@@ -70,6 +70,7 @@ export function WelcomeView() {
       ]} />
       <DirectoryGroup title={sc("siteContent.miscTools")} desc={sc("siteContent.miscToolsDirectory")} image={<FiTool />} items={[
         { title: t("shell.route.tool-csp-practice"), desc: sc("siteContent.cspPracticeDesc"), href: "/tools/csp-practice" },
+        { title: t("shell.route.tool-pbl-practice"), desc: sc("siteContent.pblPracticeDesc"), href: "/tools/pbl-practice" },
         { title: t("shell.route.tool-two-one-look"), desc: t("look.intro"), href: "/tools/one-look/222" },
       ]} />
     </div>

@@ -226,6 +226,10 @@ try {
   assert.ok(await selectAllLayers.isDisabled());
   await button("展开全部").click();
   assert.equal(await layers.getByRole("button", { pressed: true }).count(), 9);
+  const tiles = layers.locator("button[aria-pressed]");
+  assert.deepEqual(await tiles.evaluateAll(nodes => nodes.map(node => node.title)),
+    ["Star", "7-1", "Left Pawn", "Shield", "Barrel", "Kite", "Muffin", "Scallop", "Square"]);
+  assert.ok(await tiles.first().locator('[aria-hidden="true"]').first().evaluate(node => node.getBoundingClientRect().width >= 48));
   await button("Square").click();
   assert.ok(await selectAllLayers.isEnabled());
   await clearLayers.click();

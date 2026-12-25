@@ -17,6 +17,7 @@ export type UserCloudKvPanelProps = {
   userKvType?: number;
   embedded?: boolean;
   getPayloadForUpload: () => string | Promise<string>;
+  onBusyChange?: (busy: boolean) => void;
   onUploaded?: (raw: string) => void;
   applyCloudPayload: (raw: string) => void | Promise<void>;
   uploadOkText?: string;
@@ -32,6 +33,7 @@ export function UserCloudKvPanel({
   userKvType = 3,
   embedded = false,
   getPayloadForUpload,
+  onBusyChange,
   onUploaded,
   applyCloudPayload,
   uploadOkText,
@@ -42,6 +44,7 @@ export function UserCloudKvPanel({
   const [busy, setBusy] = useState<"upload" | "sync" | null>(null);
 
   const handleUpload = async () => {
+    onBusyChange?.(true);
     setBusy("upload");
     setUploadPercent(0);
     try {
@@ -59,12 +62,14 @@ export function UserCloudKvPanel({
       });
       setUploadPercent(undefined);
     } finally {
+      onBusyChange?.(false);
       setBusy(null);
       setTimeout(() => setUploadPercent(undefined), 800);
     }
   };
 
   const handleSync = async () => {
+    onBusyChange?.(true);
     setBusy("sync");
     try {
       const rec = await getUserKv(kvKey);
@@ -76,6 +81,7 @@ export function UserCloudKvPanel({
         type: "error",
       });
     } finally {
+      onBusyChange?.(false);
       setBusy(null);
     }
   };
@@ -86,6 +92,7 @@ export function UserCloudKvPanel({
         size="sm"
         colorPalette="brand"
         flex={embedded ? 1 : undefined}
+        disabled={!!busy}
         loading={busy === "upload"}
         onClick={() => void handleUpload()}
       >
@@ -96,6 +103,7 @@ export function UserCloudKvPanel({
         variant="outline"
         colorPalette="brand"
         flex={embedded ? 1 : undefined}
+        disabled={!!busy}
         loading={busy === "sync"}
         onClick={() => void handleSync()}
       >

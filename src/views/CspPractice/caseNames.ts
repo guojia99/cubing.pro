@@ -7,6 +7,30 @@ export function cspLayers(name: string): string[] {
   return name.split("/").map(part => part.trim());
 }
 
+// Compatible SQ-1 layers have 2 + 6, 0 + 8 or 4 + 4 edges respectively.
+const LAYER_GROUPS = [
+  ["Paired Edges", "Parallel Edges", "Perpendicular Edges", "2-2-2", "3-1-2", "3-2-1", "3-3", "4-1-1", "6",
+    "Left 4-2", "Right 4-2", "Left 5-1", "Right 5-1"],
+  ["Star", "4-4", "5-3", "6-2", "7-1", "8"],
+  ["Left Fist", "Right Fist", "Left Pawn", "Right Pawn", "Shield", "Barrel", "Kite", "Muffin", "Scallop", "Square"],
+];
+const LAYER_ORDER = LAYER_GROUPS.flat();
+
+export function layerGroup(id: string) {
+  const group = LAYER_GROUPS.findIndex(layers => layers.includes(id));
+  return group < 0 ? LAYER_GROUPS.length : group;
+}
+
+export function compareCspLayers(a: string, b: string): number {
+  return layerGroup(a) - layerGroup(b) || LAYER_ORDER.indexOf(a) - LAYER_ORDER.indexOf(b) || a.localeCompare(b, "en");
+}
+
+export function compareCspShapes(a: string, b: string) {
+  const [topA, bottomA] = cspLayers(a);
+  const [topB, bottomB] = cspLayers(b);
+  return compareCspLayers(topA, topB) || compareCspLayers(bottomA ?? "", bottomB ?? "");
+}
+
 // Use the SQ-1 drawing presets for the same shapes. The CSP catalog calls
 // Mushroom “Muffin” and Paw “Pawn”; these are aliases, not different shapes.
 const SHAPE_KEYS = new Map<string, MessageKey>([

@@ -57,6 +57,10 @@ const CACHE_TTL_MAP = 10 * 60 * 1000;
 const CACHE_TTL_CLASS = 12 * 60 * 60 * 1000;
 const CATALOG_ID = /^[0-9a-f]{16}$/;
 
+export function algClassCacheKey(cube: string, classID: string, legacy = false) {
+  return `${CACHE_KEY_CLASS_PREFIX}${cube}_${classID}${legacy ? "_legacy" : ""}`;
+}
+
 function isCatalogId(value: unknown): boolean {
   return typeof value === "string" && CATALOG_ID.test(value);
 }
@@ -135,7 +139,7 @@ export async function getAlgCubeClass(
         algs.every((a, i) => a.trim() && typeof solutionZ2[i] === "boolean" && typeof scrambles[i] === "string" && scrambles[i].trim()) &&
         cspSliceGroup(algs[shortestCspIndex(algs)]) === group.name)));
   }
-  const cacheKey = `${CACHE_KEY_CLASS_PREFIX}${cube}_${classID}${legacy ? "_legacy" : ""}`;
+  const cacheKey = algClassCacheKey(cube, classID, legacy);
   const cached = getCached<AlgClassDetail>(cacheKey, CACHE_TTL_CLASS);
   if (cached && cacheable(cached)) return cached;
 

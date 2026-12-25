@@ -1,24 +1,19 @@
 "use client";
 
 import { Box, Button, Flex, HStack, Text, VStack } from "@chakra-ui/react";
-import { useEffect, useState } from "react";
-import { LuCalculator, LuChevronLeft, LuChevronRight, LuTrash2 } from "react-icons/lu";
+import { useEffect, useState, type ReactNode } from "react";
+import { LuChevronLeft, LuChevronRight, LuTrash2 } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
-import { playCspMoves } from "@/services/cubing-pro/algs/csp";
 import {
   clearFormulaPracticeHistory, deleteFormulaPracticeRecord, getFormulaPracticeHistoryPage,
   practiceShortAverage, type FormulaPracticeRecord, type HistoryPageResult,
 } from "@/services/cubing-pro/algs/formulaPracticeHistory";
-import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
-import PracticeProficiency from "@/views/Algs/components/PracticeProficiency";
 import { formatPracticeTime } from "@/views/Algs/components/formulaPracticeTimer";
-import CspTracePanel from "./CspTracePanel";
-import { CSP_SCOPE } from "./practice";
 import ScrambleText from "./ScrambleText";
 
 const PAGE_SIZE = 12;
 
-export function useCspRecords(revision: number) {
+export function useSq1Records(scope: readonly [string, string], revision: number) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<HistoryPageResult | null>(null);
   const [error, setError] = useState(false);
@@ -26,14 +21,14 @@ export function useCspRecords(revision: number) {
   useEffect(() => {
     let active = true;
     setError(false);
-    void getFormulaPracticeHistoryPage(...CSP_SCOPE, page, PAGE_SIZE).then(result => {
+    void getFormulaPracticeHistoryPage(...scope, page, PAGE_SIZE).then(result => {
       if (!active) return;
       if (page > 1 && !result.records.length) setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)));
       else setData(result);
     }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [page, revision, refresh]);
-  return { data: data?.page === page ? data : null, error, setPage, reload: () => setRefresh(n => n + 1) };
+  }, [page, revision, refresh, scope]);
+  return { scope, data: data?.page === page ? data : null, error, setPage, reload: () => setRefresh(n => n + 1) };
 }
 
 export function Averages({ records }: { records: FormulaPracticeRecord[] }) {
@@ -46,28 +41,16 @@ export function Averages({ records }: { records: FormulaPracticeRecord[] }) {
   </HStack>;
 }
 
-function RecordTrace({ scramble }: { scramble: string }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const state = scramble.trim() && playCspMoves(scramble);
-  if (!state) return null;
-  return <>
-    <Button size="xs" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <LuCalculator />{t("csp.trace.title")}
-    </Button>
-    {open && <CspTracePanel state={state} />}
-  </>;
-}
-
-export default function CspHistory({ history, name, levels, rate, onRemove }: {
-  history: ReturnType<typeof useCspRecords>;
+export default function Sq1History({ history, name, hint, detail, rating, onRemove }: {
+  history: ReturnType<typeof useSq1Records>;
   name: (record: FormulaPracticeRecord) => string;
-  levels: Record<string, ProficiencyLevel>;
-  rate: (key: string, level: ProficiencyLevel) => void;
+  hint?: ReactNode;
+  detail?: (record: FormulaPracticeRecord) => ReactNode;
+  rating?: (record: FormulaPracticeRecord) => ReactNode;
   onRemove: (id?: string) => void;
 }) {
   const { locale, t, tf } = useI18n();
-  const { data, error, setPage, reload } = history;
+  const { scope, data, error, setPage, reload } = history;
   const [confirm, setConfirm] = useState<FormulaPracticeRecord | "clear" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -75,8 +58,8 @@ export default function CspHistory({ history, name, levels, rate, onRemove }: {
     if (!confirm || busy) return;
     setBusy(true);
     try {
-      if (confirm === "clear") await clearFormulaPracticeHistory(...CSP_SCOPE);
-      else await deleteFormulaPracticeRecord(...CSP_SCOPE, confirm.id);
+      if (confirm === "clear") await clearFormulaPracticeHistory(...scope);
+      else await deleteFormulaPracticeRecord(...scope, confirm.id);
       onRemove(confirm === "clear" ? undefined : confirm.id);
       setConfirm(null);
       reload();
@@ -97,7 +80,7 @@ export default function CspHistory({ history, name, levels, rate, onRemove }: {
   const { records, total, page } = data;
   const pages = Math.ceil(total / PAGE_SIZE);
   return <VStack align="stretch" gap="3">
-    <Text color="fg.muted" fontSize="sm">{t("csp.practice.localOnly")}</Text>
+    {hint && <Text color="fg.muted" fontSize="sm">{hint}</Text>}
     {total === 0 ? <Text textAlign="center" py="8">{t("algs.formulaPractice.historyEmpty")}</Text> : <>
       <Flex justify="space-between" wrap="wrap" align="center" gap="2">
         <Text as="span" fontSize="sm">{tf("algs.formulaPractice.totalRecords", { total })}</Text>
@@ -119,11 +102,11 @@ export default function CspHistory({ history, name, levels, rate, onRemove }: {
                 <Text fontSize="xs" color="fg.muted">{t("algs.practice.answer")}</Text>
                 {record.algs.map((alg, index) => <Text key={index} fontFamily="mono" textAlign="center">{alg}</Text>)}
               </>}
-              <RecordTrace scramble={record.scramble} />
+              {detail?.(record)}
             </VStack>
           </details>
-          <Flex justify="space-between" align="center" gap="1" wrap="wrap" mt="1">
-            <PracticeProficiency value={levels[record.formulaKey]} onChange={level => rate(record.formulaKey, level)} />
+          <Flex justify={rating ? "space-between" : "end"} align="center" gap="1" wrap="wrap" mt="1">
+            {rating?.(record)}
             <Button size="xs" variant="ghost" color="fg.muted" aria-label={t("algs.practice.delete")} onClick={() => setConfirm(record)}><LuTrash2 /></Button>
           </Flex>
         </Box>

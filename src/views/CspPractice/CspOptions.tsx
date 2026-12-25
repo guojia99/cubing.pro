@@ -1,8 +1,9 @@
 "use client";
 
-import { Box, Checkbox, Flex, IconButton, NativeSelect, Separator, Text, VStack } from "@chakra-ui/react";
+import { Box, Checkbox, Flex, IconButton, Separator, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { LuRotateCcw } from "react-icons/lu";
+import TimerOptions from "../Sq1Practice/TimerOptions";
 import { UserCloudKvPanel } from "@/components/UserData/UserCloudKvPanel";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -61,24 +62,7 @@ export default function CspOptions({ settings, items, preview, onChange }: {
         <Box w={`${settings.scramblePreviewScale / SCRAMBLE_PREVIEW_SCALE.max * 100}%`}>{preview}</Box>
       </Flex>}
     </Flex>
-    <Checkbox.Root colorPalette="brand" checked={settings.inspection}
-      onCheckedChange={({ checked }) => onChange({ ...settings, inspection: checked === true })}>
-      <Checkbox.HiddenInput />
-      <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
-      <Checkbox.Label>{t("algs.practice.inspectionOption")}</Checkbox.Label>
-    </Checkbox.Root>
-    <Flex align="center" justify="space-between" gap="3">
-      <Text as="span">{t("algs.practice.holdOption")}</Text>
-      <NativeSelect.Root size="sm" w="auto">
-        <NativeSelect.Field aria-label={t("algs.practice.holdOption")} value={settings.holdMs}
-          onChange={event => onChange({ ...settings, holdMs: Number(event.target.value) as CspSettings["holdMs"] })}>
-          <option value={0}>{t("algs.practice.holdOff")}</option>
-          <option value={300}>{t("algs.practice.hold300")}</option>
-          <option value={550}>{t("algs.practice.hold550")}</option>
-        </NativeSelect.Field>
-        <NativeSelect.Indicator />
-      </NativeSelect.Root>
-    </Flex>
+    <TimerOptions settings={settings} onChange={onChange} />
     <Separator />
     <Text fontWeight="semibold">{t("algs.cloud.title")}</Text>
     {currentUser?.id && <Text color="fg.muted">{t("csp.practice.cloudHint")}</Text>}
