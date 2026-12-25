@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Portal, Spinner, Text, VStack } from "@chakra-ui/react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LuCalculator, LuChartColumn, LuEye, LuHistory, LuListFilter, LuMaximize2, LuMinimize2, LuRefreshCw, LuShuffle, LuSlidersHorizontal } from "react-icons/lu";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { MessageKey } from "@/i18n";
@@ -12,9 +12,9 @@ import AlgsCubeDiagram from "@/views/Algs/components/AlgsCubeDiagram";
 import { formatPracticeTime, type PracticeTimer, type PreparedQuestion } from "@/views/Algs/components/formulaPracticeTimer";
 import PracticeProficiency from "@/views/Algs/components/PracticeProficiency";
 import PracticeTimerPanel from "@/views/Algs/components/PracticeTimerPanel";
-import { DEFAULT_SQ1_COLORS, renderSq1Svg } from "@/vendor/puzzle-drawing/puzzle-render-core/src/sq1-svg";
 import { usePracticeFullscreen } from "@/views/Algs/components/usePracticeFullscreen";
 import Sq1History, { Averages, useSq1Records } from "../Sq1Practice/Sq1History";
+import { useScramblePreview } from "../Sq1Practice/useScramblePreview";
 import CspOptions from "./CspOptions";
 import CspProficiencyStats from "./CspProficiencyStats";
 import CspTracePanel from "./CspTracePanel";
@@ -36,8 +36,6 @@ function RecordTrace({ scramble }: { scramble: string }) {
     {open && <CspTracePanel state={state} />}
   </>;
 }
-
-const solvedPreview = playCspMoves("");
 
 const dialogTitles = {
   history: "algs.practice.history",
@@ -104,7 +102,7 @@ export default function CspTrainer({
     if (dialog === "cases" && !showCaseSelectionButton) setDialog(null);
   }, [dialog, showCaseSelectionButton]);
   const { inspection, holdMs } = settings;
-  const scrambleState = useMemo(() => question ? playCspMoves(question.scramble) : null, [question]);
+  const { scrambleState, preview, previewStyle } = useScramblePreview(question?.scramble, settings);
   const { preferred } = useCspSolutions(question?.item);
   const questionAlgs = useMemo(() => question && scrambleState
     ? answersForGrip(scrambleState, question.item, preferred) : [], [question, scrambleState, preferred]);
@@ -114,11 +112,6 @@ export default function CspTrainer({
     scramble: question.scramble, algs: questionAlgs,
   } : dialog === "previousScramble" && last ? { ...last, formulaName: name(last), algs: previousAlgs } : null;
   const currentParity = scrambleState ? cspParity(scrambleState) : null;
-  const previewState = !question && dialog === "options" ? solvedPreview : scrambleState;
-  const scrambleSvg = useMemo(() => previewState && settings.showScramblePreview
-    ? renderSq1Svg(previewState, DEFAULT_SQ1_COLORS, undefined, false)
-    : "", [previewState, settings.showScramblePreview]);
-  const preview = scrambleSvg && <span className="csp-timer-scramble" aria-hidden="true" dangerouslySetInnerHTML={{ __html: scrambleSvg }} />;
   const configure = useCallback(() => timer.configure({
     cube: CSP_SCOPE[0], classId: CSP_SCOPE[1], mode: "sequential", inspection, holdMs,
     trimRatio: 0, remindProficiency: true, algs: items,
@@ -169,7 +162,7 @@ export default function CspTrainer({
   }, [canDraw, dialog, locked, question, newScramble]);
 
   const stage = <div className={`csp-trainer ${fullscreen ? "csp-full" : ""} ${active ? "fp-active" : ""}`}
-    style={{ "--preview-scale": preview ? settings.scramblePreviewScale / 100 : 0 } as CSSProperties}>
+    style={previewStyle}>
     <Flex justify="space-between" align="center" gap="1" className="csp-tools" inert={active}>
       <HStack gap="1" minW="0">
         <Button size="sm" variant="ghost" minW="0" flexShrink={1} disabled={locked} onClick={() => setDialog("history")}

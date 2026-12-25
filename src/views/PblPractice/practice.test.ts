@@ -89,3 +89,18 @@ test("PBL restores empty and cross-group selections, and rejects invalid backup 
     assert.throws(() => parseSettings({ ...settings, ...invalid }, items));
   }
 });
+
+test("PBL restores preview settings and keeps the selection when upgrading older preferences", () => {
+  const settings = { ...defaultSettings(items), selectedIds: ["Aa/Jb"] };
+  const legacy = { ...settings, showScramblePreview: undefined, scramblePreviewScale: undefined };
+  assert.deepEqual(parseSettings(legacy, items), { ...settings, showScramblePreview: true, scramblePreviewScale: 100 });
+  for (const scramblePreviewScale of [50, 210, 400]) {
+    const hidden = { ...settings, showScramblePreview: false, scramblePreviewScale };
+    assert.deepEqual(parseSettings(hidden, items), hidden);
+  }
+  for (const invalid of [{ showScramblePreview: 1 }, ...[null, "200", 40, 105, 410].map(scramblePreviewScale => ({ scramblePreviewScale }))]) {
+    const data = { ...settings, ...invalid };
+    assert.deepEqual(parseSettings(data, items, "local"), settings);
+    assert.throws(() => parseSettings(data, items), { messageKey: "shared.error.backupFormat" });
+  }
+});

@@ -107,7 +107,8 @@
 .csp-full { min-height: 100%; padding: max(10px, env(safe-area-inset-top)) max(12px, 3vw) max(18px, env(safe-area-inset-bottom)); }
 .csp-full .csp-setup { font-size: clamp(16px, 2.1vw, 36px); }
 .csp-full .fp-clock, .csp-full .csp-idle { flex: 1 0 200px; }
-.csp-full .fp-clock { --hint-space: clamp(46px, 8dvh, 96px); --preview-base: clamp(42px, min(8dvh, 11vw), 90px); }
+/* Allow for both layers at 400%, the input switch and the timer controls. */
+.csp-full .fp-clock { --hint-space: clamp(46px, 8dvh, 96px); --preview-base: min(7dvh, 11vw, 90px); }
 .csp-full .fp-instructions { font-size: clamp(14px, 2.2cqh, 20px); }
 .csp-full .fp-manual { gap: 14px; }
 .csp-full .fp-manual input { font-size: clamp(34px, 6vw, 68px); }
@@ -126,6 +127,7 @@
   .csp-actions .chakra-button { padding-inline: 8px; gap: 4px; }
   .csp-actions .chakra-button svg { width: 15px; }
   .csp-trainer .fp-clock { --hint-space: 52px; --preview-base: 34px; }
+  .csp-full .fp-clock { --preview-base: min(34px, 4dvh); }
   .csp-trainer .fp-instructions { padding-inline: 4px; font-size: 12px; }
   .csp-trainer .fp-clock .fp-input-switch { top: -4px; width: 36px; height: 36px; padding-inline: 0; }
   .csp-trainer .fp-clock .fp-input-switch span { display: none; }
@@ -139,7 +141,7 @@
   .csp-full { gap: 4px; padding-block: 6px; }
   .csp-full .csp-setup { padding-block: 6px; font-size: 15px; }
   .csp-full .fp-clock:has(.fp-timer) { flex-basis: 136px; }
-  .csp-full .fp-clock { --hint-space: 34px; --preview-base: 24px; }
+  .csp-full .fp-clock { --hint-space: 34px; --preview-base: min(24px, 5dvh); }
   .csp-full .fp-clock-overlay { margin-bottom: 4px; }
   .csp-full .csp-results { margin-top: 2px; padding-top: 4px; }
 }

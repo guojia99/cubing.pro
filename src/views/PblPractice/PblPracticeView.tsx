@@ -19,6 +19,7 @@ import ScrambleText from "../Sq1Practice/ScrambleText";
 import Sq1History, { Averages, useSq1Records } from "../Sq1Practice/Sq1History";
 import TimerOptions from "../Sq1Practice/TimerOptions";
 import { createSq1Timer } from "../Sq1Practice/timer";
+import { useScramblePreview } from "../Sq1Practice/useScramblePreview";
 import { restoreBackup, savePblSettings, uploadPayload } from "./backup";
 import PblCaseSelection from "./PblCaseSelection";
 import PblDiagram from "./PblDiagram";
@@ -44,7 +45,7 @@ export function PblPracticeView() {
       let settings = defaultSettings(items);
       try {
         const saved = localStorage.getItem(SETTINGS_KEY);
-        if (saved) settings = parseSettings(JSON.parse(saved), items);
+        if (saved) settings = parseSettings(JSON.parse(saved), items, "local");
       } catch {
         toaster.create({ type: "error", title: t("algs.practice.dataError") });
       }
@@ -77,6 +78,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   const pool = useMemo(() => items.filter(item => selected.has(item.id)), [items, selected]);
   const [question, setQuestion] = useState(() => drawQuestion(pool));
+  const { preview, previewStyle } = useScramblePreview(question?.scramble, settings, colors);
   const isMobile = useBreakpointValue({ base: true, md: false }, { fallback: "base" }) ?? true;
   // Keep the selector mounted behind a formula preview, including its scroll position.
   const [selecting, setSelecting] = useState(false);
@@ -150,7 +152,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
     }} />;
   return <>
     <Card.Root ref={stage} scrollMarginTop="20" variant="outline" borderRadius="xl">
-      <Box className={`csp-trainer ${active ? "fp-active" : ""}`} minH={{ base: "calc(100svh - 10rem)", md: "auto" }}
+      <Box className={`csp-trainer ${active ? "fp-active" : ""}`} style={previewStyle} minH={{ base: "calc(100svh - 10rem)", md: "auto" }}
         css={{ "& :is(.fp-clock, .csp-idle)": { flexGrow: { base: 1, md: 0 } } }}>
         <Flex align="center" justify="space-between" gap="1" wrap="wrap" className="csp-tools" inert={active}>
           <Button size="sm" variant="ghost" disabled={locked} onClick={() => setDialog("history")}
@@ -171,7 +173,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
         <div className="csp-setup">{question ? <ScrambleText scramble={question.scramble} /> :
           <Text fontSize="sm" color="fg.muted">{t("csp.practice.noSelection")}</Text>}</div>
         {question ? <PracticeTimerPanel timer={timer} state={state} controls={controls} buttonRef={buttonRef} open={timerOpen}
-          previousTime={last?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined} /> :
+          previousTime={last?.id === state.lastRecord?.id ? records[1]?.timeMs : undefined} overlay={preview} /> :
           <button type="button" className="csp-idle" disabled>00<span>.00</span></button>}
         {state.phase === "error" && <Flex justify="center" gap="2" align="center" wrap="wrap">
           <Text role="alert" color="signal.destructive">{t(state.pending ? "algs.practice.saveError" : "algs.practice.sessionError")}</Text>
@@ -247,7 +249,7 @@ function Trainer({ items, initial }: { items: PblItem[]; initial: PblSettings })
                   </Flex>
                   <Separator />
                   <Text fontWeight="semibold">{t("algs.practice.timerOptions")}</Text>
-                  <TimerOptions settings={settings} onChange={update} />
+                  <TimerOptions settings={settings} preview={preview} onChange={update} />
                 </VStack>
                 <Separator />
                 <Text fontWeight="semibold">{t("algs.cloud.title")}</Text>

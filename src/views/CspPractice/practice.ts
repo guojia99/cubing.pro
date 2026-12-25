@@ -3,6 +3,7 @@ import type { CspParity } from "@/services/cubing-pro/algs/csp";
 import { LOCAL_PRACTICE_CUBE, type FormulaPracticeConfig } from "@/services/cubing-pro/algs/formulaPracticeConfig";
 import type { ProficiencyLevel } from "@/services/cubing-pro/algs/formulaPracticeProficiency";
 import { ClientMessageError } from "@/services/cubing-pro/clientError";
+import { DEFAULT_SCRAMBLE_PREVIEW, parseScramblePreview, type ScramblePreviewSettings } from "../Sq1Practice/scramblePreview";
 import { cspLayers, CUSTOM_NAME_LIMIT, type CspCustomNames } from "./caseNames";
 
 export const CSP_SCOPE = [LOCAL_PRACTICE_CUBE, "CSP"] as const;
@@ -36,14 +37,11 @@ export function cspFormulaLink(item: CspPracticeItem, formulaIndex?: number): st
   return `/algs/sq1/CSP/?${params.toString()}`;
 }
 export type ScrambleStatus = "idle" | "new" | "error";
-export const SCRAMBLE_PREVIEW_SCALE = { min: 50, max: 200, step: 10 } as const;
-export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & {
+export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> & ScramblePreviewSettings & {
   mode: "slices" | "shapes";
   parity: "all" | CspParity;
   caseNameStyle: "original" | "translated" | "custom";
   customNames: CspCustomNames;
-  showScramblePreview: boolean;
-  scramblePreviewScale: number;
   showParity: boolean;
   layerFilters: string[];
   search: string;
@@ -52,7 +50,7 @@ export type CspSettings = Pick<FormulaPracticeConfig, "holdMs" | "inspection"> &
 
 export const DEFAULT_SETTINGS: CspSettings = {
   mode: "slices", parity: "all", caseNameStyle: "original", customNames: {}, layerFilters: [], search: "", selectedIds: new Set(),
-  holdMs: 0, inspection: false, showScramblePreview: true, scramblePreviewScale: 100, showParity: true,
+  holdMs: 0, inspection: false, ...DEFAULT_SCRAMBLE_PREVIEW, showParity: true,
 };
 
 // Explicit allowlist: even the free-text search stays on this device. Never use
@@ -138,9 +136,6 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
   } catch {
     throw new ClientMessageError("shared.error.backupFormat");
   }
-  const scale = data?.scramblePreviewScale;
-  const { min, max, step } = SCRAMBLE_PREVIEW_SCALE;
-  const validScale = typeof scale === "number" && scale >= min && scale <= max && (scale - min) % step === 0;
   if (!data || typeof data !== "object" || Array.isArray(data) || (local && (
     data.version !== 1 || !Array.isArray(data.selectedIds) || data.selectedIds.some(id => typeof id !== "string")
     || (data.layerFilters !== undefined && (!Array.isArray(data.layerFilters) || data.layerFilters.some(id => typeof id !== "string")))
@@ -148,8 +143,6 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     || (data.parity !== "all" && data.parity !== "Odd" && data.parity !== "Even")
     || (data.caseNameStyle !== "translated" && data.caseNameStyle !== "original" && data.caseNameStyle !== "custom")
     || (data.holdMs !== 0 && data.holdMs !== 300 && data.holdMs !== 550) || typeof data.inspection !== "boolean"
-    || (data.showScramblePreview !== undefined && typeof data.showScramblePreview !== "boolean")
-    || (scale !== undefined && !validScale)
     || (data.showParity !== undefined && typeof data.showParity !== "boolean")
   ))) throw new ClientMessageError("shared.error.backupFormat");
   const ids = new Set(Array.isArray(data.selectedIds) ? data.selectedIds : []);
@@ -164,8 +157,7 @@ export function parseSettings(raw: string, items: Catalog, local?: CspSettings):
     selectedIds: new Set(items.map(item => item.id).filter(id => ids.has(id))),
     holdMs: data.holdMs === 300 || data.holdMs === 550 ? data.holdMs : 0,
     inspection: data.inspection === true,
-    showScramblePreview: data.showScramblePreview !== false,
-    scramblePreviewScale: validScale ? scale : DEFAULT_SETTINGS.scramblePreviewScale,
+    ...parseScramblePreview(data, !!local),
     showParity: data.showParity !== false,
   };
 }

@@ -63,12 +63,12 @@ test("CSP restores pre-timer preferences and keeps filtered-out but valid select
 test("CSP preserves preview size while hidden and handles old or malformed sizes without losing selections", () => {
   const local = { ...DEFAULT_SETTINGS, selectedIds: new Set([items[0].id]), showScramblePreview: false, scramblePreviewScale: 160 };
   const backup = (scramblePreviewScale: unknown) => JSON.stringify({ ...cloudSettings(local), scramblePreviewScale });
-  for (const scale of [50, 160, 200]) {
+  for (const scale of [50, 160, 200, 210, 400]) {
     assert.deepEqual(parseSettings(backup(scale), items, DEFAULT_SETTINGS), { ...local, scramblePreviewScale: scale });
   }
   const fallback = { ...local, scramblePreviewScale: 100 };
   assert.deepEqual(parseSettings(backup(undefined), items, local), fallback);
-  for (const scale of [null, "100", 40, 105, 210]) {
+  for (const scale of [null, "100", 40, 105, 410]) {
     assert.deepEqual(parseSettings(backup(scale), items), fallback);
     assert.throws(() => parseSettings(backup(scale), items, local), { messageKey: "shared.error.backupFormat" });
   }

@@ -975,13 +975,6 @@
       ]
     },
     {
-      "file": "views/CspPractice/CspOptions.tsx",
-      "lib": "react-icons/lu",
-      "names": [
-        "LuRotateCcw"
-      ]
-    },
-    {
       "file": "views/CspPractice/CspPracticeView.tsx",
       "lib": "react-icons/lu",
       "names": [
@@ -1135,6 +1128,13 @@
         "LuChevronLeft",
         "LuChevronRight",
         "LuTrash2"
+      ]
+    },
+    {
+      "file": "views/Sq1Practice/TimerOptions.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuRotateCcw"
       ]
     },
     {
