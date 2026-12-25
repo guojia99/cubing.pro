@@ -82,6 +82,7 @@ const routeNames = {
   "wca-proportion-estimation": ["比例拟合", "Proportion estimation", "比率推定", "比例估算", "비율 추정", "Estimation des proportions", "Estimación de proporciones"],
   "wca-statistics": ["WCA 统计", "WCA statistics", "WCA 統計", "WCA 統計", "WCA 통계", "Statistiques WCA", "Estadísticas WCA"],
   "wca-custom-ranking": ["自定义最佳成绩榜单", "Custom personal best rankings", "自己ベストのカスタムランキング", "自訂最佳成績排行榜", "사용자 지정 개인 최고 기록 순위", "Classement personnalisé des records personnels", "Clasificación personalizada de marcas personales"],
+  "wca-rating-ranking": ["WCA 个人评分榜", "WCA player ratings", "WCA 個人評価ランキング", "WCA 個人評分榜", "WCA 개인 평점 순위", "Classement des notes WCA", "Clasificación de puntuaciones WCA"],
   "wca-diy-ranking": ["WCA DIY 榜单", "WCA DIY rankings", "WCA DIY ランキング", "WCA DIY 榜單", "WCA DIY 순위", "Classements WCA DIY", "Clasificaciones WCA DIY"],
   "competition-detail": ["赛事详情", "Competition details", "大会詳細", "賽事詳情", "대회 상세", "Détails de la compétition", "Detalles de la competición"],
   "player-detail": ["站内选手", "Community competitor", "コミュニティ選手", "站內選手", "커뮤니티 선수", "Compétiteur de la communauté", "Competidor de la comunidad"],

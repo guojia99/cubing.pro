@@ -4,7 +4,7 @@ import { QuestionCircleOutlined, RightOutlined } from '@ant-design/icons';
 import { CubeIcon } from '@/components/CubeIcon/cube_icon';
 import { useI18n } from '@/contexts/I18nProvider';
 import type { RatingSnapshot, WCACompetition, WcaProfile, WCAResult } from '@/services/cubing-pro/wca/types';
-import { exScore, gradeBands, level, maxScore, playerRating, ratingRadius, type RatingAxis, type RatingReport } from './ratingScores';
+import { exScore, gradeBands, level, maxScore, playerRating, ratingDate, ratingRadius, type RatingAxis, type RatingReport } from './ratingScores';
 import { competitiveGate } from './speedScores';
 import { EventOverallDetails, Grade, GroupOverallDetails, OverallDetails, OverallPoints, RatingDetails, RatingRules, useRatingText } from './RatingDetails';
 import './PlayerRating.css';
@@ -31,13 +31,18 @@ export function RatingViewSwitch({ view, onChange }: { view: RatingView; onChang
   );
 }
 
-type RadarProps = {
-  axes: RatingAxis[];
-  renderLabel?: (axis: RatingAxis, label: ReactNode, style: CSSProperties) => ReactNode;
+export type RadarSummary = { score: number; radius: number } & (
+  | { key: Exclude<RatingAxis['key'], `event-${string}`> }
+  | { key: `event-${string}`; event: string; world: boolean }
+);
+
+type RadarProps<T> = {
+  axes: T[];
+  renderLabel?: (axis: T, label: ReactNode, style: CSSProperties) => ReactNode;
 };
 
 // Cards use plain labels so the whole chart can be a single keyboard-accessible button.
-function RatingRadar({ axes, renderLabel }: RadarProps) {
+export function RatingRadar<T extends RatingAxis | RadarSummary>({ axes, renderLabel }: RadarProps<T>) {
   const { t, locale } = useI18n();
   const fill = useId();
   const showGate = axes.some(axis => 'event' in axis && axis.world);
@@ -45,7 +50,7 @@ function RatingRadar({ axes, renderLabel }: RadarProps) {
   const vertices = axes.map((axis, index) => {
     const angle = index * 2 * Math.PI / axes.length;
     const x = Math.sin(angle), y = -Math.cos(angle);
-    const radius = ratingRadius(axis);
+    const radius = 'radius' in axis ? axis.radius : ratingRadius(axis);
     return { axis, x, y, px: x * radius, py: y * radius };
   });
   const polygon = (radius: number) => vertices.map(({ x, y }) => `${x * radius},${y * radius}`).join(' ');
@@ -91,8 +96,9 @@ function RatingRadar({ axes, renderLabel }: RadarProps) {
 
 export default function PlayerRating({ profile, results, competitions, children }: Props) {
   const { personal_records, competition_count } = profile;
-  const ratings = useMemo(() => playerRating(personal_records ?? {}, competitions, results, competition_count),
-    [personal_records, competitions, results, competition_count]);
+  const asOf = profile.rating_targets?.as_of;
+  const ratings = useMemo(() => playerRating(personal_records ?? {}, competitions, results, competition_count, ratingDate(asOf)),
+    [personal_records, competitions, results, competition_count, asOf]);
   return <PlayerRatingCard ratings={ratings} targets={profile.rating_targets}>{children}</PlayerRatingCard>;
 }
 
@@ -127,7 +133,7 @@ export function PlayerRatingCard(props: (PanelProps & { variant?: 'full' }) | Co
         {ratings && <OverallScore ratings={ratings} view={view} />}
       </span>
       <span className="rating-card-chart">
-        {ratings ? <RatingRadar axes={ratings[view]} /> : props.fallback}
+        {ratings ? <RatingRadar<RatingAxis> axes={ratings[view]} /> : props.fallback}
       </span>
     </button>
   );

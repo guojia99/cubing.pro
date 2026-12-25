@@ -2,6 +2,22 @@
 
 个人页和 DIY 榜「世界」视图共用 [ratingScores.ts](../../../src/views/Wca/PlayerComponents/ratingScores.ts)。以下分档和权重由 Cubing Pro 设定。DIY「榜内」继续按榜内 Kinch 95% 和排名比例 5% 计算，组内等权。
 
+## 个人评分榜
+
+从「WCA → WCA 个人评分榜」进入 `/wca/rating-ranking/`。默认展示全球综合能力雷达卡片。可以切换到项目分组、全项目或明细列表，点击选手查看个人页。列表在桌面端左侧显示雷达图，右侧列出积分和等级，窄屏上下排列。
+
+- 选择国家或地区会在该范围内重新排名，评分仍然采用世界基准。按姓名或 WCA ID 搜索保留该范围内的名次。同分并列，未评级选手可通过搜索找到。
+- 在「全项目」中选择至少 3 项后点击「应用」，雷达图、积分和排名一起更新。每项等权，缺项计 0。全选后应用即可恢复标准全项目榜。可选项目由当前导出决定。
+- 链接保存视图、范围、项目、关键词、分页和布局。例如 `/wca/rating-ranking/?view=allEvents&events=333,222,444&layout=list` 打开三项自选列表。
+- 榜单、个人页和 DIY 世界评分都以本次 WCA 导出的 UTC 日期为准。旧数据缺少有效日期时使用当天 UTC 日期。更新期间或更新失败时保留上一版，页面同时显示状态和实际数据日期。首次构建暂无可用榜单时可手动重试。
+
+榜单通过 `GET /v3/cube-api/wca/ranks/ratings` 读取整页的名次和分项。切换布局复用当前页。前后端使用同一组 [rating-v1.json](../../../src/views/Wca/PlayerComponents/rating-v1.json) 样本校验三项总分和 35 个分项。修改规则后可执行以下检查，浏览器用例需要先启动静态预览，并将 `WCA_RATING_RANKING_URL` 设为预览站的榜单地址。
+
+```sh
+node_modules/.bin/tsx --test src/views/Wca/PlayerComponents/ratingParity.test.ts src/views/Wca/RatingRanking/filters.test.ts
+node src/views/Wca/RatingRanking/ratingRanking.browser.test.mjs
+```
+
 ## 如何读分
 
 三个视图分别计算总分和等级。点击总分可查看当前视图的明细。DIY 榜按当前视图取整前的总分排名，同分并列。

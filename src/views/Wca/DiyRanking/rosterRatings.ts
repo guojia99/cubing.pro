@@ -1,5 +1,5 @@
 import { apiDiyRatingRoster } from "@/services/cubing-pro/statistics/diy_ranking";
-import { ratingHistory } from "../PlayerComponents/ratingScores";
+import { ratingDate, ratingHistory } from "../PlayerComponents/ratingScores";
 import { indexBoardRanks } from "./boardRanks";
 
 // Derive the history axes once and release the raw attempts. Both comparison
@@ -7,7 +7,7 @@ import { indexBoardRanks } from "./boardRanks";
 export async function loadRoster(board: string, signal: AbortSignal) {
   const rows = await apiDiyRatingRoster(board, { signal });
   signal.throwIfAborted();
-  const now = new Date();
+  const now = ratingDate(rows[0]?.rating_targets?.as_of);
   const players = rows.map(({ member, input }) => ({
     member,
     missing: input === null,

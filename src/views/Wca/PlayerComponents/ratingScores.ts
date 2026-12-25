@@ -489,6 +489,15 @@ function rateOverall(overview: readonly OverallInput[]) {
   return { rows, weight, points, score: compositeScore(points) };
 }
 
+// Anchor rolling activity and trend windows to the UTC date of the WCA export.
+export function ratingDate(asOf?: string, fallback = new Date()) {
+  if (asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf)) {
+    const date = new Date(`${asOf}T00:00:00Z`);
+    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === asOf) return date;
+  }
+  return new Date(Date.UTC(fallback.getUTCFullYear(), fallback.getUTCMonth(), fallback.getUTCDate()));
+}
+
 export function ratingHistory(comps: readonly Competition[], results: readonly Result[], competitionCount: number, now = new Date()) {
   const { dates, active, recent, today } = recentHistory(comps, results, now);
   const career = competitionCount || dates.size;
@@ -527,10 +536,13 @@ export type OverallRating = ReturnType<typeof rateOverall>;
 export type RatingAxis = ReturnType<typeof playerRating>['overview' | 'groups' | 'allEvents'][number];
 
 // Keep fractional progress visible between grade thresholds on the plot and bars.
+export function plotRadius(score: number, points: number) {
+  if (!score) return 0;
+  return score === exScore ? 108 : 100 * points / maxScore;
+}
+
 export function ratingRadius(axis: RatingAxis) {
-  if (!axis.score) return 0;
-  if (axis.score === exScore) return 108;
   const points = 'event' in axis || 'members' in axis ? axis.points ?? 0
     : 'weighted' in axis ? axis.weighted : axis.score;
-  return 100 * points / maxScore;
+  return plotRadius(axis.score, points);
 }

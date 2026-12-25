@@ -1,0 +1,73 @@
+.rb-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; scroll-margin-top: 88px; }
+.rb-line, .rb-actions, .rb-filters, .rb-events { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.rb-line { justify-content: space-between; }
+.rb-controls { justify-content: flex-start; }
+.rb-filters { margin-inline-start: auto; }
+.rb-filters .ant-select { width: 174px; }
+.rb-filters .ant-input-affix-wrapper { width: 260px; }
+.rb-filters .ant-input-prefix { color: var(--muted-foreground); margin-inline-end: 7px; }
+.rb-loading { text-align: center; padding: 70px 0; }
+.rb-info, .rb-picker .rb-line { color: var(--muted-foreground); font-size: 13px; }
+.rb-info { border-top: 1px solid var(--border-default); padding-top: 14px; }
+.rb-content .ant-pagination { flex-wrap: wrap; row-gap: 6px; }
+.rb-content > .ant-pagination { justify-content: center; }
+.rb-picker { display: grid; gap: 12px; }
+.rb-actions { gap: 6px; }
+.rb-events { gap: 7px; }
+.rb-events button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 38px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.rb-events .cubing-icon { font-size: 21px; }
+.rb-events button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.rb-events button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rb-events button:hover { border-color: var(--accent); }
+.rb-error { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.rb-entries { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.rb-entries[data-layout='cards'] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr)); }
+.rating-board .rb-entry, .rating-board .rb-entry:hover { color: var(--foreground); text-decoration: none; }
+.rating-board .rb-entry:hover { border-color: var(--accent); box-shadow: var(--shadow-card); }
+.rb-name, .rb-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rb-name { font-weight: 650; font-size: 16px; line-height: 22px; }
+.rb-rank { color: var(--accent); margin-inline-end: 7px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rb-meta { color: var(--muted-foreground); font-size: 12px; line-height: 18px; grid-column: 1; }
+.rb-body { display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.rb-details { display: grid; gap: 6px 30px; min-width: 0; padding: 8px; }
+.rb-axis {
+  display: grid;
+  grid-template-columns: minmax(52px, 20%) 1fr 55px 48px;
+  align-items: center;
+  min-height: 24px;
+  font-size: 13px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.rb-axis > :first-child { overflow-wrap: anywhere; text-align: start; }
+.rb-axis .rating-grade { font-size: 16px; }
+.rb-axis .rating-track { margin-inline: 8px; }
+@media (min-width: 801px) {
+  .rb-entries[data-layout='list'] .rb-body { grid-template-columns: minmax(290px, 30%) minmax(0, 1fr); gap: 20px; }
+  .rb-entries[data-layout='list'] .rb-details { border-inline-start: 1px solid var(--border-default); padding-inline-start: 24px; }
+}
+@media (min-width: 1120px) {
+  .rb-entry[data-view='allEvents'] .rb-details:has(> :nth-child(10)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .rb-filters { margin-inline-start: 0; width: 100%; }
+  .rb-filters .ant-select { flex: 1 1 120px; }
+  .rb-filters .ant-input-affix-wrapper { flex: 2 1 200px; }
+  .rb-details { border-top: 1px solid var(--border-default); padding-inline: 0; }
+  .rb-info { align-items: start; }
+  .rb-error { grid-template-columns: minmax(0, 1fr); }
+}

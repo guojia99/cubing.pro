@@ -1,0 +1,646 @@
+[
+  {
+    "name": "speed and history",
+    "as_of": "2026-12-24",
+    "input": {
+      "personal_records": {
+        "222": {
+          "single": {
+            "best": 99,
+            "world_rank": 2,
+            "world_count": 5000,
+            "world_best": 300
+          },
+          "average": {
+            "best": 140,
+            "world_rank": 3,
+            "world_count": 5000,
+            "world_best": 300
+          }
+        },
+        "333": {
+          "single": {
+            "best": 399,
+            "world_rank": 8,
+            "world_count": 300000,
+            "world_best": 301,
+            "world_top_times": {
+              "top3": 385,
+              "top10": 425,
+              "top25": 458,
+              "top50": 491,
+              "top200": 524,
+              "top1000": 637
+            }
+          },
+          "average": {
+            "best": 1362,
+            "world_rank": 27240,
+            "world_count": 230000,
+            "world_best": 391,
+            "world_top_times": {
+              "top3": 470,
+              "top10": 523,
+              "top50": 596,
+              "top200": 641,
+              "top1000": 745
+            }
+          }
+        },
+        "444": {
+          "single": {
+            "best": 8020,
+            "world_rank": 4999,
+            "world_count": 5000,
+            "world_best": 1521
+          }
+        },
+        "333fm": {
+          "single": {
+            "best": 23,
+            "world_rank": 82,
+            "world_count": 32000,
+            "world_best": 16
+          },
+          "average": {
+            "best": 2167,
+            "world_rank": 9,
+            "world_count": 14532,
+            "world_best": 1900
+          }
+        }
+      },
+      "competitions": [
+        {
+          "id": "Comp0",
+          "start_date": "2024-05-01",
+          "championship_types": [
+            "world",
+            "_Europe"
+          ]
+        },
+        {
+          "id": "Comp1",
+          "start_date": "2025-12-24",
+          "championship_types": []
+        },
+        {
+          "id": "Comp2",
+          "start_date": "2026-01-02",
+          "championship_types": []
+        },
+        {
+          "id": "Comp3",
+          "start_date": "2026-04-24",
+          "championship_types": []
+        },
+        {
+          "id": "Comp4",
+          "start_date": "2026-08-03",
+          "championship_types": [
+            "US"
+          ]
+        },
+        {
+          "id": "Comp5",
+          "start_date": "2026-10-09",
+          "championship_types": []
+        },
+        {
+          "id": "Comp6",
+          "start_date": "2026-11-10",
+          "championship_types": []
+        },
+        {
+          "id": "Comp7",
+          "start_date": "2026-12-23",
+          "championship_types": []
+        },
+        {
+          "id": "Comp8",
+          "start_date": "2026-12-23",
+          "championship_types": []
+        },
+        {
+          "id": "Comp9",
+          "start_date": "2027-01-05",
+          "championship_types": []
+        }
+      ],
+      "results": [
+        {
+          "id": 1,
+          "competition_id": "Comp0",
+          "event_id": "333",
+          "best": 1100,
+          "average": 1147,
+          "round_type_id": "f",
+          "pos": 1,
+          "attempts": [1100,1138,1141,1113,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 2,
+          "competition_id": "Comp1",
+          "event_id": "333",
+          "best": 1059,
+          "average": 1106,
+          "round_type_id": "f",
+          "pos": 2,
+          "attempts": [1059,1097,-1,1072,1319],
+          "regional_average_record": ""
+        },
+        {
+          "id": 3,
+          "competition_id": "Comp2",
+          "event_id": "333",
+          "best": 1018,
+          "average": 1065,
+          "round_type_id": "f",
+          "pos": 3,
+          "attempts": [1018,1056,1059,1031,1278],
+          "regional_average_record": "NR"
+        },
+        {
+          "id": 4,
+          "competition_id": "Comp3",
+          "event_id": "333",
+          "best": 977,
+          "average": 1024,
+          "round_type_id": "f",
+          "pos": 4,
+          "attempts": [977,1015,-1,990,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 5,
+          "competition_id": "Comp4",
+          "event_id": "333",
+          "best": 936,
+          "average": 983,
+          "round_type_id": "f",
+          "pos": 5,
+          "attempts": [936,974,977,949,1196],
+          "regional_average_record": ""
+        },
+        {
+          "id": 6,
+          "competition_id": "Comp5",
+          "event_id": "333",
+          "best": 895,
+          "average": 942,
+          "round_type_id": "f",
+          "pos": 6,
+          "attempts": [895,933,-1,908,1155],
+          "regional_average_record": ""
+        },
+        {
+          "id": 7,
+          "competition_id": "Comp6",
+          "event_id": "333",
+          "best": 854,
+          "average": 901,
+          "round_type_id": "f",
+          "pos": 7,
+          "attempts": [854,892,895,867,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 8,
+          "competition_id": "Comp7",
+          "event_id": "333",
+          "best": 813,
+          "average": 860,
+          "round_type_id": "f",
+          "pos": 8,
+          "attempts": [813,851,-1,826,1073],
+          "regional_average_record": ""
+        },
+        {
+          "id": 9,
+          "competition_id": "Comp8",
+          "event_id": "333",
+          "best": 772,
+          "average": 819,
+          "round_type_id": "f",
+          "pos": 9,
+          "attempts": [772,810,813,785,1032],
+          "regional_average_record": ""
+        },
+        {
+          "id": 10,
+          "competition_id": "Comp9",
+          "event_id": "333",
+          "best": 731,
+          "average": 778,
+          "round_type_id": "f",
+          "pos": 10,
+          "attempts": [731,769,-1,744,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 12,
+          "competition_id": "Comp4",
+          "event_id": "333",
+          "best": 936,
+          "average": 983,
+          "round_type_id": "1",
+          "pos": 5,
+          "attempts": [-1,540,580,640,610],
+          "regional_average_record": ""
+        }
+      ],
+      "competition_count": 10
+    },
+    "totals": [
+      17.020483470628022,
+      8.837642822180266,
+      3.8186576833376518
+    ],
+    "axes": [
+      {"key": "single", "points": 22.08815789473684, "score": 22},
+      {"key": "average", "points": 22.705726872246693, "score": 22},
+      {"key": "coverage", "points": 4.832371080590826, "score": 4},
+      {"key": "stability", "points": 21.17235959808281, "score": 21},
+      {"key": "improvement", "points": 18.333333333333332, "score": 18},
+      {"key": "activity", "points": 15.041604846550365, "score": 15},
+      {"key": "experience", "points": 10.177537533150229, "score": 10},
+      {"key": "honors", "points": 9.623224454924038, "score": 9},
+      {"key": "regular", "points": 6.488168659534297, "score": 6},
+      {"key": "short", "points": 8.883436123348016, "score": 8},
+      {"key": "fewest", "points": 19.5, "score": 19},
+      {"key": "cube3", "points": 17.417180616740087, "score": 17},
+      {"key": "cube2", "points": 27, "score": 28},
+      {"key": "big", "points": 0.25, "score": 1},
+      {"key": "333", "points": 17.417180616740087, "score": 17},
+      {"key": "222", "points": 27, "score": 28},
+      {"key": "444", "points": 1, "score": 1},
+      {"key": "333fm", "points": 19.5, "score": 19}
+    ]
+  },
+  {
+    "name": "blind and FTO",
+    "as_of": "2026-12-24",
+    "input": {
+      "personal_records": {
+        "333bf": {
+          "single": {
+            "best": 1307,
+            "world_rank": 2,
+            "world_count": 1041,
+            "world_best": 1000,
+            "world_participants": 1830
+          },
+          "average": {
+            "best": 4501,
+            "world_rank": 89,
+            "world_count": 148,
+            "world_best": 1400,
+            "world_participants": 1830
+          }
+        },
+        "444bf": {
+          "single": {
+            "best": 11346,
+            "world_rank": 4,
+            "world_count": 1023,
+            "world_best": 9000
+          }
+        },
+        "333mbf": {
+          "single": {
+            "best": 780340002,
+            "world_rank": 213,
+            "world_count": 1801,
+            "world_best": 390350003
+          }
+        },
+        "FTO": {
+          "single": {
+            "best": 1340,
+            "world_rank": 46,
+            "world_count": 721,
+            "world_best": 900
+          }
+        },
+        "333fm": {
+          "average": {
+            "best": 2000,
+            "world_rank": 2,
+            "world_count": 1000,
+            "world_best": 1900
+          }
+        }
+      },
+      "competitions": [],
+      "results": [],
+      "competition_count": 0
+    },
+    "totals": [
+      18.65718970826157,
+      5.457246564817491,
+      6.560313789456722
+    ],
+    "axes": [
+      {"key": "single", "points": 24.63947697920254, "score": 24},
+      {"key": "average", "points": 20.90396075226132, "score": 20},
+      {"key": "coverage", "points": 6.936188273674033, "score": 6},
+      {"key": "blind", "points": 23.11521908335742, "score": 23},
+      {"key": "fewest", "points": 26, "score": 28},
+      {"key": "333bf", "points": 27, "score": 27},
+      {"key": "333fm", "points": 26, "score": 28},
+      {"key": "444bf", "points": 25.18783210257881, "score": 25},
+      {"key": "333mbf", "points": 16.964358730995393, "score": 16},
+      {"key": "fto", "points": 22.933457376646796, "score": 22}
+    ]
+  },
+  {
+    "name": "missing PB",
+    "as_of": "2026-12-24",
+    "input": {
+      "personal_records": {},
+      "competitions": [
+        {
+          "id": "Comp0",
+          "start_date": "2024-05-01",
+          "championship_types": [
+            "world",
+            "_Europe"
+          ]
+        }
+      ],
+      "results": [
+        {
+          "id": 1,
+          "competition_id": "Comp0",
+          "event_id": "333",
+          "best": -1,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 1,
+          "attempts": [-1,-1,-2,0],
+          "regional_average_record": ""
+        }
+      ],
+      "competition_count": 1
+    },
+    "totals": [0,0,0],
+    "axes": [
+      {"key": "activity", "points": 1, "score": 1},
+      {"key": "experience", "points": 5.405510696599781, "score": 5},
+      {"key": "honors", "points": 1, "score": 1}
+    ]
+  },
+  {
+    "name": "speed thresholds and legacy history",
+    "as_of": "2026-12-24",
+    "input": {
+      "personal_records": {
+        "333": {
+          "single": {
+            "best": 613,
+            "world_rank": 320,
+            "world_count": 300000,
+            "world_best": 300,
+            "world_top_times": {
+              "top3": 385,
+              "top10": 425,
+              "top25": 458,
+              "top50": 491,
+              "top200": 524,
+              "top1000": 637
+            }
+          },
+          "average": {
+            "best": 713,
+            "world_rank": 1009,
+            "world_count": 290000,
+            "world_best": 357,
+            "world_top_times": {
+              "top3": 385,
+              "top10": 425,
+              "top25": 458,
+              "top50": 491,
+              "top200": 524,
+              "top1000": 637
+            }
+          }
+        },
+        "333mbf": {
+          "single": {
+            "best": 400340002,
+            "world_rank": 1,
+            "world_count": 5000,
+            "world_best": 300
+          }
+        },
+        "555bf": {
+          "average": {
+            "best": 87060,
+            "world_rank": 5,
+            "world_count": 124,
+            "world_best": 76400
+          }
+        },
+        "333fm": {
+          "single": {
+            "best": 58,
+            "world_rank": 3000,
+            "world_count": 5000,
+            "world_best": 300
+          }
+        }
+      },
+      "competitions": [
+        {
+          "id": "Comp0",
+          "start_date": "2024-05-01"
+        },
+        {
+          "id": "Comp1",
+          "start_date": "2025-12-24"
+        },
+        {
+          "id": "Comp2",
+          "start_date": "2026-01-02"
+        },
+        {
+          "id": "Comp3",
+          "start_date": "2026-04-24"
+        },
+        {
+          "id": "Comp4",
+          "start_date": "2026-08-03"
+        },
+        {
+          "id": "Comp5",
+          "start_date": "2026-10-09"
+        },
+        {
+          "id": "Comp6",
+          "start_date": "2026-11-10"
+        },
+        {
+          "id": "Comp7",
+          "start_date": "2026-12-23"
+        },
+        {
+          "id": "Comp8",
+          "start_date": "2026-12-23"
+        },
+        {
+          "id": "Comp9",
+          "start_date": "2027-01-05"
+        }
+      ],
+      "results": [
+        {
+          "id": 1,
+          "competition_id": "Comp0",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 1,
+          "attempts": [780350000,810350000,790350000,810350000,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 2,
+          "competition_id": "Comp1",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 2,
+          "attempts": [820350000,800350000,-1,800350000,820350000],
+          "regional_average_record": ""
+        },
+        {
+          "id": 3,
+          "competition_id": "Comp2",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 3,
+          "attempts": [810350000,790350000,820350000,790350000,810350000],
+          "regional_average_record": "NR"
+        },
+        {
+          "id": 4,
+          "competition_id": "Comp3",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 4,
+          "attempts": [800350000,780350000,-1,780350000,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 5,
+          "competition_id": "Comp4",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 5,
+          "attempts": [790350000,820350000,800350000,820350000,790350000],
+          "regional_average_record": ""
+        },
+        {
+          "id": 6,
+          "competition_id": "Comp5",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 6,
+          "attempts": [780350000,810350000,-1,810350000,780350000],
+          "regional_average_record": ""
+        },
+        {
+          "id": 7,
+          "competition_id": "Comp6",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 7,
+          "attempts": [820350000,800350000,780350000,800350000,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 8,
+          "competition_id": "Comp7",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 8,
+          "attempts": [810350000,790350000,-1,790350000,810350000],
+          "regional_average_record": ""
+        },
+        {
+          "id": 9,
+          "competition_id": "Comp8",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 9,
+          "attempts": [800350000,780350000,810350000,780350000,800350000],
+          "regional_average_record": ""
+        },
+        {
+          "id": 10,
+          "competition_id": "Comp9",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "f",
+          "pos": 10,
+          "attempts": [790350000,820350000,-1,820350000,-2],
+          "regional_average_record": ""
+        },
+        {
+          "id": 12,
+          "competition_id": "Comp4",
+          "event_id": "333mbf",
+          "best": 780350001,
+          "average": 0,
+          "round_type_id": "1",
+          "pos": 5,
+          "attempts": [-1,780350000,780350000,780350000,780350000],
+          "regional_average_record": ""
+        }
+      ],
+      "competition_count": 10
+    },
+    "totals": [
+      16.28143515960061,
+      6.530418840780392,
+      4.878914868940328
+    ],
+    "axes": [
+      {"key": "single", "points": 21.007184358563475, "score": 21},
+      {"key": "average", "points": 21.614179274402954, "score": 21},
+      {"key": "coverage", "points": 5.468525391952432, "score": 5},
+      {"key": "stability", "points": 23.007410037768107, "score": 23},
+      {"key": "improvement", "points": 14, "score": 14},
+      {"key": "activity", "points": 15.041604846550365, "score": 15},
+      {"key": "experience", "points": 9.221921916437786, "score": 9},
+      {"key": "honors", "points": 9.623224454924038, "score": 9},
+      {"key": "regular", "points": 3.0919096884856296, "score": 3},
+      {"key": "short", "points": 4.328673563879882, "score": 4},
+      {"key": "blind", "points": 21.509818495258614, "score": 21},
+      {"key": "fewest", "points": 8.2, "score": 8},
+      {"key": "cube3", "points": 21.64336781939941, "score": 21},
+      {"key": "333", "points": 21.64336781939941, "score": 21},
+      {"key": "333fm", "points": 8.2, "score": 8},
+      {"key": "555bf", "points": 26.09818495258616, "score": 26},
+      {"key": "333mbf", "points": 27, "score": 28}
+    ]
+  }
+]
