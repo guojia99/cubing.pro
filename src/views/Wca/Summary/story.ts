@@ -1,16 +1,19 @@
 import { CubesCn } from "@/components/CubeIcon/cube";
 import { getIntlLocale } from "@/i18n/locales";
 import type { SummaryLabel } from "@/i18n/messages/wca-summary";
-import { count, drawEvents, drawPodium, drawRate, drawTrend, stats, type Story } from "./charts";
+import { count, drawEvents, drawPodium, drawRate, drawPBs, stats, type Story } from "./charts";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import { drawOpening, openingCopy, openingSeconds } from "./opening";
 import { drawCalendar, drawConsistency, drawGains, drawHistory, drawHighlights, drawNearPBs, drawPlacements, drawRecords } from "./insights";
-import { gainBaseline, gainRows, resultKind, scores, type GainsKey, type HistoryKey } from "./results";
+import { gainBaseline, gainRows, nearRows, recordFor, resultKind, scores } from "./results";
 import { drawPeers, peerStats } from "./peers";
 import { drawRadar, hasRadar } from "./radar";
 import { blue, box, clamp, dot, ease, fontFamily, ink, muted, text, wash, type Context } from "./draw";
 import { elapsedLabel, milestones } from "./milestones";
+import { chapterTime, modules, speedFor, type Chapter, type RecapModule, type Scene } from "./settings";
 import { cityName, drawMap } from "./map";
+
+export type { Chapter } from "./settings";
 
 export const videoFormats = ["landscape", "portrait"] as const;
 export type VideoFormat = (typeof videoFormats)[number];
@@ -19,39 +22,61 @@ export const videoSizes = {
   portrait: { width: 1080, height: 1920, ratio: "9:16" },
 } as const;
 
-export const chapterTime = 4;
 export const storyTitle = ({ p, label }: Story) => label(p.career ? "career" : p.years === 1 ? "annual" : "recap");
-export type Chapter = "radar" | "averageRadar" | "trend" | "map" | "rate" | "favorites" | "pbs" | "peers" | "podiums" |
-  GainsKey | HistoryKey | "calendar" | "highlights" | "consistency" | "placements" | "records" | "nearPBs";
-export function chapters({ p, radar, averageRadar, history, averageHistory }: Story): Chapter[] {
-  const list: Chapter[] = [];
-  if (!p.competitions) return list;
-  if (hasRadar(radar)) list.push("radar");
-  if (hasRadar(averageRadar)) list.push("averageRadar");
-  if (p.gains.length) list.push("gains");
-  if (p.average_gains.length) list.push("averageGains");
-  if (history) list.push("history");
-  if (averageHistory) list.push("averageHistory");
-  list.push("pbs");
-  if (p.longest_single || p.longest_average) list.push("records");
-  if (p.consistency.length) list.push("consistency");
-  if (p.near_pbs.length) list.push("nearPBs");
-  if (p.placements.length) list.push("placements");
-  if (p.podiums) list.push("podiums");
-  list.push("rate", "favorites");
-  list.push("trend");
-  if (p.competitions > 1) list.push("calendar");
-  if (p.competitions > 1) list.push("highlights");
-  if (p.city_count) list.push("map");
-  if (p.peers?.length) list.push("peers");
-  return list;
+export function availableModules({ p, radar, averageRadar, history, averageHistory }: Story): RecapModule[] {
+  if (!p.competitions) return [];
+  const available: Record<RecapModule, boolean> = {
+    radar: hasRadar(radar), averageRadar: hasRadar(averageRadar),
+    gains: !!p.gains.length, averageGains: !!p.average_gains.length,
+    history: !!history, averageHistory: !!averageHistory,
+    singlePB: !!p.single_pbs, averagePB: !!p.average_pbs,
+    singleRecord: !!p.longest_single, averageRecord: !!p.longest_average,
+    singleNearPB: p.near_pbs.some((v) => v.kind === "single"), averageNearPB: p.near_pbs.some((v) => v.kind === "average"),
+    consistency: !!p.consistency.length, placements: !!p.placements.length, podiums: !!p.podiums,
+    rate: !!p.attempts, favorites: !!p.events?.length, calendar: true,
+    highlights: p.competitions > 1 && !!(p.most_solved && p.most_events && p.most_pbs),
+    map: !!p.city_count, peers: !!p.peers?.length, timeline: true,
+  };
+  return modules.filter((key) => available[key]);
 }
-export function duration(story: Story) { return openingSeconds(story.opening) + (chapters(story).length + 1) * chapterTime; }
+
+export function chapters(story: Story): Chapter[] {
+  return availableModules(story).filter((key): key is Chapter => key !== "timeline" && !story.settings?.hidden.includes(key));
+}
+
+function scenes(story: Story) {
+  const keys: Scene[] = ["opening", ...chapters(story)];
+  if (!story.settings?.hidden.includes("timeline")) keys.push("timeline");
+  return keys.map((key) => {
+    const speed = speedFor(story.settings, key), length = key === "opening" ? openingSeconds(story.opening) : chapterTime;
+    return { key, speed, length, seconds: length / speed };
+  });
+}
+
+export function duration(story: Story) {
+  // Use the same centisecond precision as the playback slider, including at 3×.
+  const seconds = scenes(story).reduce((total, scene) => total + scene.seconds, 0);
+  return Math.round(seconds * 100) / 100;
+}
+
+export function sceneAt(story: Story, seconds: number) {
+  const list = scenes(story);
+  let index = 0;
+  while (index < list.length - 1 && seconds >= list[index].seconds) seconds -= list[index++].seconds;
+  const { key, speed, length } = list[index];
+  return { key, index, total: list.length, length, t: Math.min(length, seconds * speed) };
+}
+
+export function calendarPeak({ p, label, locale }: Story) {
+  if (!p.peaks.length) return "";
+  const intl = getIntlLocale(locale);
+  const format = new Intl.DateTimeFormat(intl, p.years === 1 ? { month: "short" } : { year: "numeric" });
+  const times = p.peaks.map(({ label: t }) => format.format(p.years === 1 ? new Date(p.start_year, +t - 1, 1) : new Date(+t, 0, 1)));
+  return label(times.length > 1 ? "peaks" : "peak", p.peaks[0].competitions, new Intl.ListFormat(intl).format(times));
+}
 
 export function highlight(story: Story, chapter: Chapter) {
   const { p, label, locale } = story;
-  if (chapter === "radar") return label("radarScale");
-  if (chapter === "averageRadar") return label("averageScale");
   if (chapter === "history" || chapter === "averageHistory") {
     const e = story[chapter]!, kind = resultKind(chapter);
     const date = kind === "single" ? e.source?.date : story.report.meets[e.average_meet_id]?.date;
@@ -62,24 +87,20 @@ export function highlight(story: Story, chapter: Chapter) {
     return gainBaseline(gains) === "mixedFirst" ? label("firstNote") : "";
   }
   if (chapter === "consistency") return label("consistencyNote");
-  if (chapter === "nearPBs") return label("nearNote");
-  if (chapter === "records") return `${label("pbRun", p.pb_streak)}  ·  ${p.pb_streak_start}${p.pb_streak_end !== p.pb_streak_start ? ` – ${p.pb_streak_end}` : ""}`;
-  if (chapter === "calendar") return `${label("streak", p.longest_streak)}   ·   ${p.streak_start}${p.longest_streak > 1 ? ` – ${p.streak_end}` : ""}`;
+  if (chapter === "singleNearPB" || chapter === "averageNearPB") return label("nearNote");
+  if ((chapter === "singlePB" || (!p.single_pbs && chapter === "averagePB")) && p.pb_streak) {
+    return `${label("pbRun", p.pb_streak)}  ·  ${p.pb_streak_start}${p.pb_streak_end !== p.pb_streak_start ? ` – ${p.pb_streak_end}` : ""}`;
+  }
+  if (chapter === "calendar" && p.longest_streak > 1) return `${label("streak", p.longest_streak)}   ·   ${p.streak_start} – ${p.streak_end}`;
   if (chapter === "rate" && p.clean_rounds) return label("clean", p.clean_rounds);
   if (chapter === "peers" && p.repeat_peers) return label("again", p.repeat_peers);
   if (chapter === "favorites" && p.debuts.length) {
     const names = p.debuts.length > 3 ? String(p.debuts.length) : p.debuts.map((id) => CubesCn(id, locale)).join(" / ");
     return `${label("debuts")} · ${names}`;
   }
-  if (chapter === "trend" && p.peaks.length) {
-    const intl = getIntlLocale(locale);
-    const format = new Intl.DateTimeFormat(intl, p.years === 1 ? { month: "short" } : { year: "numeric" });
-    const times = p.peaks.map(({ label: t }) => format.format(p.years === 1 ? new Date(p.start_year, +t - 1, 1) : new Date(+t, 0, 1)));
-    return label(times.length > 1 ? "peaks" : "peak", p.peaks[0].competitions, new Intl.ListFormat(intl).format(times));
-  }
+  if (chapter === "calendar") return calendarPeak(story);
   if (chapter === "map" && p.top_city) return [label("topCity", p.top_city.competitions, cityName(p.top_city, locale)),
     p.new_cities ? label("firstVisits", p.new_cities) : ""].filter(Boolean).join("  ·  ");
-  if (chapter === "pbs" && p.top_pb_event) return label("topPB", p.top_pb_event.pbs, CubesCn(p.top_pb_event.event_id, locale));
   return "";
 }
 
@@ -89,26 +110,26 @@ export function chapterInfo(story: Story, chapter: Chapter) {
   const info = (feature: SummaryLabel, n: number, detail: string) => ({ feature: label(feature), n, detail });
   switch (chapter) {
     case "radar": return info("radarEvents", story.radar.length, label("radar"));
-    case "trend": return info("competitions", p.competitions, `${unit}  ·  ${label("rounds")} ${p.rounds}`);
     case "map": return info("cities", p.city_count, p.multi_city ? label("multi", p.multi_city) : "");
     case "rate": return info("solved", p.solved, `${label("attempts")} ${p.attempts}`);
     case "favorites": return info("events", p.event_count, `${label("solved")}  ·  TOP ${Math.min(p.event_count, 5)}`);
-    case "pbs": return info("pbs", p.pbs, unit);
+    case "singlePB": return info(chapter, p.single_pbs, unit);
+    case "averagePB": return info(chapter, p.average_pbs, unit);
     case "peers": return info("peers", p.peer_count, peerStats(story).join("  ·  "));
     case "averageRadar": return info("radarEvents", story.averageRadar.length, label("averageRadar"));
     case "history": case "averageHistory": {
       const e = story[chapter]!;
       return info(chapter === "history" ? "withSingle" : "withAverage", scores(e, resultKind(chapter)).points.length, CubesCn(e.event_id, story.locale));
     }
-    case "calendar": return info("active", p.active_months, label("monthly"));
+    case "calendar": return info("active", p.active_months || 1, `${label("competitions")} ${p.competitions}`);
     case "gains": case "averageGains": {
       const gains = gainRows(story, chapter), baseline = gainBaseline(gains);
       return info(chapter === "gains" ? "gained" : "averageGained", gains.length, label(baseline === "fromFirst" ? "fromFirst" : "before"));
     }
     case "consistency": return info("eligibleEvents", p.consistency.length, label("consistency"));
-    case "nearPBs": return info("nearScores", p.near_pbs.length, label("nearPBs"));
+    case "singleNearPB": case "averageNearPB": return info(chapter, nearRows(p, chapter).length, "");
     case "placements": return info("placedEvents", p.placements.length, `${label("finals")} ${p.finals}${p.top_ten ? `  ·  TOP 10 × ${p.top_ten}` : ""}`);
-    case "records": return info("pbMeets", p.pb_meets, `${label("doublePB")} × ${p.double_pbs}`);
+    case "singleRecord": case "averageRecord": return info(chapter, recordFor(p, chapter).days, label("days"));
     case "highlights": return info("meetSolved", p.most_solved.solved, label("highlights"));
     case "podiums": return info("podiums", p.podiums, `${label("finals")} ${p.finals}`);
   }
@@ -119,7 +140,6 @@ export function drawChapter(c: Context, story: Story, chapter: Chapter, progress
   switch (chapter) {
     case "radar": drawRadar(c, story, progress, true); break;
     case "averageRadar": drawRadar(c, story, progress, true, "average"); break;
-    case "trend": drawTrend(c, story, progress, "competitions"); break;
     case "map":
       if (story.map.points.length) drawMap(c, story.map, progress, time);
       else story.p.cities.slice(0, 6).forEach((city, i) => {
@@ -129,14 +149,14 @@ export function drawChapter(c: Context, story: Story, chapter: Chapter, progress
       break;
     case "rate": drawRate(c, story, progress); break;
     case "favorites": drawEvents(c, story, progress); break;
-    case "pbs": drawTrend(c, story, progress, "pbs"); break;
+    case "singlePB": case "averagePB": drawPBs(c, story, progress, chapter); break;
     case "history": case "averageHistory": drawHistory(c, story, progress, chapter); break;
     case "calendar": drawCalendar(c, story, progress); break;
     case "gains": case "averageGains": drawGains(c, story, progress, chapter); break;
     case "consistency": drawConsistency(c, story, progress); break;
-    case "nearPBs": drawNearPBs(c, story, progress); break;
+    case "singleNearPB": case "averageNearPB": drawNearPBs(c, story, progress, chapter); break;
     case "placements": drawPlacements(c, story, progress); break;
-    case "records": drawRecords(c, story, progress); break;
+    case "singleRecord": case "averageRecord": drawRecords(c, story, progress, chapter); break;
     case "highlights": drawHighlights(c, story, progress); break;
     case "peers": drawPeers(c, story, progress, time); break;
     case "podiums": drawPodium(c, story, progress); break;
@@ -214,7 +234,7 @@ function footer(c: Context, s: Story, y: number, width = 540) {
 }
 
 export function poster(s: Story) {
-  // Keep even a full set of chapters within a 16-megapixel canvas at 1080px.
+  // Stay below the 16-megapixel canvas limit even with every module enabled.
   const sections = chapters(s).map((chapter) => {
     const line = highlight(s, chapter);
     return { chapter, line, height: line ? 356 : 330 };
@@ -223,9 +243,12 @@ export function poster(s: Story) {
   const top = copy ? 558 : 440;
   const gap = 14, end = sections.reduce((y, { height }) => y + height + gap, top);
   const canvas = document.createElement("canvas");
-  canvas.width = 1080; canvas.height = (end + 235) * 2;
+  const timeline = !s.settings?.hidden.includes("timeline"), height = end + (timeline ? 235 : 62);
+  canvas.width = Math.min(1080, Math.floor(Math.sqrt(16_000_000 * 540 / height)));
+  const scale = canvas.width / 540;
+  canvas.height = Math.floor(height * scale);
   const c = canvas.getContext("2d")!;
-  c.scale(2, 2); wash(c, 540, canvas.height / 2); brand(c);
+  c.scale(scale, scale); wash(c, 540, height); brand(c);
   headline(c, s, 111, 249);
   drawOpening(c, s.opening, 396, 178, s.opening?.frames ? 0.68 : 0.87, 0);
   if (copy) {
@@ -245,7 +268,8 @@ export function poster(s: Story) {
     c.translate(30, 51); drawChapter(c, s, chapter, 1, 2.5); c.restore();
     y += height + gap;
   }
-  endpoints(c, s, end); footer(c, s, canvas.height / 2 - 34);
+  if (timeline) endpoints(c, s, end);
+  footer(c, s, height - 34);
   return canvas;
 }
 
@@ -341,11 +365,7 @@ function chapterScene(c: Context, s: Story, chapter: Chapter, index: number, t: 
 // Preview and export sample the same timeline. Each aspect ratio has its own
 // composition, keeping chart geometry and the puzzle projection undistorted.
 export function frame(c: Context, s: Story, seconds: number) {
-  const list = chapters(s), total = list.length + 2;
-  const intro = openingSeconds(s.opening);
-  const index = seconds < intro ? 0 : Math.min(total - 1, 1 + Math.floor((seconds - intro) / chapterTime));
-  const t = index === 0 ? seconds : seconds - intro - (index - 1) * chapterTime;
-  const length = index === 0 ? intro : chapterTime;
+  const { key, index, total, t, length } = sceneAt(s, seconds);
   const wide = c.canvas.width > c.canvas.height;
   const width = wide ? 960 : 540, height = wide ? 540 : 960;
   const scale = c.canvas.width / width;
@@ -362,8 +382,8 @@ export function frame(c: Context, s: Story, seconds: number) {
   const exit = index === total - 1 ? 0 : clamp((t - length + 0.34) / 0.34) ** 2;
   c.globalAlpha = enter * (1 - exit);
   c.translate(0, (52 * (1 - enter) - 60 * exit) * (wide ? 0.5 : 1));
-  if (index === 0) openingScene(c, s, t, wide);
-  else if (index === total - 1) closingScene(c, s, t, wide);
-  else chapterScene(c, s, list[index - 1], index, t, wide);
+  if (key === "opening") openingScene(c, s, t, wide);
+  else if (key === "timeline") closingScene(c, s, t, wide);
+  else chapterScene(c, s, key, index, t, wide);
   c.restore();
 }

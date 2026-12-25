@@ -2,13 +2,16 @@ import { CubesCn } from "@/components/CubeIcon/cube";
 import type { Locale } from "@/i18n/locales";
 import type { summaryLabels } from "@/i18n/messages/wca-summary";
 import type { PlayerSummary, SummaryEvent, SummaryPeriod } from "@/services/cubing-pro/wca/summary";
+import { eventText } from "./eventName";
+import type { Settings } from "./settings";
 import type { Opening } from "./opening";
-import { aqua, blue, box, clamp, dot, ease, ink, lineTip, movingDot, muted, text, type Context } from "./draw";
+import { aqua, blue, box, dot, ease, ink, movingDot, muted, text, type Context } from "./draw";
 import type { Footprint } from "./map";
 import type { PeerBackground } from "./peerBackground";
 import type { radarAxes } from "./radar";
 
 export type Story = {
+  settings?: Settings;
   opening?: Opening;
   peerBackground?: PeerBackground;
   drawOrbs?: ReturnType<typeof import("./peerOrbs").createPeerOrbs>["draw"];
@@ -24,8 +27,6 @@ export type Story = {
   name: string;
   range: string;
 };
-export const metrics = ["competitions", "solved", "pbs", "rounds", "finals", "podiums"] as const;
-export type Metric = (typeof metrics)[number];
 export const stats = ["competitions", "solved", "pbs", "cities"] as const;
 export const medals = ["gold", "silver", "bronze"] as const;
 export const medalPaint = ["#edaa42", "#8eaec5", "#cd8963"];
@@ -38,14 +39,14 @@ export function yearTicks(years: number) {
 }
 
 // Web charts and portrait frames use the same logical 480 px drawing area.
-export function drawTrend(c: Context, { p, label }: Story, progress: number, metric: Metric) {
+export function drawPBs(c: Context, { p }: Story, progress: number, chapter: "singlePB" | "averagePB") {
+  const metric = chapter === "singlePB" ? "single_pbs" : "average_pbs";
   const values = p.trend.map((v) => v[metric]);
   const dense = p.years > 12, inset = dense ? 21 : 8;
   const peak = Math.max(...values, 1), stride = (480 - 2 * inset) / values.length;
   const ticks = dense ? yearTicks(p.years) : null;
   const bar = Math.min(51, stride * 0.58);
-  const split = metric === "pbs", bars = metric === "competitions" || split;
-  const height = split ? 141 : 170;
+  const height = 170, color = chapter === "singlePB" ? "#608873" : "#c38956";
   const points = values.map((v, i) => ({ x: inset + stride * (i + 0.5), y: 217 - height * v / peak, v }));
   const marked: number[] = [];
   if (dense) {
@@ -58,54 +59,14 @@ export function drawTrend(c: Context, { p, label }: Story, progress: number, met
     c.beginPath(); c.moveTo(5, 217 - i * height / 4); c.lineTo(475, 217 - i * height / 4); c.stroke();
   }
   c.setLineDash([]);
-  const singleColor = "#608873", averageColor = "#c38956";
-  if (split) {
-    for (const [x, color, key, n] of [[64, singleColor, "singlePB", p.single_pbs], [259, averageColor, "averagePB", p.average_pbs]] as const) {
-      box(c, x, 14, 12, 12, 4, color);
-      text(c, `${label(key)}  ${n}`, x + 21, 21, 16, ink, 600, "left", 168);
-    }
-  }
-  const reveal = ease(progress * 0.94);
-  if (!bars) {
-    c.save(); c.beginPath(); c.rect(0, 0, 480 * reveal, 220); c.clip();
-    c.beginPath(); c.moveTo(points[0].x, 217);
-    for (const { x, y } of points) c.lineTo(x, y);
-    c.lineTo(points[points.length - 1].x, 217); c.closePath();
-    const area = c.createLinearGradient(0, 32, 0, 215);
-    area.addColorStop(0, "#d2ae8466"); area.addColorStop(1, "#d2ae8403"); c.fillStyle = area; c.fill();
-    c.beginPath(); c.strokeStyle = "#aa754d"; c.lineWidth = 3; c.lineJoin = "round";
-    for (const { x, y } of points) c.lineTo(x, y);
-    c.stroke(); c.restore();
-  }
-  const opacity = c.globalAlpha;
   points.forEach(({ x, y, v }, i) => {
-    const k = ease((progress - 0.45 * i / points.length) * 1.9);
-    const top = bars ? 217 - (217 - y) * k : y;
-    if (split && v) {
-      const mid = 217 - height * p.trend[i].single_pbs / peak * k;
-      if (p.trend[i].single_pbs) box(c, x - bar / 2, mid, bar, 217 - mid, 3, singleColor);
-      if (p.trend[i].average_pbs) box(c, x - bar / 2, top, bar, mid - top, 3, averageColor);
-    } else if (bars) {
-      box(c, x - bar / 2, top - (v ? 0 : 3), bar, Math.max(3, 217 - top), 4, !v ? "#e2e1dc" : v === peak ? "#ce8b55" : "#a2b5c3");
-    } else {
-      c.globalAlpha = opacity * clamp((reveal - x / 480) * 30);
-      const radius = Math.min(6, stride * 0.34);
-      dot(c, x, y, radius, "#aa754d"); dot(c, x, y, radius / 2, "white");
-    }
+    const k = ease((progress - 0.45 * i / points.length) * 1.9), top = 217 - (217 - y) * k;
+    box(c, x - bar / 2, top - (v ? 0 : 3), bar, Math.max(3, 217 - top), 4, v ? color : "#e2e1dc");
     if (v && (!dense || marked.includes(i))) {
-      const space = dense ? 38 : stride;
-      const valley = (points[i - 1]?.y ?? 217) < top && (points[i + 1]?.y ?? 217) < top;
-      const labelY = !bars && valley && top < 195 ? top + 19 : top - 16;
-      if (!bars) {
-        const w = Math.min(space - 1, 10 + 10 * String(v).length);
-        box(c, x - w / 2, labelY - 10, w, 20, 6, "#fffffff5");
-      }
-      text(c, Math.round(v * k), x, labelY, 16, v === peak ? "#865630" : ink, 700, "center", space - 2);
+      text(c, Math.round(v * k), x, top - 16, 16, ink, 700, "center", dense ? 36 : stride - 2);
     }
-    c.globalAlpha = opacity;
     if (!ticks || ticks.includes(i)) text(c, p.trend[i].label, x, 244, 14, muted, 550, "center", dense ? 36 : stride - 2);
   });
-  if (!bars) lineTip(c, points, 480 * reveal, "#aa754d");
   c.restore();
 }
 
@@ -115,7 +76,7 @@ export function drawEvents(c: Context, { p, locale }: Story, progress: number) {
   rows.forEach((e, i) => {
     const y = 134 + (i - (rows.length - 1) / 2) * step;
     const k = ease((progress - i * 0.075) * 1.5);
-    text(c, CubesCn(e.event_id, locale), 5, y, 16, ink, 600, "left", 130);
+    eventText(c, e.event_id, CubesCn(e.event_id, locale), 5, y, 130);
     box(c, 149, y - 7, 261, 14, 7, "#f1f0ed");
     const g = ["#759486", "#c68b65", "#a99dbc", "#8a9eb0", "#cfb274"][i];
     if (e.solved) box(c, 149, y - 7, 261 * e.solved / rows[0].solved * k, 14, 7, g);

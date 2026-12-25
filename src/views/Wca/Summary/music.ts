@@ -1,3 +1,5 @@
+import { maxDuration } from "./settings";
+
 // The two Ode to Joy cuts use the same CC0 recording. The sprint edit starts
 // at the drum entrance (30.03 s) and fits ten beats to each four-second chapter.
 const odeToJoy = {
@@ -63,8 +65,8 @@ export async function readLocalMusic(file: File, signal: AbortSignal): Promise<L
   const decoded = await new OfflineAudioContext(numberOfChannels, 1, sampleRate).decodeAudioData(bytes);
   signal.throwIfAborted();
   if (!decoded.length) throw new MusicError();
-  // Retain only the longest possible recap (16s opening, 19 chapters and outro).
-  const length = Math.min(decoded.length, 96 * sampleRate);
+  // Retain at most one full recap, including the slowest playback setting.
+  const length = Math.min(decoded.length, maxDuration * sampleRate);
   if (decoded.length === length && decoded.numberOfChannels === numberOfChannels) return { name: file.name, audio: decoded };
   const context = new OfflineAudioContext(numberOfChannels, length, sampleRate);
   const source = context.createBufferSource();
@@ -102,7 +104,7 @@ export function playLocalMusic(audio: AudioBuffer, position: number, total: numb
 }
 
 // Decode off the playback device so exporting a video never plays sound.
-export async function loadMusic(track: Track | LocalMusic, seconds: number, signal: AbortSignal) {
+export async function loadMusic(track: Track | LocalMusic, signal: AbortSignal) {
   if (typeof track === "object") return track.audio;
   const { numberOfChannels, sampleRate } = audioSettings;
   try {
@@ -110,7 +112,7 @@ export async function loadMusic(track: Track | LocalMusic, seconds: number, sign
     if (!response.ok) throw Error(`Music HTTP ${response.status}`);
     const context = new OfflineAudioContext(numberOfChannels, 1, sampleRate);
     const audio = await context.decodeAudioData(await response.arrayBuffer());
-    if (audio.duration < seconds || audio.numberOfChannels !== numberOfChannels) throw Error("Invalid music excerpt");
+    if (!audio.length || audio.numberOfChannels !== numberOfChannels) throw Error("Invalid music excerpt");
     return audio;
   } catch (cause) {
     signal.throwIfAborted();
