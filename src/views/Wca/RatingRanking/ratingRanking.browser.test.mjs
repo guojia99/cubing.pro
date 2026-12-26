@@ -4,7 +4,8 @@ import { chromium } from 'playwright';
 
 // Run against the static export to cover the initial render of shared links.
 const url = process.env.WCA_RATING_RANKING_URL ?? 'http://127.0.0.1:3000/wca/rating-ranking/';
-const events = ['333', '222', '444', '555'];
+const events = ['333', '222', '444', '555', '666', '777', '333bf', '333fm', '333oh',
+  'clock', 'minx', 'pyram', 'skewb', 'sq1', '444bf', '555bf', '333mbf'];
 const axes = keys => keys.map((key, i) => ({ key, points: 17 - i, score: 17 - i }));
 
 function fixture({ view, scope, country, q, page, size, events: selection }, status) {
@@ -59,6 +60,9 @@ test('rating deep links, local layouts, scoped ranks, selected events and snapsh
   const entry = board.locator('.rb-entry');
   const spokes = entry.locator('.rating-radar line');
   const items = board.locator('.rb-events button');
+  const presets = board.getByRole('group', { name: '快捷选择' });
+  const selected = () => items.evaluateAll(buttons => buttons.flatMap((button, i) =>
+    button.getAttribute('aria-pressed') === 'true' ? [i] : []));
   const actions = board.locator('.rb-actions button');
   const query = () => new URL(page.url()).searchParams;
 
@@ -124,6 +128,34 @@ test('rating deep links, local layouts, scoped ranks, selected events and snapsh
   await rank(1);
   assert.equal(requests.at(-1).events, undefined);
   assert.equal(await spokes.count(), events.length);
+
+  const beforeQuickPick = requests.length;
+  assert.equal(await presets.getByRole('button').count(), 5);
+  const cubes = presets.getByRole('button', { name: '正阶' });
+  await cubes.click();
+  assert.deepEqual(await selected(), [0, 1, 2, 3, 4, 5, 8]);
+  assert.equal(await cubes.getAttribute('aria-pressed'), 'true');
+  await items.nth(8).click();
+  assert.equal(await cubes.getAttribute('aria-pressed'), 'false');
+  await presets.getByRole('button', { name: '异形' }).click();
+  assert.deepEqual(await selected(), [9, 10, 11, 12, 13]);
+  assert.equal(requests.length, beforeQuickPick);
+  await actions.last().click();
+  await rank(8);
+  assert.equal(requests.length, beforeQuickPick + 1);
+  assert.equal(requests.at(-1).events, 'clock,minx,pyram,skewb,sq1');
+  assert.equal(await spokes.count(), 5);
+  assert.ok(await actions.last().isDisabled());
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.reload();
+  await rank(8);
+  assert.equal(await presets.getByRole('button', { pressed: true }).textContent(), '异形');
+  await cubes.click();
+  await items.nth(8).click();
+  await actions.last().click();
+  await entry.locator('.rb-axis').nth(5).waitFor();
+  assert.equal(query().get('events'), '333,222,444,555,666,777');
+  assert.equal(await presets.getByRole('button', { pressed: true }).count(), 0);
 
   for (const state of ['building', 'failed']) {
     status = state;

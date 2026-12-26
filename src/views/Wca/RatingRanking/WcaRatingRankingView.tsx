@@ -19,7 +19,7 @@ import { getRatingRankings, type RatingFilters, type RatingStatus } from '@/serv
 import { RankingLoadError, useRankingData } from '../DiyRanking/rankingControls';
 import { RatingViewSwitch } from '../PlayerComponents/PlayerRating';
 import { getLocalizedCountryLabel } from '../utils/countryLabel';
-import { pageSizes, parseFilters, serializeFilters, type Layout } from './filters';
+import { minRatingEvents, pageSizes, parseFilters, ratingPresets, serializeFilters, type Layout } from './filters';
 import { RatingEntry } from './RatingEntry';
 import './RatingRanking.css';
 
@@ -28,7 +28,9 @@ function EventPicker({ available, selection, apply }: {
 }) {
   const { t, locale } = useI18n();
   const [draft, setDraft] = useState(selection);
-  const changed = draft.join() !== selection.join();
+  const presets = ratingPresets(available);
+  const draftKey = draft.join();
+  const changed = draftKey !== selection.join();
   const toggle = (event: string) => {
     const selected = new Set(draft);
     if (selected.has(event)) selected.delete(event);
@@ -37,6 +39,17 @@ function EventPicker({ available, selection, apply }: {
   };
   return (
     <section className="rb-picker" aria-label={t('wca.rating.allEvents')}>
+      {presets.length > 0 && (
+        <div className="rb-presets" role="group" aria-label={t('wca.rating.quickSelect')}>
+          <span>{t('wca.rating.quickSelect')}</span>
+          {presets.map(({ key, events }) => (
+            <button key={key} type="button" aria-pressed={draftKey === events.join()}
+              title={events.map(event => CubesCn(event, locale)).join(' · ')} onClick={() => setDraft(events)}>
+              {t(`wca.rating.${key}`)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="rb-events">
         {available.map(event => (
           <button key={event} type="button" aria-label={CubesCn(event, locale)} title={CubesCn(event, locale)}
@@ -50,7 +63,7 @@ function EventPicker({ available, selection, apply }: {
         <div className="rb-actions">
           <Button size="small" type="text" onClick={() => setDraft(available)}>{t('wca.rating.selectAll')}</Button>
           <Button size="small" type="text" onClick={() => setDraft([])}>{t('wca.rating.clear')}</Button>
-          <Button size="small" type="primary" disabled={!changed || draft.length < 3}
+          <Button size="small" type="primary" disabled={!changed || draft.length < minRatingEvents}
             onClick={() => apply(draft.length === available.length ? undefined : draft)}>{t('wca.rating.apply')}</Button>
         </div>
       </div>

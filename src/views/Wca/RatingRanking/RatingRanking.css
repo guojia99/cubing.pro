@@ -1,5 +1,5 @@
 .rb-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; scroll-margin-top: 88px; }
-.rb-line, .rb-actions, .rb-filters, .rb-events { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.rb-line, .rb-actions, .rb-filters, .rb-events, .rb-presets { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .rb-line { justify-content: space-between; }
 .rb-controls { justify-content: flex-start; }
 .rb-filters { margin-inline-start: auto; }
@@ -13,26 +13,31 @@
 .rb-content > .ant-pagination { justify-content: center; }
 .rb-picker { display: grid; gap: 12px; }
 .rb-actions { gap: 6px; }
-.rb-events { gap: 7px; }
-.rb-events button {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 38px;
+.rb-events, .rb-presets { gap: 7px; }
+.rb-presets { font-size: 13px; color: var(--muted-foreground); }
+.rb-presets > span { margin-inline-end: 3px; }
+.rb-presets button { min-height: 30px; padding: 3px 13px; border-radius: 20px; font-weight: 550; }
+.rb-events button { display: grid; place-items: center; width: 40px; height: 38px; border-radius: 8px; }
+.rb-events button, .rb-presets button {
   background: var(--card);
   color: var(--muted-foreground);
   border: 1px solid var(--border-default);
-  border-radius: 8px;
   cursor: pointer;
 }
 .rb-events .cubing-icon { font-size: 21px; }
+.rb-presets button[aria-pressed='true'] {
+  color: var(--accent-foreground);
+  background: color-mix(in srgb, var(--accent) 80%, var(--foreground));
+  border-color: transparent;
+  font-weight: 700;
+}
 .rb-events button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
-.rb-events button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.rb-events button:hover { border-color: var(--accent); }
+.rb-picker button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rb-events button:hover, .rb-presets button:hover { border-color: var(--accent); }
 .rb-error { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
 .rb-entries { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .rb-entries[data-layout='cards'] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr)); }
@@ -70,4 +75,8 @@
   .rb-details { border-top: 1px solid var(--border-default); padding-inline: 0; }
   .rb-info { align-items: start; }
   .rb-error { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .rb-presets > span { display: none; }
+  .rb-presets button { flex-grow: 1; max-width: calc(50% - 4px); min-height: 34px; padding-inline: 8px; }
 }
