@@ -7,6 +7,7 @@ const messages = {
   'wca.rating.list': ['列表', 'List', 'リスト', '列表', '목록', 'Liste', 'Lista'],
   'wca.rating.layout': ['显示方式', 'Layout', '表示形式', '顯示方式', '보기 방식', 'Affichage', 'Vista'],
   'wca.rating.selectedScore': ['自选评分', 'Selected score', '選択種目の評価', '自選評分', '선택 종목 점수', 'Score de sélection', 'Puntos de selección'],
+  'wca.rating.quickSelect': ['快捷选择', 'Quick picks', 'クイック選択', '快速選擇', '빠른 선택', 'Sélection rapide', 'Selección rápida'],
   'wca.rating.selectAll': ['全选', 'Select all', 'すべて選択', '全選', '모두 선택', 'Tout sélectionner', 'Seleccionar todo'],
   'wca.rating.clear': ['清空', 'Clear', 'すべて解除', '清空', '모두 해제', 'Tout effacer', 'Borrar todo'],
   'wca.rating.apply': ['应用', 'Apply', '適用', '套用', '적용', 'Appliquer', 'Aplicar'],

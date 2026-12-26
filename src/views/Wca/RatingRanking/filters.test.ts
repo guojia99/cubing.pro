@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseFilters, serializeFilters } from './filters';
+import { ratingEventIds } from '../PlayerComponents/ratingScores';
+import { parseFilters, ratingPresets, serializeFilters } from './filters';
+
+test('quick picks use the rating groups in board order and only include available events', () => {
+  assert.deepEqual(ratingPresets(ratingEventIds), [
+    { key: 'regular', events: ['333', '222', '444', '555', '666', '777', '333oh'] },
+    { key: 'other', events: ['clock', 'minx', 'pyram', 'skewb', 'sq1'] },
+    { key: 'big', events: ['444', '555', '666', '777'] },
+    { key: 'short', events: ['333', '222', 'clock', 'pyram', 'skewb'] },
+    { key: 'blind', events: ['333bf', '444bf', '555bf', '333mbf'] },
+  ]);
+  assert.deepEqual(ratingPresets(['333', '222', '444', '333bf', '444bf']), [
+    { key: 'regular', events: ['333', '222', '444'] },
+  ]);
+});
 
 test('rating links preserve the search, country, page and canonical event order', () => {
   const filters = parseFilters('view=allEvents&scope=country&country=China&events=444,333,222&q=%E6%9D%8E&page=5&size=12');
