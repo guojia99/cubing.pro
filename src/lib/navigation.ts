@@ -52,6 +52,7 @@ export const MAIN_NAV: NavGroupDef[] = [
       { labelKey: "nav.tools.fr", href: "/tools/floppy-reduction" },
       { labelKey: "shell.route.tool-csp-practice", href: "/tools/csp-practice" },
       { labelKey: "shell.route.tool-pbl-practice", href: "/tools/pbl-practice" },
+      { labelKey: "shell.route.tool-video-review", href: "/tools/video-review" },
       { labelKey: "nav.tools.twoSolver", href: "/tools/solver/222" },
       { labelKey: "shell.route.tool-two-one-look", href: "/tools/one-look/222" },
       { labelKey: "shell.route.tool-f2l-solver", href: "/tools/solver/333/f2l" },

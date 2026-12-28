@@ -40,6 +40,7 @@
 | tool-bld-pingyin | BLD 拼音记忆法 | `/tools/bld-pingyin` | frontend-only | `tool` | `Tools/Bld/BldPingYin.tsx` | - | - | `client-spa` | | done |
 | tool-associative-words | BLD 联想词 | `/tools/associative-words` | frontend-only | `tool` | `Tools/Bld/Bld_Associative_Words.tsx` | - | - | `client-spa` | | done |
 | tool-mbld-d | MBLD 记忆法 | `/tools/mbld-d` | frontend-only | `tool` | `Tools/Bld/MBld.tsx` | - | - | `client-spa` | | done |
+| tool-video-review | 视频复盘 | `/tools/video-review` | hybrid | `tool` | `VideoReview/VideoReviewView.tsx` | `searchCompetitions`、`getRoundSet` | `/wca/competitions`、`/wca/competitions/{competitionID}/scrambles` | `client-spa` | [detail/video-review.md](detail/video-review.md) | done |
 | tool-team-match | 团体赛对阵 | `/tools/team-match` | hybrid | `tool` | `Tools/TeamMatch/TeamMatch.tsx` | `apiGetWCAPersonProfile`、`apiGetCubingChinaPerson`（外部 fetch） | -（外部 API） | `client-spa` | [detail/team-match.md](detail/team-match.md) | done |
 | draw-sq1 | SQ1 打图 | `/draw-tools/sq1-d` | frontend-only | `tool` | `Tools/Draws/SQ1Draw.tsx` | - | - | `client-spa` | | done |
 | draw-minx | 五魔方打图 | `/draw-tools/minx-d` | frontend-only | `tool` | `Tools/Draws/MinxDraw.tsx` | - | - | `client-spa` | | done |

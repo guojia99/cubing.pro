@@ -1,0 +1,842 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useI18n } from "@/contexts/I18nProvider";
+import { CubesCn } from "@/components/CubeIcon/cube";
+import { Competition } from "./Competition";
+import { Timeline } from "./Timeline";
+import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
+import { scan, download, exportVideo, type Scan, type Source } from "./media";
+import { inferMoves, cubeSize, suggestRange, rankScrambles, type TimedMove, type Range } from "./recognition";
+import {
+  stages,
+  stageLabel,
+  modelMarkers,
+  visibleMarkers,
+  prepareModel,
+  type Translate,
+  type Marker,
+  type Note,
+} from "./stages";
+import { drawGuide, framing, paint, srt, type Scene, type Renderer } from "./overlay";
+import { readCorners, type Point, type Observation } from "./vision";
+import s from "./studio.module.css";
+
+const empty: Observation[] = [];
+const initial: Range = { inspection: 0, start: 0, end: 0 };
+export default function Studio() {
+  const { locale, t } = useI18n();
+  const tr = useCallback<Translate>((cn, en) => (locale === "zh-CN" || locale === "yue-Hant-HK" ? cn : en), [locale]);
+  const projectInput = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null),
+    video = useRef<HTMLVideoElement>(null),
+    canvas = useRef<HTMLCanvasElement>(null);
+  const [source, setSource] = useState<Source>(),
+    [event, setEvent] = useState(""),
+    [result, setResult] = useState<Scan>();
+  const [time, setTime] = useState(0),
+    [playing, setPlaying] = useState(false),
+    [speed, setSpeed] = useState(1);
+  const [progress, setProgress] = useState<number | null>(null),
+    [exporting, setExporting] = useState<number | null>(null),
+    [error, setError] = useState("");
+  const scanning = useRef<AbortController | null>(null),
+    exporter = useRef<AbortController | null>(null);
+  const [restart, setRestart] = useState(0),
+    [renderer, setRenderer] = useState<Renderer>();
+  const [confirmed, setConfirmed] = useState<{ moves: string; name: string }>(),
+    [manual, setManual] = useState("");
+  const [customRange, setRange] = useState<Range | null>(null),
+    [customMoves, setMoves] = useState<TimedMove[] | null>(null),
+    [customMarkers, setMarkers] = useState<Marker[] | null>(null),
+    [notes, setNotes] = useState<Note[]>([]);
+  const [shape, setShape] = useState("original"),
+    [zoom, setZoom] = useState(1),
+    [fill, setFill] = useState(false),
+    [guide, setGuide] = useState(false),
+    [points, setPoints] = useState<Point[] | null>(null);
+  const [keepAudio, setKeepAudio] = useState(true);
+  const [showModel, setShowModel] = useState(true),
+    [showPanel, setShowPanel] = useState(true);
+  const selected = event || (result?.size ? String(result.size).repeat(3) : ""),
+    size = cubeSize(selected);
+  const samples = result?.samples ?? empty,
+    scramble = confirmed?.moves ?? "";
+  const estimated = useMemo(
+    () => (source ? suggestRange(samples, source.duration, size, scramble) : initial),
+    [samples, source, size, scramble],
+  );
+  const range = customRange ?? estimated;
+  const inferred = useMemo(
+    () => (customMoves ? [] : inferMoves(size, scramble, samples, range)),
+    [size, scramble, samples, range, customMoves],
+  );
+  const moves = customMoves ?? inferred;
+  const model = useMemo(
+    () => (scramble ? prepareModel(selected, scramble, moves) : undefined),
+    [selected, scramble, moves],
+  );
+  const phases = useMemo(
+    () => (model ? modelMarkers(selected, scramble, model, moves, range.start) : []),
+    [model, selected, scramble, moves, range.start],
+  );
+  const complete = !!moves.length && phases.at(-1)?.stage === "finish";
+  const markers = useMemo(() => {
+    if (customMarkers) return customMarkers.filter((m) => m.time >= range.start && m.time <= range.end);
+    if (customMoves || !size || !samples.length || complete) return phases;
+    const order = stages(selected);
+    const exact = phases.map((m) => ({ ...m, estimated: true }));
+    const last = exact.at(-1);
+    return [
+      ...exact,
+      ...visibleMarkers(size, samples, range).filter(
+        (m) =>
+          m.time > (moves.at(-1)?.time ?? range.start) && (!last || order.indexOf(m.stage) > order.indexOf(last.stage)),
+      ),
+    ];
+  }, [customMarkers, phases, complete, selected, moves, range, customMoves, size, samples]);
+  const check = useMemo(
+    () =>
+      scramble && size
+        ? rankScrambles(
+            size,
+            [{ moves: scramble, extra: false, number: 0, group: "" }],
+            samples,
+            range.inspection,
+            range.start > range.inspection ? range.start : Math.min(range.end, range.inspection + 15),
+          )[0]
+        : null,
+    [size, scramble, samples, range],
+  );
+  const readable = useMemo(
+    () =>
+      samples.filter((sample) =>
+        sample.faces.some((f) => f.quality >= 0.65 && new Set(f.cells.filter((c) => c >= 0)).size >= Math.min(3, size)),
+      ).length,
+    [samples, size],
+  );
+  const scene = useMemo<Scene>(() => {
+    const ratio = source ? source.width / source.height : 16 / 9;
+    const r = shape === "original" ? ratio : shape === "portrait" ? 9 / 16 : 16 / 9;
+    const width = r >= 1 ? 1280 : Math.max(2, Math.round(640 * r) * 2),
+      height = r < 1 ? 1280 : Math.max(2, Math.round(640 / r) * 2);
+    return {
+      width,
+      height,
+      ratio,
+      fill,
+      zoom,
+      range,
+      model,
+      moves,
+      notes,
+      markers,
+      scan: result,
+      tr,
+      showModel,
+      showPanel,
+      auto: !customMoves && !!size,
+      complete,
+    };
+  }, [
+    source,
+    shape,
+    fill,
+    zoom,
+    range,
+    model,
+    moves,
+    notes,
+    markers,
+    result,
+    tr,
+    showModel,
+    showPanel,
+    customMoves,
+    size,
+    complete,
+  ]);
+  useEffect(() => {
+    if (!["sq1", "minx", "pyram", "clock"].includes(selected)) return;
+    let disposed = false,
+      instance: Renderer;
+    void import("../Wca/Summary/threePuzzle")
+      .then(({ createPuzzleRenderer }) => {
+        if (!disposed) {
+          instance = createPuzzleRenderer();
+          setRenderer(instance);
+        }
+      })
+      .catch(() => {
+        if (!disposed) setRenderer(undefined);
+      });
+    return () => {
+      disposed = true;
+      instance?.dispose();
+      setRenderer(undefined);
+    };
+  }, [selected]);
+  useEffect(
+    () => () => {
+      if (source) URL.revokeObjectURL(source.url);
+      exporter.current?.abort();
+    },
+    [source],
+  );
+  useEffect(() => {
+    if (!source) return;
+    const controller = new AbortController();
+    scanning.current = controller;
+    setProgress(0);
+    setError("");
+    scan(source, event ? cubeSize(event) : null, controller.signal, setProgress)
+      .then((data) => {
+        if (!controller.signal.aborted) setResult(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("scan");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setProgress(null);
+      });
+    return () => controller.abort();
+  }, [source, event, restart]);
+  const render = useCallback(() => {
+    const v = video.current,
+      c = canvas.current?.getContext("2d");
+    if (!v || !c || v.seeking || v.readyState < 2) return;
+    paint(c, points ? { ...scene, showPanel: false } : scene, v.currentTime, renderer, (x, y, w, h) =>
+      c.drawImage(v, x, y, w, h),
+    );
+    if (guide || points) drawGuide(c, scene, v.currentTime, points);
+  }, [scene, guide, points, renderer]);
+  useEffect(() => {
+    let id = 0;
+    function frame() {
+      render();
+      if (playing) {
+        setTime(video.current?.currentTime ?? 0);
+        id = requestAnimationFrame(frame);
+      }
+    }
+    frame();
+    return () => cancelAnimationFrame(id);
+  }, [render, playing]);
+  const seek = useCallback(
+    (value: number) => {
+      const v = video.current;
+      if (!v || !source) return;
+      v.pause();
+      setPoints(null);
+      setTime((v.currentTime = Math.min(source.duration, Math.max(0, value))));
+    },
+    [source],
+  );
+  function toggle() {
+    const v = video.current;
+    if (!v || !source) return;
+    setPoints(null);
+    if (v.paused) {
+      v.playbackRate = speed;
+      void v.play().catch(() => setError("play"));
+    } else v.pause();
+  }
+  function reset() {
+    setConfirmed(undefined);
+    setMoves(null);
+    setMarkers(null);
+    setError("");
+  }
+  function open(file?: File) {
+    const v = video.current;
+    if (!file || !v || exporting !== null) return;
+    scanning.current?.abort();
+    setProgress(null);
+    setSource(undefined);
+    setTime(0);
+    setPlaying(false);
+    setResult(undefined);
+    setRange(null);
+    setPoints(null);
+    setNotes([]);
+    setMoves(null);
+    setMarkers(null);
+    setError("");
+    if (!event || source) reset();
+    v.pause();
+    const url = URL.createObjectURL(file);
+    v.onloadedmetadata = () => {
+      if (!Number.isFinite(v.duration) || v.duration <= 0 || !v.videoWidth) {
+        URL.revokeObjectURL(url);
+        setError("play");
+        return;
+      }
+      setSource({ file, url, duration: v.duration, width: v.videoWidth, height: v.videoHeight });
+      // Seek into the first frame so paused video surfaces are decoded on load.
+      v.currentTime = Math.min(0.001, v.duration / 2);
+    };
+    v.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError("play");
+    };
+    v.src = url;
+    v.load();
+  }
+  function confirm(moves: string, name: string) {
+    try {
+      const cleaned = moves.replace(/[’′]/g, "'").trim();
+      prepareModel(selected, cleaned, []);
+      reset();
+      setConfirmed({ moves: cleaned, name });
+    } catch {
+      setError("scramble");
+    }
+  }
+  function markCorner(clientX: number, clientY: number) {
+    if (!points || !canvas.current || !result || !video.current) return;
+    const rect = canvas.current.getBoundingClientRect(),
+      { x, y, w, h } = framing(scene);
+    const p = {
+      x: ((((clientX - rect.left) * scene.width) / rect.width - x) * result.width) / w,
+      y: ((((clientY - rect.top) * scene.height) / rect.height - y) * result.height) / h,
+    };
+    if (p.x < 0 || p.y < 0 || p.x >= result.width || p.y >= result.height) return;
+    const next = [...points, p];
+    if (next.length < 4) {
+      setPoints(next);
+      return;
+    }
+    const frame = document.createElement("canvas");
+    frame.width = result.width;
+    frame.height = result.height;
+    const c = frame.getContext("2d")!;
+    c.drawImage(video.current, 0, 0, frame.width, frame.height);
+    const face = readCorners(c.getImageData(0, 0, frame.width, frame.height), size, next);
+    setPoints(null);
+    setGuide(true);
+    if (face.quality < 0.57) {
+      setError("corner");
+      return;
+    }
+    setError("");
+    setResult({
+      ...result,
+      samples: [...samples.filter((v) => Math.abs(v.time - time) > 0.04), { time, faces: [face] }].sort(byTime),
+    });
+  }
+  const changeMoves = useCallback(
+    (next: TimedMove[] | null) => {
+      try {
+        if (next) prepareModel(selected, scramble, next);
+        setMoves(next);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [selected, scramble],
+  );
+  function changeRange(next: Range | null) {
+    if (customMoves?.some((m) => !fitsRange(selected, m, next ?? estimated))) {
+      setError("range");
+      return;
+    }
+    setError("");
+    setRange(next);
+  }
+  function saveProject() {
+    const project: Project = {
+      version: 1,
+      event: selected,
+      scramble,
+      range,
+      moves: customMoves,
+      markers: customMarkers ? markers : null,
+      notes,
+      view: { shape, zoom, fill, showModel, showPanel },
+    };
+    download(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), "review.json");
+  }
+  async function loadProject(file?: File) {
+    if (!file || !source) return;
+    try {
+      if (file.size > 2000000) throw Error();
+      const project = readProject(await file.text(), source.duration);
+      if (video.current?.src !== source.url) return;
+      const { view } = project;
+      if (project.event !== event) setResult(undefined);
+      setEvent(project.event);
+      setRange(project.range);
+      setMoves(project.moves);
+      setMarkers(project.markers);
+      setNotes(project.notes);
+      setManual(project.scramble);
+      setConfirmed(project.scramble ? { moves: project.scramble, name: tr("复盘文件", "Saved review") } : undefined);
+      setZoom(view.zoom);
+      setFill(view.fill);
+      setShowModel(view.showModel);
+      setShowPanel(view.showPanel);
+      setShape(view.shape);
+      setError("");
+      seek(project.range.start);
+    } catch {
+      setError("project");
+    }
+  }
+  async function save() {
+    if (!source) return;
+    video.current?.pause();
+    setExporting(0);
+    setError("");
+    const controller = new AbortController();
+    exporter.current = controller;
+    try {
+      await exportVideo(source, scene, renderer, controller.signal, setExporting, keepAudio);
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error && err.message === "audio" ? "audio" : "export");
+    } finally {
+      setExporting(null);
+    }
+  }
+  const errors: Record<string, string> = {
+    audio: tr(
+      "浏览器无法导出此音轨，请取消保留原声后重试。",
+      "Audio export is unavailable. Turn off original audio to retry.",
+    ),
+    project: tr("无法读取复盘文件，请检查文件格式及视频时长。", "Check the review format and video duration."),
+    range: tr("新区间会排除已校正的转动，请先调整记录。", "Edit the moves outside this interval first."),
+    play: tr("浏览器无法播放此文件，请尝试 H.264 MP4。", "Cannot play this file. Try H.264 MP4."),
+    scan: tr("无法自动读取画面，仍可手动标注。", "Frame analysis failed. Manual editing is available."),
+    scramble: tr("打乱无效，请检查项目和转动记号。", "Invalid scramble. Check the event and notation."),
+    corner: tr("无法读出这一面，请重选清晰帧。", "Cannot read this face. Try a clearer frame."),
+    export: tr(
+      "导出失败。请使用支持 WebCodecs 的新版浏览器，或先下载字幕。",
+      "Export failed. Try a WebCodecs browser or download captions.",
+    ),
+  };
+  return (
+    <div className={s.studio}>
+      <header className={s.header}>
+        <div>
+          <h1>{t("shell.route.tool-video-review")}</h1>
+          <p>
+            {tr(
+              "视频保留在本机。仅查询比赛和公开打乱时联网。",
+              "Video stays on your device. Only competition and scramble lookups use the network.",
+            )}
+          </p>
+        </div>
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept="video/*,.mov,.m4v,.mkv"
+          onChange={(e) => {
+            open(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        {source && (
+          <button disabled={exporting !== null} onClick={() => input.current?.click()}>
+            {tr("更换视频", "Replace video")}
+          </button>
+        )}
+      </header>
+      <video
+        className={s.decoder}
+        aria-hidden="true"
+        muted
+        preload="auto"
+        playsInline
+        ref={video}
+        onPlay={() => setPlaying(true)}
+        onPause={() => {
+          setPlaying(false);
+          setTime(video.current?.currentTime ?? 0);
+        }}
+        onSeeked={render}
+        onLoadedData={render}
+      />
+      {error && error !== "scramble" && (
+        <div role="alert" className={s.warning}>
+          {errors[error]}
+        </div>
+      )}
+      <fieldset disabled={exporting !== null} className={s.layout}>
+        <div className={s.left}>
+          <div
+            className={s.player}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              open(e.dataTransfer.files[0]);
+            }}
+          >
+            {!source ? (
+              <div className={s.drop}>
+                <svg
+                  width="78"
+                  height="78"
+                  viewBox="0 0 72 72"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M36 5 64 20 64 52 36 67 8 52 8 20Z M8 20 36 35 64 20M36 35V67M22 28V59M50 28V59M8 36 36 51 64 36M22 12.5 50 27.5M50 12.5 22 27.5" />
+                </svg>
+                <h2>{tr("拖入一段还原视频", "Drop a solve video here")}</h2>
+                <p>
+                  {tr(
+                    "尽量保留观察阶段，让打乱面清晰入镜。",
+                    "Keep the inspection and a clear view of the scrambled faces.",
+                  )}
+                </p>
+                <button className={s.primary} onClick={() => input.current?.click()}>
+                  {tr("选择本地视频", "Choose local video")}
+                </button>
+                <small>MP4 · MOV · WebM</small>
+              </div>
+            ) : (
+              <>
+                <canvas
+                  ref={canvas}
+                  width={scene.width}
+                  height={scene.height}
+                  style={{ cursor: points ? "crosshair" : "pointer" }}
+                  aria-label={tr("复盘画面", "Review preview")}
+                  onClick={(e) => (points ? markCorner(e.clientX, e.clientY) : toggle())}
+                />
+                <div className={s.controls}>
+                  <div className={s.track}>
+                    <input
+                      type="range"
+                      min={0}
+                      max={source.duration}
+                      step={0.001}
+                      value={time}
+                      aria-label={tr("播放进度", "Seek")}
+                      onChange={(e) => seek(e.target.valueAsNumber)}
+                    />
+                    {markers.map((m, i) => (
+                      <i
+                        key={i}
+                        title={stageLabel(m.stage, tr)}
+                        style={{ left: `${(m.time / source.duration) * 100}%` }}
+                      />
+                    ))}
+                  </div>
+                  <div className={s.row}>
+                    <button onClick={toggle}>{playing ? tr("暂停", "Pause") : tr("播放", "Play")}</button>
+                    <button onClick={() => seek(time - 1 / 30)} aria-label={tr("后退 1/30 秒", "Back 1/30 s")}>
+                      −
+                    </button>
+                    <button onClick={() => seek(time + 1 / 30)} aria-label={tr("前进 1/30 秒", "Forward 1/30 s")}>
+                      +
+                    </button>
+                    <b>
+                      {time.toFixed(2)} / {source.duration.toFixed(2)}s
+                    </b>
+                    <select
+                      aria-label={tr("倍速", "Speed")}
+                      value={speed}
+                      onChange={(e) => {
+                        setSpeed(+e.target.value);
+                        video.current!.playbackRate = +e.target.value;
+                      }}
+                    >
+                      {[0.1, 0.25, 0.5, 0.75, 1, 1.5, 2].map((n) => (
+                        <option key={n} value={n}>
+                          {n}×
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+          {source && (
+            <section className={s.card}>
+              <div className={s.row}>
+                <strong>{source.file.name}</strong>
+                <small>
+                  {source.width} × {source.height}
+                </small>
+              </div>
+              {progress !== null ? (
+                <div className={s.row} role="status">
+                  <span>
+                    {tr("分析画面", "Analyzing")} {progress}%
+                  </span>
+                  <progress max={100} value={progress} />
+                  <button
+                    onClick={() => {
+                      scanning.current?.abort();
+                      setProgress(null);
+                    }}
+                  >
+                    {tr("停止", "Stop")}
+                  </button>
+                </div>
+              ) : (
+                <div className={s.row}>
+                  <span role="status">
+                    {result
+                      ? size
+                        ? readable >= 2
+                          ? `${tr("可读帧", "Readable frames")} ${readable} / ${samples.length}`
+                          : tr("可读帧不足，请选四角校正。", "Too few readable frames. Mark four corners.")
+                        : selected
+                          ? tr("异形项目支持手动复盘。", "Manual review for this puzzle.")
+                          : tr("未识别出阶数，请手选项目。", "Size unknown. Choose an event.")
+                      : tr("未分析", "Not analyzed")}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setResult(undefined);
+                      if (!event) reset();
+                      setRestart(restart + 1);
+                    }}
+                  >
+                    {tr("重新分析", "Analyze again")}
+                  </button>
+                </div>
+              )}
+              {!!result && (
+                <div className={s.row}>
+                  <label className={s.toggle}>
+                    <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
+                    {tr("定位框（仅预览）", "Detection guide (preview)")}
+                  </label>
+                  {!!size && (
+                    <button
+                      onClick={() => {
+                        video.current?.pause();
+                        setPoints(points ? null : []);
+                      }}
+                    >
+                      {points ? tr("取消", "Cancel") : tr("手选四角", "Mark four corners")}
+                    </button>
+                  )}
+                  {points && (
+                    <small>
+                      {tr("顺时针点选同一面的四个外角", "Select the four outer corners of one face clockwise")} ·{" "}
+                      {points.length}/4
+                    </small>
+                  )}
+                </div>
+              )}
+              {confirmed && moves.length > 0 && (
+                <strong>
+                  {turnCount(moves)} {tr("步", "moves")} ·{" "}
+                  {complete ? tr("模型已还原", "Solved in simulation") : tr("尚未验证还原", "Solve unverified")}
+                </strong>
+              )}
+              {confirmed && !!size && (
+                <small>
+                  {customMoves
+                    ? tr("正在使用手动校正记录。", "Using edited moves.")
+                    : inferred.length
+                      ? `${tr("推测转动", "Estimated moves")} ${inferred.length} · ${inferred.at(-1)!.time.toFixed(2)}s ${tr("之后请核对跟踪。", "Check tracking beyond this point.")}`
+                      : tr(
+                          "暂未连续跟踪到转动。可见面仅作参考，可在下方补录。",
+                          "No continuous tracking. Check visible faces or enter moves below.",
+                        )}
+                </small>
+              )}
+            </section>
+          )}
+          {source && (
+            <Timeline
+              key={selected + source.url}
+              {...{
+                event: selected,
+                tr,
+                time,
+                range,
+                duration: source.duration,
+                seek,
+                markers,
+                setMarkers,
+                moves,
+                notes,
+                setNotes,
+                confirmed: !!confirmed,
+                auto: !customMoves,
+              }}
+              setRange={changeRange}
+              resetRange={() => changeRange(null)}
+              setMoves={changeMoves}
+            />
+          )}
+        </div>
+        <aside className={s.left}>
+          <section className={s.card}>
+            <h2>{tr("项目与打乱", "Event & scramble")}</h2>
+            <label>
+              {tr("项目", "Event")}
+              <select
+                aria-label={tr("项目", "Event")}
+                value={event}
+                onChange={(e) => {
+                  reset();
+                  setManual("");
+                  setResult(undefined);
+                  setEvent(e.target.value);
+                  setPoints(null);
+                }}
+              >
+                <option value="">
+                  {tr("自动识别阶数", "Detect cube size")}
+                  {!event && selected ? ` · ${CubesCn(selected, locale)}` : ""}
+                </option>
+                {events.map((id) => (
+                  <option key={id} value={id}>
+                    {CubesCn(id, locale)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Competition {...{ tr, event: selected, samples, range, confirm, reset, seek }} />
+            <label>
+              {tr("或手动输入打乱", "Or enter a scramble")}
+              <textarea
+                disabled={!selected}
+                rows={3}
+                placeholder={
+                  selected
+                    ? tr("粘贴完整打乱公式", "Paste a full scramble")
+                    : tr("先导入视频或选择项目", "Load a video or choose an event")
+                }
+                value={manual}
+                onChange={(e) => setManual(e.target.value)}
+              />
+            </label>
+            <button disabled={!selected || !manual.trim()} onClick={() => confirm(manual, tr("手动输入", "Manual"))}>
+              {tr("使用输入的打乱", "Use entered scramble")}
+            </button>
+            {error === "scramble" && <small role="alert">{errors.scramble}</small>}
+            {confirmed && (
+              <div className={s.hint}>
+                <div className={s.row}>
+                  <strong>
+                    {tr("已确认", "Confirmed")} · {confirmed.name}
+                  </strong>
+                  <button onClick={reset}>{tr("清除", "Clear")}</button>
+                </div>
+                {check && (
+                  <small>
+                    {check.score == null
+                      ? tr("尚无画面证据", "No image evidence yet")
+                      : `${tr("可见面匹配", "Visible match")} ${Math.round(check.score * 100)}% · ${check.score < 0.8 ? tr("请复核打乱或观察区间", "Check scramble or inspection interval") : tr("与画面相符", "Consistent with footage")}`}
+                  </small>
+                )}
+                <small>{scramble}</small>
+              </div>
+            )}
+          </section>
+          {source && (
+            <section className={s.card}>
+              <h2>{tr("画面与导出", "Framing & export")}</h2>
+              <div className={s.row}>
+                <select
+                  value={shape}
+                  aria-label={tr("画幅", "Aspect ratio")}
+                  onChange={(e) => setShape(e.target.value)}
+                >
+                  <option value="original">{tr("原比例", "Original")}</option>
+                  <option value="landscape">16:9</option>
+                  <option value="portrait">9:16</option>
+                </select>
+                <select
+                  value={fill ? "fill" : "fit"}
+                  aria-label={tr("取景", "Framing")}
+                  onChange={(e) => setFill(e.target.value === "fill")}
+                >
+                  <option value="fit">{tr("适应", "Fit")}</option>
+                  <option value="fill">{tr("填充", "Fill")}</option>
+                </select>
+              </div>
+              <label>
+                {tr("缩放", "Zoom")} · {Math.round(zoom * 100)}%
+                <input
+                  type="range"
+                  min={1}
+                  max={2}
+                  step={0.01}
+                  value={zoom}
+                  onChange={(e) => setZoom(e.target.valueAsNumber)}
+                />
+              </label>
+              <div className={s.row}>
+                <label className={s.toggle}>
+                  <input type="checkbox" checked={showPanel} onChange={(e) => setShowPanel(e.target.checked)} />
+                  {tr("计时与阶段", "Timer & phases")}
+                </label>
+                <label className={s.toggle}>
+                  <input
+                    type="checkbox"
+                    checked={showModel}
+                    disabled={!showPanel}
+                    onChange={(e) => setShowModel(e.target.checked)}
+                  />
+                  {tr("魔方状态", "Puzzle state")}
+                </label>
+              </div>
+              <label className={s.toggle}>
+                <input type="checkbox" checked={keepAudio} onChange={(e) => setKeepAudio(e.target.checked)} />
+                {tr("导出时保留原声", "Keep original audio on export")}
+              </label>
+              <div className={s.row}>
+                <input
+                  ref={projectInput}
+                  hidden
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    void loadProject(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <button disabled={!selected || progress !== null} onClick={saveProject}>
+                  {tr("保存复盘", "Save review")}
+                </button>
+                <button onClick={() => projectInput.current?.click()}>{tr("载入复盘", "Load review")}</button>
+              </div>
+              <small>
+                {tr(
+                  "复盘文件保存打乱、区间、手动记录、字幕与画幅。先打开原片，再载入 JSON。",
+                  "Save the scramble, timing, edits, captions and framing. Open the original video before loading the JSON file.",
+                )}
+              </small>
+              <button className={s.primary} disabled={progress !== null || !!points} onClick={save}>
+                {tr("导出复盘视频", "Export video")}
+              </button>
+              <button
+                onClick={() =>
+                  download(new Blob([srt(scene, source.duration)], { type: "text/plain;charset=utf-8" }), "review.srt")
+                }
+              >
+                {tr("下载字幕", "Download captions")} · SRT
+              </button>
+              <small>
+                {tr(
+                  "另存带字幕的视频，优先使用 MP4，编码器不可用时使用 WebM。原文件保持不变。",
+                  "Save a new video with captions in MP4, or WebM if required. The source stays intact.",
+                )}
+              </small>
+            </section>
+          )}
+        </aside>
+      </fieldset>
+      {exporting !== null && (
+        <div role="status" className={s.progress}>
+          {tr("正在导出", "Exporting")} · {exporting}% <progress value={exporting} max={100} />{" "}
+          <button onClick={() => exporter.current?.abort()}>{tr("取消", "Cancel")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
