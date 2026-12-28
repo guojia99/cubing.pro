@@ -21,6 +21,7 @@ type Props = {
   setNotes: (notes: Note[]) => void;
   confirmed: boolean;
   auto: boolean;
+  resume?: () => TimedMove[];
 };
 export function Timeline({
   event,
@@ -39,6 +40,7 @@ export function Timeline({
   setNotes,
   confirmed,
   auto,
+  resume,
 }: Props) {
   const options = stages(event);
   const [stage, setStage] = useState<Stage>(options[0]);
@@ -172,6 +174,7 @@ export function Timeline({
         />
         <button disabled={!confirmed || !move.trim()}>{tr("记录转动", "Record move")}</button>
       </form>
+      {resume && <ResumeTracking {...{ resume, moves, setMoves, seek, tr, setInvalid }} />}
       {confirmed && (
         <details>
           <summary>{tr("批量校正转动", "Edit timed moves")}</summary>
@@ -221,6 +224,74 @@ export function Timeline({
     </section>
   );
 }
+
+const ResumeTracking = memo(function ResumeTracking({
+  tr,
+  resume,
+  moves,
+  setMoves,
+  seek,
+  setInvalid,
+}: Pick<Props, "tr" | "moves" | "setMoves" | "seek"> & {
+  resume: () => TimedMove[];
+  setInvalid: (value: boolean) => void;
+}) {
+  const [preview, setPreview] = useState<{ source: typeof resume; turns: TimedMove[]; count: number }>();
+  // Changing the model, time range or sampled frames invalidates this preview.
+  if (!preview || preview.source !== resume)
+    return (
+      <button
+        onClick={() => {
+          const turns = resume();
+          setPreview({ source: resume, turns, count: turns.length ? 1 : 0 });
+          if (turns.length) seek(turns[0].time);
+        }}
+      >
+        {tr("从末步继续识别", "Continue from last move")} · {moves.at(-1)!.time.toFixed(2)}s
+      </button>
+    );
+
+  const { turns, count } = preview;
+  return (
+    <div className={s.hint}>
+      <small role="status">
+        {turns.length
+          ? tr(
+              "点击推测的转动可定位视频并选中到这一步。核对后再追加到校正记录。",
+              "Select a move to seek and include all moves through it. Review before appending.",
+            )
+          : tr(
+              "末步附近没有匹配到连续转动。请核对已有记录，或手动补到下一个清晰画面。",
+              "No continuous match near the last move. Check your edits or add moves up to a clear frame.",
+            )}
+      </small>
+      {!!turns.length && (
+        <div className={s.list}>
+          {turns.map(({ time, move }, i) => (
+            <button
+              key={time}
+              aria-pressed={i < count}
+              onClick={() => {
+                setPreview({ ...preview, count: i + 1 });
+                seek(time);
+              }}
+            >
+              {i < count ? "✓" : "○"} {time.toFixed(2)}s · ≈ {move}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={s.row}>
+        <button onClick={() => setPreview(undefined)}>{tr("取消", "Cancel")}</button>
+        {!!count && (
+          <button className={s.primary} onClick={() => setInvalid(!setMoves([...moves, ...turns.slice(0, count)]))}>
+            {tr(`追加已核对的 ${count} 步`, `Append ${count} reviewed moves`)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
 
 // Keep long move lists out of the per-frame playback updates.
 const Entries = memo(function Entries({

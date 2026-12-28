@@ -100,6 +100,28 @@ try {
     [...subtitles.matchAll(/· ≈ ([RU]2?'?)/g)].map((m) => m[1]).filter((v, i, a) => v !== a[i - 1]),
     ["U", "R", "U'", "R'", "U2", "R", "U"],
   );
+  await page.getByText("批量校正转动", { exact: true }).click();
+  await button("载入当前记录").click();
+  const bulk = page.locator("details textarea");
+  const original = (await bulk.inputValue()).split("\n");
+  await bulk.fill(original.slice(0, 2).join("\n"));
+  await button("应用").click();
+  const resume = page.getByRole("button", { name: /从末步继续识别/ });
+  await resume.click();
+  await button("追加已核对的 1 步").waitFor();
+  assert.match(await text(), /2 步 · 尚未验证还原/);
+  await button("取消").click();
+  await resume.click();
+  await page.getByRole("button", { name: /· ≈ R'$/ }).click();
+  await button("追加已核对的 2 步").click();
+  await button("载入当前记录").click();
+  assert.deepEqual((await bulk.inputValue()).split("\n"), original.slice(0, 4));
+  await resume.click();
+  await page.getByRole("button", { name: /· ≈ U$/ }).click();
+  await button("追加已核对的 3 步").click();
+  await button("载入当前记录").click();
+  assert.deepEqual((await bulk.inputValue()).split("\n"), original);
+  assert.match(await text(), /检查时间轴/);
   await round.selectOption("f");
   await page.getByText("全轮打乱 · 1", { exact: true }).waitFor();
   assert.doesNotMatch(await text(), /已确认 · B 组/);

@@ -6,6 +6,7 @@ import {
   inspectionPose,
   facelets,
   inferMoves,
+  resumeMoves,
   rankScrambles,
   recommendation,
   suggestRange,
@@ -152,6 +153,27 @@ test("recover a sequence from three clear faces and stop on a gap", () => {
   );
   assert.equal(nearest(data, 1.5), undefined);
   assert.equal(nearest(data, 0.6)?.time, 0.55);
+});
+
+test("reacquire an edited position after an occlusion and propose only subsequent moves", () => {
+  const prefix = scramble + " y2 x' D Lw D' x D Rw'";
+  const edited = prepareCube(5, prefix);
+  const state = facelets(edited);
+  const range = { inspection: 0, start: 1, end: 7 };
+  const sample = (time: number, extra: string): Observation => {
+    const grid = facelets(prepareCube(5, prefix + " " + extra));
+    return { time, faces: [0, 1, 2].map((k) => ({ quality: 1, corners: [], cells: grid.slice(k * 25, k * 25 + 25) })) };
+  };
+  const frames = [sample(1, ""), sample(1.4, "L"), sample(4.99, ""), sample(5.2, "F"), sample(5.4, "F Rw'")];
+  assert.deepEqual(resumeMoves(edited, frames, range, 5), [
+    { time: 5.2, move: "F" },
+    { time: 5.4, move: "Rw'" },
+  ]);
+  assert.deepEqual(facelets(edited), state);
+  assert.deepEqual(resumeMoves(edited, frames, range, 2), []);
+  assert.deepEqual(resumeMoves(edited, frames, range, 5.1), []);
+  assert.deepEqual(resumeMoves(edited, frames, { ...range, end: 5.3 }, 5), [{ time: 5.2, move: "F" }]);
+  assert.deepEqual(resumeMoves(edited, frames, range, 7), []);
 });
 
 test("interpolate only short, well-constrained gaps with a unique sequence", () => {

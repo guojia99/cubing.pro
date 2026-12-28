@@ -231,29 +231,44 @@ function shortSequence(n: number, state: number[], faces: Face[], views: number[
 }
 
 export function inferMoves(n: number, scramble: string, samples: Observation[], range: Range) {
+  if (!n || !scramble || !samples.length) return [];
+  return track(prepareCube(n, scramble), samples, range);
+}
+
+// The edited model includes the scramble, any inspection rotations, and all
+// accepted moves. Reacquire it near the last edit before proposing new turns.
+export function resumeMoves(model: Cube, samples: Observation[], range: Range, lastTime: number) {
+  if (lastTime < range.inspection || lastTime >= range.end) return [];
+  return track(model, samples, range, lastTime);
+}
+
+function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?: number) {
   const moves: TimedMove[] = [];
-  if (!n || !scramble || !samples.length) return moves;
+  const n = initial.size;
   const views = orientations(n),
     turns = turnTable(n);
-  const initial = prepareCube(n, scramble);
+  const start = Math.max(range.start, resumeFrom ?? range.start);
+  // Allow for a small difference between the annotated time and the nearest
+  // decoded frame. Never append a move at or before the last recorded time.
+  const from = resumeFrom == null ? range.inspection : Math.max(range.inspection, resumeFrom - 0.025);
   let state = facelets(initial);
-  let last = range.start,
+  let last = start,
     anchored = false;
   for (const sample of samples) {
     if (moves.length + initial.turns.length >= 1500) break;
-    if (sample.time < range.inspection || sample.time > range.end) continue;
+    if (sample.time < from || sample.time > range.end) continue;
+    // A guess after a tracking gap would invalidate every later state.
+    if ((anchored || resumeFrom != null) && sample.time - last > 1.2) break;
     const visible = sample.faces.filter((f) => f.quality >= 0.64 && f.cells.length === n * n);
     if (!visible.length) continue;
     const score = (s: number[]) => visible.reduce((sum, f) => sum + compare(f.cells, s, views), 0) / visible.length;
     const current = score(state);
-    // A guess after a tracking gap would invalidate every later state.
-    if (anchored && sample.time - last > 1.2) break;
     if (current > 1 - Math.min(0.08, 0.4 / n) + 1e-8) {
       anchored = true;
-      last = Math.max(sample.time, range.start);
+      last = Math.max(sample.time, start);
       continue;
     }
-    if (!anchored || sample.time < range.start || sample.time - last < 0.045) continue;
+    if (!anchored || sample.time - last < 0.045) continue;
     const options = turns
       .map(({ move, map }) => {
         const next = map.map((i) => state[i]);

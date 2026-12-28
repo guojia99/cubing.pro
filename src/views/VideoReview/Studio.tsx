@@ -7,7 +7,15 @@ import { Competition } from "./Competition";
 import { Timeline } from "./Timeline";
 import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
 import { scan, download, exportVideo, type Scan, type Source } from "./media";
-import { inferMoves, cubeSize, suggestRange, rankScrambles, type TimedMove, type Range } from "./recognition";
+import {
+  inferMoves,
+  resumeMoves,
+  cubeSize,
+  suggestRange,
+  rankScrambles,
+  type TimedMove,
+  type Range,
+} from "./recognition";
 import {
   stages,
   stageLabel,
@@ -81,6 +89,11 @@ export default function Studio() {
     [model, selected, scramble, moves, range.start],
   );
   const complete = !!moves.length && phases.at(-1)?.stage === "finish";
+  const resume = useMemo(() => {
+    const last = customMoves?.at(-1);
+    if (!last || complete || model?.kind !== "cube" || !samples.length || last.time >= range.end) return;
+    return () => resumeMoves(model, samples, range, last.time);
+  }, [customMoves, complete, model, samples, range]);
   const markers = useMemo(() => {
     if (customMarkers) return customMarkers.filter((m) => m.time >= range.start && m.time <= range.end);
     if (customMoves || !size || !samples.length || complete) return phases;
@@ -665,6 +678,7 @@ export default function Studio() {
                 setNotes,
                 confirmed: !!confirmed,
                 auto: !customMoves,
+                resume,
               }}
               setRange={changeRange}
               resetRange={() => changeRange(null)}
