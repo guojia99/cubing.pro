@@ -90,6 +90,10 @@ try {
   await button("确认打乱").click();
   assert.match(await text(), /已确认 · B 组 · 备用 #1/);
   assert.match(await text(), /推测转动 7 /);
+  const stats = page.getByRole("region", { name: "速拧统计" });
+  assert.match(await stats.innerText(), /仅统计已记录片段/);
+  assert.match(await stats.innerText(), /7 步 ·/);
+  assert.match(await stats.innerText(), /未记录转体/);
   await page.getByPlaceholder("在当前帧添加字幕，持续 3 秒").fill("检查时间轴");
   await button("添加字幕").click();
   const download = page.waitForEvent("download");
@@ -106,6 +110,7 @@ try {
   const original = (await bulk.inputValue()).split("\n");
   await bulk.fill(original.slice(0, 2).join("\n"));
   await button("应用").click();
+  assert.match(await stats.innerText(), /2 步 ·/);
   const resume = page.getByRole("button", { name: /从末步继续识别/ });
   await resume.click();
   await button("追加已核对的 1 步").waitFor();
@@ -119,12 +124,14 @@ try {
   await resume.click();
   await page.getByRole("button", { name: /· ≈ U$/ }).click();
   await button("追加已核对的 3 步").click();
+  assert.match(await stats.innerText(), /7 步 ·/);
   await button("载入当前记录").click();
   assert.deepEqual((await bulk.inputValue()).split("\n"), original);
   assert.match(await text(), /检查时间轴/);
   await round.selectOption("f");
   await page.getByText("全轮打乱 · 1", { exact: true }).waitFor();
   assert.doesNotMatch(await text(), /已确认 · B 组/);
+  assert.equal(await stats.count(), 0);
   assert.deepEqual(queries, [
     ["333", ""],
     ["333", "1"],
@@ -133,6 +140,53 @@ try {
   await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
   await button("使用输入的打乱").click();
   assert.match(await text(), /已确认 · 手动输入/);
+  // A separate solved timeline gives deterministic splits regardless of the video decoder's frame timing.
+  const project = {
+    version: 1,
+    event: "333",
+    scramble: "U R",
+    range: { inspection: 0, start: 0.5, end: 3.5 },
+    moves: [
+      { time: 1.5, move: "R'" },
+      { time: 3, move: "U'" },
+    ],
+    markers: null,
+    notes: [],
+    view: { shape: "original", zoom: 1, fill: false, showModel: true, showPanel: true },
+  };
+  await page.locator("input[type=file][accept*=json]").setInputFiles({
+    name: "stats.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(project)),
+  });
+  await stats.getByText("全程 TPS").waitFor();
+  await button("速拧统计").click();
+  assert.equal(await stats.locator("table").isVisible(), false);
+  await button("速拧统计").click();
+  assert.deepEqual(await stats.locator("tbody strong").allTextContents(), ["1.00", "0.50"]);
+  await button("跳转到PLL").click();
+  assert.equal(await page.getByLabel("播放进度").inputValue(), "1.5");
+  await page.getByLabel("阶段", { exact: true }).selectOption("f2l");
+  await button("标记阶段").click();
+  await button("跳转到F2L").waitFor();
+  await button("自动分段").click();
+  await button("跳转到PLL").waitFor();
+  const stop = page.getByRole("spinbutton", { name: "计时结束" });
+  await stop.fill("4");
+  await stop.blur();
+  assert.deepEqual(await stats.locator("tbody strong").allTextContents(), ["1.00", "0.40"]);
+  await stats.getByText("按步号计算 TPS").click();
+  await stats.getByLabel("起始步号").fill("2");
+  assert.match(await stats.innerText(), /0.67 TPS · 1 步 · 1.50s/);
+  await stats.getByLabel("结束步号").fill("1");
+  assert.equal(await button("定位片段").isDisabled(), true);
+  await stats.getByText(/检查长间隔/).click();
+  await stats.getByLabel("长间隔阈值").selectOption("2");
+  assert.match(await stats.innerText(), /没有达到阈值的间隔/);
+  const csv = page.waitForEvent("download");
+  await button("导出统计 · CSV").click();
+  const data = await readFile(await (await csv).path(), "utf8");
+  assert.match(data, /全程,PLL,否,1.5000,4.0000,2.5000,71.43,2,2,1,0.40,1,0,2,0,/);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   assert.deepEqual(errors, []);

@@ -6,6 +6,7 @@ import { ftoEifDrawElements } from "@/vendor/puzzle-drawing/puzzle-render-core/s
 import type { Scan } from "./media";
 import { inspectionPose, nearest, type Range, type TimedMove } from "./recognition";
 import { stageLabel, type Marker, type Model, type Note, type Translate } from "./stages";
+import { phaseAt, type Analysis } from "./statistics";
 import type { Point } from "./vision";
 
 export type Renderer = ReturnType<typeof createPuzzleRenderer>;
@@ -26,6 +27,7 @@ export type Scene = {
   showPanel: boolean;
   auto: boolean;
   complete: boolean;
+  analysis?: Analysis;
 };
 export function framing(scene: Scene) {
   const { width, height, ratio, fill, zoom } = scene;
@@ -53,7 +55,8 @@ export function atTime(scene: Scene, time: number) {
           ? (marker.estimated ? "≈ " : "") + stageLabel(marker.stage, tr)
           : stageLabel("solve", tr);
   const note = notes.filter((n) => n.time <= time && time < n.time + 3).at(-1)?.text;
-  return { label, elapsed, index, fraction, note, last };
+  const phase = marker?.stage === "finish" ? undefined : phaseAt(scene.analysis, time);
+  return { label, elapsed, index, fraction, note, last, phase };
 }
 
 // The model is sampled by timestamp, so seeking and export share the exact
@@ -70,7 +73,7 @@ export function paint(
   c.fillStyle = "#0a1120";
   c.fillRect(0, 0, width, height);
   draw(x, y, w, h);
-  const { label, elapsed, index, fraction, note } = atTime(scene, time);
+  const { label, elapsed, index, fraction, note, phase } = atTime(scene, time);
   const scale = Math.min(width / 680, height / 720);
   c.save();
   c.scale(scale, scale);
@@ -102,7 +105,13 @@ export function paint(
     const show = scene.showModel && (!!model || !!scan?.size);
     bg(0, 0, show ? 492 : 306, 234);
     text("CUBING PRO", 22, 33, 18, "#78e5ee", 180, 800);
-    text(label, 22, 69, 25, "#fff", 249);
+    text(label, 22, 69, 25, "#fff", phase?.tps != null ? 139 : 249);
+    if (phase?.tps != null) {
+      c.textAlign = "right";
+      const approximate = phase.marker.estimated || (!scene.complete && phase === scene.analysis?.phases.at(-1));
+      text(`${approximate ? "≈ " : ""}${phase.tps.toFixed(2)} TPS`, 276, 68, 20, "#53eef6", 106);
+      c.textAlign = "left";
+    }
     text(elapsed.toFixed(2), 20, 133, 60, "#fff", 246, 750);
     const count = turnCount(moves.slice(0, index));
     const stats = gap

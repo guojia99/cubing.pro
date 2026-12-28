@@ -382,3 +382,129 @@
   opacity: 0;
   pointer-events: none;
 }
+
+.studio button.statsToggle {
+  padding: 0 4px;
+  border-color: transparent;
+  font-weight: inherit;
+}
+.statsBody:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.metrics > div,
+.studio .metrics button {
+  background: var(--wash);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  line-height: 1.55;
+  font-weight: 400;
+}
+.studio .metrics button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.metrics b {
+  font-size: 23px;
+  font-weight: 750;
+}
+.rhythm {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.rhythm b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.splits {
+  width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+}
+.splits th,
+.splits td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.splits thead th {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+.splits th:first-child {
+  text-align: left;
+}
+.splits tr[aria-current="step"] {
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.studio .splits button {
+  background: transparent;
+  text-align: left;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 2px 4px;
+  border-color: transparent;
+}
+.splits strong {
+  color: var(--accent);
+  font-size: 16px;
+}
+.studio .splits small,
+.studio .metrics small {
+  font-weight: 400;
+  font-size: 12px;
+}
+.share {
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
+  margin: 3px 0 0 auto;
+  width: min(100%, 100px);
+}
+.share > div {
+  height: 100%;
+  background: var(--accent);
+}
+.seekRange {
+  align-self: end;
+}
+.moves {
+  max-height: 100px;
+  overflow: auto;
+  word-spacing: 0.2em;
+}
+@media (max-width: 1050px) {
+  .metrics,
+  .rhythm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .splits th,
+  .splits td {
+    padding: 7px 3px;
+  }
+  .studio .splits small {
+    font-size: 11px;
+  }
+  .splits {
+    font-size: 13px;
+  }
+  .metrics > div,
+  .studio .metrics button {
+    padding: 8px;
+  }
+}

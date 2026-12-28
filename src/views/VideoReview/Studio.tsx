@@ -5,6 +5,8 @@ import { useI18n } from "@/contexts/I18nProvider";
 import { CubesCn } from "@/components/CubeIcon/cube";
 import { Competition } from "./Competition";
 import { Timeline } from "./Timeline";
+import { StatsPanel } from "./StatsPanel";
+import { analyzeSolve, phaseAt } from "./statistics";
 import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
 import { scan, download, exportVideo, type Scan, type Source } from "./media";
 import {
@@ -108,6 +110,11 @@ export default function Studio() {
       ),
     ];
   }, [customMarkers, phases, complete, selected, moves, range, customMoves, size, samples]);
+  const auto = !customMoves && !!size;
+  const analysis = useMemo(
+    () => analyzeSolve(moves, markers, range, complete, auto),
+    [moves, markers, range, complete, auto],
+  );
   const check = useMemo(
     () =>
       scramble && size
@@ -148,7 +155,8 @@ export default function Studio() {
       tr,
       showModel,
       showPanel,
-      auto: !customMoves && !!size,
+      auto,
+      analysis,
       complete,
     };
   }, [
@@ -165,8 +173,8 @@ export default function Studio() {
     tr,
     showModel,
     showPanel,
-    customMoves,
-    size,
+    auto,
+    analysis,
     complete,
   ]);
   useEffect(() => {
@@ -244,6 +252,13 @@ export default function Studio() {
       setTime((v.currentTime = Math.min(source.duration, Math.max(0, value))));
     },
     [source],
+  );
+  const seekStat = useCallback(
+    (value: number) => {
+      seek(value);
+      canvas.current?.parentElement?.scrollIntoView({ block: "nearest" });
+    },
+    [seek],
   );
   function toggle() {
     const v = video.current;
@@ -660,6 +675,15 @@ export default function Studio() {
                 </small>
               )}
             </section>
+          )}
+          {source && confirmed && analysis && (
+            <StatsPanel
+              key={selected + source.url + scramble}
+              analysis={analysis}
+              tr={tr}
+              seek={seekStat}
+              active={phaseAt(analysis, time)}
+            />
           )}
           {source && (
             <Timeline
