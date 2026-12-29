@@ -634,7 +634,12 @@ try {
           const saved = await stored(uiKey);
           return saved.scoreVersion === ui.scoreVersion && saved.filters.ergonomics === expected;
         }, 'migrated UI saved');
-        assert.deepEqual(await stored(uiKey), { ...seed, scoreVersion: ui.scoreVersion, filters: { ...seed.filters, ergonomics: expected } });
+        assert.deepEqual(await stored(uiKey), {
+          ...seed,
+          scoreVersion: ui.scoreVersion,
+          filters: { ...seed.filters, ergonomics: expected },
+          sampling: { ...seed.sampling, difficulty: { noPairs: false, minFace: 0, minTcll: 0 } },
+        });
       }
     } finally {
       await migration.close();

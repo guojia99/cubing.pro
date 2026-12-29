@@ -314,7 +314,29 @@ try {
   assert.deepEqual(await stats.locator("tbody strong").allTextContents(), ["1.00", "0.40"]);
   await stats.getByText("按步号计算 TPS").click();
   await stats.getByLabel("起始步号").fill("2");
-  assert.match(await stats.innerText(), /0.67 TPS · 1 步 · 1.50s/);
+  assert.match(await stats.innerText(), /0\.67 TPS · 1 步 · 1\.50秒/);
+  // Change the site language while a split is open, keeping the imported timeline intact.
+  for (const [locale, label, split] of [
+    ["en-US", "Export stats · CSV", "0.67 TPS · 1 turn · 1.50s"],
+    ["ja", "統計を出力 · CSV", "0.67 TPS · 1 手 · 1.50s"],
+    ["yue-Hant-HK", "匯出統計 · CSV", "0.67 TPS · 1 步 · 1.50秒"],
+    ["ko", "통계 내보내기 · CSV", "0.67 TPS · 1회 회전 · 1.50초"],
+    ["fr", "Exporter les statistiques · CSV", "0,67 TPS · 1 mouvement · 1,50s"],
+    ["es", "Exportar estadísticas · CSV", "0,67 TPS · 1 movimiento · 1,50s"],
+    ["zh-CN", "导出统计 · CSV", "0.67 TPS · 1 步 · 1.50秒"],
+  ]) {
+    await page.evaluate((value) => {
+      const key = "cubing_pro_locale";
+      localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+    }, locale);
+    await button(label).waitFor();
+    await page.getByText(split, { exact: true }).waitFor();
+    if (locale === "fr") {
+      assert.match(await text(), /Moyenne de la vidéo source · \d+,\d{2} i\/s/);
+      assert.equal(await page.getByRole("spinbutton", { name: "Start", exact: true }).inputValue(), "0.500");
+    }
+  }
   await stats.getByLabel("结束步号").fill("1");
   assert.equal(await button("定位片段").isDisabled(), true);
   await stats.getByText(/检查长间隔/).click();
@@ -433,11 +455,11 @@ try {
   await round.selectOption("f");
   await page.getByText("合辑中的观察片段 (2)", { exact: true }).click();
   assert.equal(await button("确认打乱").count(), 0);
-  await page.getByRole("button", { name: /A 组 · #3 .* s$/ }).click();
+  await page.getByRole("button", { name: /A 组 · #3 .*\d+\.\d{2}秒$/ }).click();
   await page.getByText("推荐 · A 组 · #3", { exact: true }).waitFor();
   const split = Number(await stop.inputValue());
   assert.ok(split >= 7.5 && split <= 7.8);
-  await page.getByRole("button", { name: /A 组 · #2 .* s$/ }).click();
+  await page.getByRole("button", { name: /A 组 · #2 .*\d+\.\d{2}秒$/ }).click();
   await page.getByText("推荐 · A 组 · #2", { exact: true }).waitFor();
   assert.doesNotMatch(await text(), /已确认 ·/);
   assert.equal(Number(await page.getByRole("spinbutton", { name: "观察起点" }).inputValue()), split);

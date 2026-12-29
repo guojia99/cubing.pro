@@ -5,6 +5,7 @@ import { CloseButton, Dialog, Portal } from "@chakra-ui/react";
 import { useI18n } from "@/contexts/I18nProvider";
 import { SUPPORTED_LOCALES, type Locale } from "@/i18n";
 import type { twoSolverMainZhCN } from "@/i18n/messages/two-solver-main";
+import { DEFAULT_DIFFICULTY, hasDifficulty, MIN_STEPS, readDifficulty, type Difficulty } from "./engine/difficulty";
 import { parseMoves } from "./engine/state";
 import { SCORE_VERSION } from "./engine/ergonomicsScale";
 import { METHODS, DEFAULT_METHODS, DEFAULT_FAMILY_DEPTHS, COLORS, familyOf, type FamilyDepths, type MethodFamily, type MethodId, type SearchOptions, type SearchResult, type Solution } from "./engine/types";
@@ -32,8 +33,8 @@ type Snapshot = Readonly<{ scramble: string; options: SearchOptions; result: Sea
 type Question = PracticeQuestion & Snapshot & { searchOptions: SearchOptions };
 type Filters = { method: string; color: string; base: string; moves: string; ergonomics: string; cancelled: string; regrips: string; text: string; group: string };
 const INITIAL_FILTERS: Filters = { method: "", color: "", base: "", moves: "", ergonomics: "", cancelled: "", regrips: "", text: "", group: "" };
-type Sampling = { special: boolean; method: string; base: string; moves: string; cancelled: number; attempts: number };
-const INITIAL_SAMPLING: Sampling = { special: false, method: "", base: "", moves: "", cancelled: 0, attempts: 20 };
+type Sampling = { difficulty: Difficulty; special: boolean; method: string; base: string; moves: string; cancelled: number; attempts: number };
+const INITIAL_SAMPLING: Sampling = { difficulty: DEFAULT_DIFFICULTY, special: false, method: "", base: "", moves: "", cancelled: 0, attempts: 20 };
 type Display = { timerFont: number; precision: 0 | 1 | 2 | 3; runningDisplay: "live" | "seconds" | "hidden"; focus: boolean; showCube: boolean; cubeSize: 180 | 240; holdMs: 0 | 300 | 550; fullscreen: boolean; showStats: boolean; chartWindow: 20 | 50 | 100 | 200 };
 const INITIAL_DISPLAY: Display = { timerFont: 120, precision: 2, runningDisplay: "live", focus: true, showCube: true, cubeSize: 180, holdMs: 300, fullscreen: true, showStats: true, chartWindow: 50 };
 type ConfigPanel = "search" | "filters" | "practice" | "timer" | "display";
@@ -48,17 +49,19 @@ type MessageValue = { key: MainMessageKey; params?: Record<string, string | numb
 const message = (key: MainMessageKey, params?: Record<string, string | number | MessageValue>): MessageValue => ({ key, params });
 const errorMessage = (error: unknown, fallback: MainMessageKey): MessageValue => error instanceof Error ? { text: error.message } : message(fallback);
 
-type ConditionalSample = { kind: "conditional"; method: string; base: string; moves: string; cancelled: number; attempt: number; attempts: number };
+type HardSample = { kind: "hard"; difficulty: Difficulty };
+type ConditionalSample = { kind: "conditional"; difficulty?: Difficulty; method: string; base: string; moves: string; cancelled: number; attempt: number; attempts: number };
 
 // Migrate only the historical sampling schema, never arbitrary UI or source text.
-function readSampling(value: string): ConditionalSample | "random" | null {
+function readSampling(value: string): ConditionalSample | HardSample | "random" | null {
   if (["random", "随机练习", "Random practice"].includes(value)) return "random";
   const legacy = /^条件抽样：(.+?)；做底深度 (\d+|不限)；总步数上限 (\d+|不限)；消步 ≥ (\d+)；第 (\d+)\/(\d+) 次命中$/.exec(value);
   if (legacy) return { kind: "conditional", method: legacy[1] === "任意所选方法" ? "" : legacy[1], base: legacy[2] === "不限" ? "" : legacy[2], moves: legacy[3] === "不限" ? "" : legacy[3], cancelled: Number(legacy[4]), attempt: Number(legacy[5]), attempts: Number(legacy[6]) };
   try {
     const sample: unknown = JSON.parse(value);
     if (!sample || typeof sample !== "object") return null;
-    const s = sample as Partial<ConditionalSample>;
+    const s = sample as Partial<ConditionalSample> | HardSample;
+    if (s.kind === "hard") return { kind: s.kind, difficulty: readDifficulty(s.difficulty) };
     if (s.kind === "conditional" && typeof s.method === "string" && typeof s.base === "string" && typeof s.moves === "string"
       && [s.cancelled, s.attempt, s.attempts].every(n => typeof n === "number" && Number.isFinite(n) && n >= 0)) return s as ConditionalSample;
   } catch { /* Preserve unrecognized historical source text. */ }
@@ -129,7 +132,10 @@ export default function TwoSolverView() {
     const sample = readSampling(value);
     if (sample === "random") return t("two.main.sampling.random");
     if (!sample) return value;
-    return renderMessage(message("two.main.sampling.conditional", { method: sample.method || message("two.main.anyMethod"), base: sample.base ? Number(sample.base) : message("two.main.unlimited"), moves: sample.moves ? Number(sample.moves) : message("two.main.unlimited"), cancelled: sample.cancelled, attempt: sample.attempt, attempts: sample.attempts }));
+    const { noPairs, minFace, minTcll } = readDifficulty(sample.difficulty);
+    const labels = [noPairs && t("two.main.noPairs"), minFace && `${t("two.main.minFace")} ≥ ${minFace}`, minTcll && `${t("two.main.minTcll")} ≥ ${minTcll}`];
+    if (sample.kind === "conditional") labels.unshift(renderMessage(message("two.main.sampling.conditional", { method: sample.method || message("two.main.anyMethod"), base: sample.base ? Number(sample.base) : message("two.main.unlimited"), moves: sample.moves ? Number(sample.moves) : message("two.main.unlimited"), cancelled: sample.cancelled, attempt: sample.attempt, attempts: sample.attempts })));
+    return labels.filter(Boolean).join(" · ");
   }
   const solver = useTwoSolver();
   const [tab, setTab] = useState<"analysis" | "practice">("analysis");
@@ -263,6 +269,7 @@ export default function TwoSolverView() {
         if (typeof value.inspection === "boolean") setInspection(value.inspection);
         const s = value.sampling;
         if (s && typeof s === "object") setSampling({
+          difficulty: readDifficulty(s.difficulty),
           special: s.special === true,
           method: METHODS.some(m => m.id === s.method) ? s.method! : "",
           base: typeof s.base === "string" && /^[0-6]?$/.test(s.base) ? s.base : "",
@@ -447,7 +454,7 @@ export default function TwoSolverView() {
       for (let attempt = 1; attempt <= attempts; attempt++) {
         if (operation.current !== token) return;
         setStatus(message("two.main.status.sampleGenerate", { kind: message(sample.special ? "two.main.conditional" : "two.main.preparingPractice"), attempt, attempts }));
-        const generated = await solver.generate();
+        const generated = await solver.generate(sample.difficulty);
         if (operation.current !== token) return;
         if (!generated) { setFailed(true); setStatus(null); return; }
         setStatus(message("two.main.status.sampleSearch", { kind: message(sample.special ? "two.main.conditional" : "two.main.preparingPractice"), attempt, attempts }));
@@ -458,8 +465,11 @@ export default function TwoSolverView() {
           // One atomic question snapshot keeps the timer, scramble, and solutions together.
           const id = crypto.randomUUID();
           pendingStartRef.current = start ? id : null;
-          setQuestion({ id, scramble: generated, result, options: snapshotOptions, searchOptions: snapshotOptions,
-            sampling: sample.special ? JSON.stringify({ kind: "conditional", method: sample.method, base: sample.base, moves: sample.moves, cancelled: sample.cancelled, attempt, attempts } satisfies ConditionalSample) : "random" });
+          const { difficulty, method, base, moves, cancelled } = sample;
+          const source = sample.special
+            ? JSON.stringify({ kind: "conditional", method, base, moves, cancelled, attempt, attempts, difficulty } satisfies ConditionalSample)
+            : hasDifficulty(difficulty) ? JSON.stringify({ kind: "hard", difficulty } satisfies HardSample) : "random";
+          setQuestion({ id, scramble: generated, result, options: snapshotOptions, searchOptions: snapshotOptions, sampling: source });
           setRevealed(false);
           setStatus(message("two.main.status.practiceReady"));
           return;
@@ -595,7 +605,13 @@ export default function TwoSolverView() {
   function resetPanel() {
     if (configPanel === "search") setDraftOptions(cloneOptions(INITIAL_OPTIONS));
     if (configPanel === "filters") { setDraftFilters({ ...INITIAL_FILTERS }); setDraftSort("recommended"); }
-    if (configPanel === "practice") { setDraftSampling({ ...INITIAL_SAMPLING }); setDraftDisplay(value => ({ ...value, showCube: INITIAL_DISPLAY.showCube, cubeSize: INITIAL_DISPLAY.cubeSize })); }
+    if (configPanel === "practice") {
+      if (scored) setDraftSampling(value => ({ ...value, difficulty: DEFAULT_DIFFICULTY }));
+      else {
+        setDraftSampling({ ...INITIAL_SAMPLING });
+        setDraftDisplay(value => ({ ...value, showCube: INITIAL_DISPLAY.showCube, cubeSize: INITIAL_DISPLAY.cubeSize }));
+      }
+    }
     if (configPanel === "timer") { setDraftInspection(true); setDraftDisplay(value => ({ ...value, holdMs: INITIAL_DISPLAY.holdMs })); }
     if (configPanel === "display") setDraftDisplay(value => ({ ...INITIAL_DISPLAY, holdMs: value.holdMs, showCube: value.showCube, cubeSize: value.cubeSize }));
   }
@@ -631,7 +647,7 @@ export default function TwoSolverView() {
     : timer.phase === "stopped" && last ? formatTime(adjustedTime(last), display.precision)
     : formatTime(timer.clock, timer.phase === "running" && display.runningDisplay === "seconds" ? 0 : display.precision);
 
-  return <main className={`${styles.workbench} ${practiceFullscreen ? styles.practiceFullscreen : ""} ${focusTiming ? styles.focusTiming : ""}`} data-settings-open={settingsOpen} data-scored-practice={tab === "practice" && scored} style={{ "--timer-font": `${display.timerFont}px` } as CSSProperties}>
+  return <main className={`${styles.workbench} ${practiceFullscreen ? styles.practiceFullscreen : ""} ${focusTiming ? styles.focusTiming : ""}`} data-hide-mobile-nav={practiceFullscreen || timer.isTiming} data-settings-open={settingsOpen} data-scored-practice={tab === "practice" && scored} style={{ "--timer-font": `${display.timerFont}px` } as CSSProperties}>
     <header className={styles.toolbar}>
       <h1>{t("two.main.title")}</h1>
       <div className={styles.tabs} role="tablist" aria-label={t("two.main.mode")}>
@@ -647,7 +663,8 @@ export default function TwoSolverView() {
         {!timer.isTiming && <TrainingSwitch to="one-look" tab={returnTab} />}
         {tab === "practice" && <button type="button" className={styles.textButton} disabled={timer.isTiming} onClick={() => setDisplay(value => ({ ...value, fullscreen: !value.fullscreen }))}>{practiceFullscreen ? t("two.main.exitFocus") : t("two.main.enterFocus")}</button>}
         <button ref={configButton} type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "analysis"} onClick={() => openSettings()}>{tab === "practice" ? t("two.main.solutionSettings") : t("two.main.analysisSettings")}</button>
-        {timed && <><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "practice"} onClick={() => openSettings("practice")}>{t("two.main.practiceSettings")}</button><button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "timer"} onClick={() => openSettings("timer")}>{t("two.main.timingSettings")}</button></>}
+        {tab === "practice" && <button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "practice"} onClick={() => openSettings("practice")}>{t("two.main.practiceSettings")}</button>}
+        {timed && <button type="button" className={styles.configButton} disabled={controlsLocked} aria-haspopup="dialog" aria-expanded={settingsOpen && configKind === "timer"} onClick={() => openSettings("timer")}>{t("two.main.timingSettings")}</button>}
       </div>
     </header>
 
@@ -663,7 +680,7 @@ export default function TwoSolverView() {
           }}>{t(value ? "two.score.title" : "two.main.timedPractice")}</button>)}
       </div>}
       <div style={{ display: tab === "practice" && scored ? "block" : "none" }}>
-        <ScoredPractice options={options} settingsOpen={settingsOpen} active={tab === "practice" && scored} />
+        <ScoredPractice difficulty={sampling.difficulty} options={options} settingsOpen={settingsOpen} active={tab === "practice" && scored} />
       </div>
       {(tab !== "practice" || !scored) && <>
       <div className={styles.practiceScramble} data-sticky-scramble aria-label={tab === "analysis" ? t("two.main.currentScramble") : reviewSnapshot ? t("two.main.reviewScramble") : t("two.main.currentPracticeScramble")}><span className={styles.small}>{tab === "practice" && reviewSnapshot ? t("two.main.reviewing") : t("two.main.currentScramble")}</span><code>{tab === "analysis" ? scramble.trim() || t("two.main.waitingScramble") : practiceScramble || (pending ? t("two.main.preparingScramble") : t("two.main.waitingPractice"))}</code></div>
@@ -777,6 +794,27 @@ export default function TwoSolverView() {
             </fieldset>}
 
             {configPanel === "practice" && <fieldset className={styles.fieldset} disabled={timer.isTiming}>
+              <legend>{t("two.main.difficulty")}</legend>
+              <p className={styles.configIntro}>{t("two.main.difficultyHint")}</p>
+              <label className={styles.checkbox}>
+                <input type="checkbox" checked={draftSampling.difficulty.noPairs} onChange={event => {
+                  const noPairs = event.target.checked;
+                  setDraftSampling(value => ({ ...value, difficulty: { ...value.difficulty, noPairs } }));
+                }} />
+                {t("two.main.noPairs")}
+              </label>
+              <div className={styles.configGrid}>
+                {(["minFace", "minTcll"] as const).map(key => <Field key={key} label={t(`two.main.${key}`)}>
+                  <select value={draftSampling.difficulty[key]} onChange={event => {
+                    const steps = Number(event.target.value);
+                    setDraftSampling(value => ({ ...value, difficulty: { ...value.difficulty, [key]: steps } }));
+                  }}>
+                    {MIN_STEPS.map(n => <option key={n} value={n}>{n ? `≥ ${number.format(n)}` : t("two.main.unlimited")}</option>)}
+                  </select>
+                </Field>)}
+              </div>
+            </fieldset>}
+            {configPanel === "practice" && timed && <fieldset className={styles.fieldset} disabled={timer.isTiming}>
               <legend>{t("two.main.questionPreview")}</legend><p className={styles.configIntro}>{t("two.main.practiceIntro")}</p>
               <label className={styles.checkbox}><input type="checkbox" checked={draftSampling.special} onChange={event => setDraftSampling(value => ({ ...value, special: event.target.checked }))} />{t("two.main.sampleByCondition")}</label>
               <p className={styles.configHint}>{t("two.main.sampleHint")}</p>

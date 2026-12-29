@@ -45,7 +45,7 @@ export function Example() {
 
 1. 在 [grid.mjs](../../../scripts/icons/grid.mjs) 维护绘图库、色板和分类。常用入口与练习图标在 `home.mjs`，比赛项目在 `events.mjs`，其他图形按功能放在 `business.mjs`、`ui.mjs` 和 `more.mjs`。新增图标应使用稳定、唯一的小写 ID，避免使已有链接和清单失效。
 2. 在 `compact.mjs` 补小尺寸稿。新增主入口和 WCA 项目时，生成脚本会校验小图。新增分类时同步更新 `gallery.js` 的侧栏顺序、代表图标和颜色。
-3. 在 [map.mjs](../../../scripts/icons/map.mjs) 维护路由、菜单、旧图标与特殊使用位置。`scan.mjs` 读取路由表、导航配置、CubeIcon CSS、WCA 顺序，以及 `src/` 中 `react-icons` 和 `@ant-design/icons` 的具名导入。扫描基于当前项目的书写格式，动态生成的图标、内联图形或新导入方式需人工复核。
+3. 在 [map.mjs](../../../scripts/icons/map.mjs) 维护路由、菜单、旧图标与特殊使用位置。`scan.mjs` 在同步时通过 `tsx` 加载 `APP_ROUTES`，递归读取 `MAIN_NAV` 中的实际链接和翻译键，覆盖按路由生成的练习及绘图菜单。脚本还会扫描 CubeIcon CSS、WCA 顺序，以及 `src/` 中 `react-icons` 和 `@ant-design/icons` 的具名导入。动态生成的图标、内联图形或新导入方式需人工复核。
 4. 网页结构、样式和交互分别在 `template.html`、`style.css`、`gallery.js`。`brand/` 的两份 SVG 使用 `--cp-c`、`--cp-u`、`--cp-b`、`--cp-i`、`--cp-n`、`--cp-g` 控制独立字母。浏览器图标单独使用 `favicon.ico`。
 5. 更新后保留源码和生成的 `public/icons/index.html`、`src/components/PixelIcon/pixel-data.ts`，按需更新 `scripts/icons/usage.json`。不要手动编辑生成文件。
 

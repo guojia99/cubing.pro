@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import navigation from "../../src/lib/navigation.ts";
 import pixel from "../../src/components/PixelIcon/index.tsx";
 
 const { PixelIcon, EventIcon, eventIcon, eventIds, routeIds } = pixel;
@@ -59,8 +60,24 @@ test("事件编号、兼容别名和路由均指向图库中的图标", () => {
   for (const { id, icon } of data.routes) assert.equal(routeIds[id], icon);
 });
 
+test("工具菜单中的练习和绘图入口均保留翻译键并使用对应路由图标", () => {
+  const links = data.menuLinks.filter(({ path }) => /^\/(tools|draw-tools)\//.test(path));
+  assert.deepEqual(
+    links,
+    [...navigation.PRACTICE_TOOLS, ...navigation.DRAW_TOOLS].map(({ labelKey, href, toolId }) => ({
+      key: labelKey,
+      path: href,
+      icon: routeIds[toolId],
+    })),
+  );
+});
+
 test("装饰、可访问名称和手动网格选项", () => {
   assert.match(render(PixelIcon, { name: "home" }), /aria-hidden="true"/);
+  const message = render(PixelIcon, { name: "message" });
+  assert.match(message, /aria-hidden="true"/);
+  assert.doesNotMatch(message, /我的评论/);
+  assert.match(render(PixelIcon, { name: "message", label: "Mes commentaires" }), /aria-label="Mes commentaires"/);
   assert.match(
     render(PixelIcon, { name: "home", label: "首页", compact: true }),
     /viewBox="0 0 16 16".*role="img" aria-label="首页"/,

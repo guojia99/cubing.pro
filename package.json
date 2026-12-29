@@ -35,6 +35,7 @@
     "test:f2l-solver:browser": "node src/views/F2LSolver/solver.browser.test.mjs",
     "two-solver:prepare": "node scripts/prepare-two-scrambler.mjs",
     "test:two-solver:browser": "node src/views/TwoSolver/twoSolver.workbench.browser.test.mjs",
+    "test:two-solver:difficulty": "node src/views/TwoSolver/twoSolver.difficulty.browser.test.mjs",
     "test:two-solver:practice": "node src/views/TwoSolver/twoSolver.practice.browser.test.mjs",
     "test:two-solver:i18n": "node src/views/TwoSolver/twoSolver.i18n.browser.test.mjs",
     "test:two-solver:formula": "node src/views/TwoSolver/twoSolver.formula.browser.test.mjs",

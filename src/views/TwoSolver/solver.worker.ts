@@ -1,23 +1,33 @@
 /// <reference lib="webworker" />
-import { getModel } from "./engine/state";
+import { getModel, parseMoves, SOLVED } from "./engine/state";
 import { buildLibrary, type Library } from "./engine/library";
 import { isCompetitionDistance, search, validateOptions } from "./engine/search";
 import type { MethodData, MethodId, SearchOptions } from "./engine/types";
 import { toRufScramble } from "./engine/scramble";
+import { createDifficultyCheck, sampleState, type Difficulty } from "./engine/difficulty";
 
+let checkDifficulty: ReturnType<typeof createDifficultyCheck> | undefined;
 const datasets = new Map<MethodId, MethodData>();
 let activeLibrary: { key: string; library: Library } | undefined;
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 worker.onmessage = async (event: MessageEvent<{
-  id: number; type: "solve" | "validate" | "scramble"; scramble: string; options?: SearchOptions; baseUrl: string;
+  id: number; type: "solve" | "validate" | "scramble" | "sample"; difficulty?: Difficulty; scramble: string; options?: SearchOptions; baseUrl: string;
 }>) => {
-  const { id, type, scramble, options, baseUrl } = event.data;
+  const { id, type, scramble, options, baseUrl, difficulty } = event.data;
   const progress = (text: string) => worker.postMessage({ id, type: "progress", text });
   try {
     const model = await getModel();
+    if (type === "sample" && difficulty) {
+      const check = checkDifficulty ??= createDifficultyCheck(model);
+      const state = sampleState(candidate => check(candidate, difficulty) && isCompetitionDistance(model, candidate));
+      worker.postMessage({ id, type: "result", result: state });
+      return;
+    }
     if (type === "scramble") {
       const normalized = toRufScramble(model, scramble);
-      worker.postMessage({ id, type: "result", result: isCompetitionDistance(model, normalized) ? normalized : null });
+      const state = model.applySequence(SOLVED, parseMoves(normalized));
+      const valid = isCompetitionDistance(model, state) && (!difficulty || (checkDifficulty ??= createDifficultyCheck(model))(state, difficulty));
+      worker.postMessage({ id, type: "result", result: valid ? normalized : null });
       return;
     }
     if (type === "validate") {

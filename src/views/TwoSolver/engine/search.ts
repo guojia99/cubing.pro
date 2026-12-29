@@ -160,7 +160,7 @@ export async function search(model: CubeModel, library: Library, scramble: strin
 
 let shortStates: Set<number> | undefined;
 /** Reject states solvable in <=3 HTM, including all global orientations. */
-export function isCompetitionDistance(model: CubeModel, scramble: string): boolean {
+export function isCompetitionDistance(model: CubeModel, scramble: string | State): boolean {
   if (!shortStates) {
     shortStates = new Set([model.key(SOLVED)]);
     const moves = [..."RUF"].flatMap(f => [1, 2, 3].map(n => token(f, n)));
@@ -174,5 +174,6 @@ export function isCompetitionDistance(model: CubeModel, scramble: string): boole
       frontier = next;
     }
   }
-  return !shortStates.has(model.key(model.applySequence(SOLVED, parseMoves(scramble))));
+  const state = typeof scramble === "string" ? model.applySequence(SOLVED, parseMoves(scramble)) : scramble;
+  return !shortStates.has(model.key(state));
 }

@@ -19,6 +19,8 @@ import { useEffect, useRef, useState } from "react";
 import { LuCheck, LuChevronDown, LuMenu, LuX } from "react-icons/lu";
 
 import { LanguageSelect } from "@/components/i18n/LanguageSelect";
+import { dockGroups, MobileDock } from "./MobileDock";
+import { ToolIcon } from "./ToolIcon";
 import { BrandLogo } from "@/components/layout/BrandLogo";
 import { HeaderUserActions } from "@/components/layout/HeaderUserActions";
 import { NAV_FONT_SIZE, navMenuContentProps, navMenuItemProps } from "@/components/layout/navStyles";
@@ -64,7 +66,8 @@ function NavDropdownItems({ items, pathname }: { items: NavLinkDef[]; pathname: 
     return (
       <Menu.Item key={item.href} value={item.href} asChild {...navMenuItemProps} bg={active ? "accent.soft" : undefined}>
         <NextLink href={item.href} aria-current={active ? "page" : undefined}>
-          <Text as="span" flex="1">{t(item.labelKey)}</Text>
+          {item.toolId && <ToolIcon id={item.toolId} />}
+          <Text as="span" flex="1">{item.fallbackName ?? t(item.labelKey)}</Text>
           {active ? <LuCheck aria-hidden="true" /> : null}
         </NextLink>
       </Menu.Item>
@@ -152,7 +155,8 @@ function MobileNavLinks({ items, pathname, onClose }: {
     return (
       <Button key={item.href} asChild minH="11" h="auto" py="2.5" px="3" justifyContent="space-between" whiteSpace="normal" textAlign="start" {...navButtonProps(active)}>
         <NextLink href={item.href} aria-current={active ? "page" : undefined} onClick={onClose}>
-          {t(item.labelKey)}
+          {item.toolId && <ToolIcon id={item.toolId} />}
+          <Text as="span" flex="1">{item.fallbackName ?? t(item.labelKey)}</Text>
           {active ? <LuCheck aria-hidden="true" /> : null}
         </NextLink>
       </Button>
@@ -162,7 +166,9 @@ function MobileNavLinks({ items, pathname, onClose }: {
 
 function RouteHeader({ pathname }: { pathname: string }) {
   const [panel, setPanel] = useState<string | null>(null);
-  const mobileOpen = panel === "mobile";
+  const dockGroup = panel?.startsWith("dock-") ? panel.slice(5) : null;
+  const mobileOpen = panel === "mobile" || !!dockGroup;
+  const drawerNav = dockGroup ? dockGroups(dockGroup) : nav;
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const { t } = useI18n();
 
@@ -200,6 +206,7 @@ function RouteHeader({ pathname }: { pathname: string }) {
           </HStack>
         </Flex>
       </Box>
+      <MobileDock pathname={pathname} onMenu={group => setPanel(`dock-${group}`)} />
       <Portal>
         <Drawer.Backdrop bg="blackAlpha.400" backdropFilter="blur(4px)" _motionReduce={{ animation: "none" }} />
         <Drawer.Positioner p={{ base: "2", sm: "3" }}>
@@ -212,12 +219,12 @@ function RouteHeader({ pathname }: { pathname: string }) {
             </Drawer.Header>
             <Drawer.Body p="3" overscrollBehavior="contain">
               <Stack as="nav" aria-label={t("nav.menu")} gap="3">
-                <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="1">
+                {!dockGroup && <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="1">
                   {nav.filter((group) => group.href).map((group) => (
                     <MobileNavLinks key={group.id} items={[group]} pathname={pathname} onClose={() => setPanel(null)} />
                   ))}
-                </Grid>
-                {nav.filter((group) => group.children?.length).map((group) => (
+                </Grid>}
+                {drawerNav.filter((group) => group.children?.length).map((group) => (
                   <Box as="section" key={group.id} aria-labelledby={`mobile-nav-${group.id}`} p="2" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="var(--radius-card, 1rem)">
                     <Text as="h3" id={`mobile-nav-${group.id}`} fontFamily="var(--font-heading, inherit)" fontSize="sm" fontWeight="semibold" color={isNavGroupActive(pathname, group) ? "accent" : "fg"} px="3" pt="2" pb="3">{t(group.labelKey)}</Text>
                     <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="1">

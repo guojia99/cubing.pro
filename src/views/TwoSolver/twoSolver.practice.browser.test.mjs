@@ -599,8 +599,19 @@ try {
   await check('Cancelled generation stays cancelled; rapid tabs leave no stale question or auto retry loop', async () => {
     const old = (await snapshots()).question;
     const rows = await stored(keys.history);
+    // A warm worker can finish before Playwright's next round trip. Click the
+    // live cancel control on mount, while generation is still pending.
+    await main().evaluate(root => {
+      const observer = new MutationObserver(() => {
+        const cancel = root.querySelector('[role="status"] + button');
+        if (cancel?.textContent !== '取消') return;
+        observer.disconnect();
+        cancel.click();
+      });
+      observer.observe(root, { childList: true, subtree: true });
+    });
     await button('下一条').click();
-    await poll(() => button('取消').evaluate(element => { element.click(); return true; }), 'cancel task as soon as it mounts', 2500);
+    await poll(async () => (await main().textContent()).includes('已取消'), 'cancel task as soon as it mounts', 2500);
     await poll(async () => !await busy(), 'cancel settled');
     const starts = await activity();
     await page.waitForTimeout(1200);

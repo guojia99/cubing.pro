@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
+import type { Difficulty } from "./engine/difficulty";
 import { type CubeModel, getModel, parseMoves, type State } from "./engine/state";
 import { COLORS, METHODS, type MethodId, type SearchOptions, type SearchResult } from "./engine/types";
 import {
@@ -92,7 +93,7 @@ function Review({ record, result }: { record: TrainingRecord; result?: SearchRes
   </section>;
 }
 
-export default function ScoredPractice({ options, settingsOpen, active: visible }: { options: SearchOptions; settingsOpen: boolean; active: boolean }) {
+export default function ScoredPractice({ options, settingsOpen, active: visible, difficulty }: { options: SearchOptions; difficulty: Difficulty; settingsOpen: boolean; active: boolean }) {
   const { t, tf, locale } = useI18n();
   const solver = useTwoSolver();
   const [mode, setMode] = useState<TrainingMode>("base");
@@ -152,7 +153,7 @@ export default function ScoredPractice({ options, settingsOpen, active: visible 
       // A random scramble may have no indexed finish at this family's depth.
       for (let i = 0; i < (fixed ? 1 : 4); i++) {
         if (id !== sequence.current) return;
-        const scramble = fixed ?? await solver.generate();
+        const scramble = fixed ?? await solver.generate(difficulty);
         if (!scramble || id !== sequence.current) return;
         snapshot.setupRotation = practiceRotation(model, scramble, color);
         const initial = initialState(model, scramble, snapshot.setupRotation);

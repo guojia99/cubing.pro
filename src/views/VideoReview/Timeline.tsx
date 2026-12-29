@@ -1,4 +1,6 @@
 import { memo, useState } from "react";
+import { useI18n } from "@/contexts/I18nProvider";
+import { reviewFormats } from "./measurements";
 import { stageLabel, stages, type Stage, type Marker, type Note, type Translate } from "./stages";
 import { cubeSize, type Range, type TimedMove } from "./recognition";
 import { byTime, parseMoves } from "./project";
@@ -241,6 +243,7 @@ const ResumeTracking = memo(function ResumeTracking({
   resume: () => TimedMove[];
   setInvalid: (value: boolean) => void;
 }) {
+  const { seconds } = reviewFormats(useI18n().locale);
   const [preview, setPreview] = useState<{ source: typeof resume; turns: TimedMove[]; count: number }>();
   // Changing the model, time range or sampled frames invalidates this preview.
   if (!preview || preview.source !== resume)
@@ -252,7 +255,7 @@ const ResumeTracking = memo(function ResumeTracking({
           if (turns.length) seek(turns[0].time);
         }}
       >
-        {tr("从末步继续识别", "Continue from last move")} · {moves.at(-1)!.time.toFixed(2)}s
+        {tr("从末步继续识别", "Continue from last move")} · {seconds(moves.at(-1)!.time)}
       </button>
     );
 
@@ -281,7 +284,7 @@ const ResumeTracking = memo(function ResumeTracking({
                 seek(time);
               }}
             >
-              {i < count ? "✓" : "○"} {time.toFixed(2)}s · {move}
+              {i < count ? "✓" : "○"} {seconds(time)} · {move}
             </button>
           ))}
         </div>
@@ -313,6 +316,7 @@ const Entries = memo(function Entries({
 }: Pick<Props, "moves" | "markers" | "notes" | "setMoves" | "setNotes" | "setMarkers" | "tr" | "seek" | "auto"> & {
   setInvalid: (value: boolean) => void;
 }) {
+  const { seconds } = reviewFormats(useI18n().locale);
   const entries = [
     ...moves.map((m) => ({
       type: "move",
@@ -340,7 +344,7 @@ const Entries = memo(function Entries({
       {entries.map((item, i) => (
         <div key={i} className={s.row}>
           <button onClick={() => seek(item.time)}>
-            <b>{item.time.toFixed(2)}s</b>
+            <b>{seconds(item.time)}</b>
             <span>{item.text}</span>
             {auto && item.type === "move" && <small>{tr("已核验", "Verified")}</small>}
           </button>

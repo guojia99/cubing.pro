@@ -928,6 +928,7 @@ export const routeIds = {
   "tool-fr": "fr",
   "tool-csp-practice": "csp",
   "tool-pbl-practice": "event-sq1",
+  "tool-video-review": "film",
   "tool-two-solver": "two-solver",
   "tool-two-one-look": "one-look",
   "tool-f2l-solver": "f2l",

@@ -5,6 +5,7 @@ Frontend-only 2x2 solver at `/tools/solver/222/`, accessible from Tools. Default
 ## Runtime
 
 - `engine/state.ts`: bounded notation parser and full eight-corner model, cross-checked against the pinned cubing KPuzzle.
+- `engine/difficulty.ts` filters random timed and scored practice questions before solving. Optional limits apply together across all six colors. Adjacent stickers on a face must differ when enabled. Both shortest single-face and correctly permuted TCLL± distances use HTM with free rotations. A worker samples legal states, then checks the normalized RUF scramble again. Settings default to off and apply to the next random question. Manual input and analysis are unaffected.
 - `engine/structure.ts`: distinct EG, TCLL, LS, CBL, EGLS, TEG and FH spatial predicates. CBL is four target-color corners in the lower layer, not necessarily four stickers facing down. FH requires the two adjacent down-facing target stickers to share a bar. TCLL and TEG distinguish untwisted lower permutation; LS subtype depends on both unfinished-corner orientations; EGLS uses conceptual-insertion permutation.
 - `engine/library.ts`: actual formula inverses, all color frames and AUFs. Prefix `(U2)` executes as U2; rotations are explicit. No imported `scramble` field is treated as a setup. Formula variants are validated separately.
 - `solver.worker.ts`: lazy method data/index cache and bounded search. Cancelling terminates the active worker; subsequent completed searches reuse a warm worker.

@@ -5,6 +5,7 @@ import { before, test } from "node:test";
 import { build } from "esbuild";
 import type { AlgClassDetail } from "../../services/cubing-pro/algs/algs";
 import { parseFormulaDeepLink, resolveFormulaDeepLink } from "../Algs/utils/formulaDeepLink";
+import { getFormulaCaseName } from "../Algs/utils/formulaCaseName";
 import { formulaLibraryLink } from "./formulaLink";
 import type { Library } from "./engine/library";
 import type { CubeModel } from "./engine/state";
@@ -63,7 +64,10 @@ function roundTrip(value: Solution) {
   if (resolved.kind !== "found") throw new Error("Source did not resolve uniquely");
   assert.equal(resolved.item.setName, value.source!.set);
   assert.equal(resolved.item.groupName, value.source!.group);
-  assert.equal(resolved.item.alg.name, value.source!.name);
+  // The library groups numbered variants, but the exact source must survive.
+  assert.equal(resolved.item.alg.name, getFormulaCaseName(value.source!.name));
+  assert.ok((resolved.item.variants ?? [resolved.item]).some(({ alg }) =>
+    alg.name === value.source!.name && alg.algs.includes(value.source!.rawAlg)));
   assert.equal(resolved.item.alg.algs[resolved.libraryIndex], value.source!.rawAlg);
   return { href, url, resolved };
 }

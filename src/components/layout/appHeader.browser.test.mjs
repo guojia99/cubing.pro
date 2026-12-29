@@ -28,7 +28,10 @@ try {
       }));
       localStorage.setItem('cubing.pro.two-solver.ui.v1', JSON.stringify({ version: 1, scramble: 'R U2 F' }));
     }, { theme, locale });
+    await context.route('**/v3/cube-api/**', route => route.fulfill({ json: [] }));
     const page = await context.newPage();
+    const dock = page.locator('[data-mobile-dock]');
+    const toggle = dock.locator('[aria-expanded]');
     const errors = [];
     page.on('console', message => {
       if (message.type() === 'error') errors.push(message.text());
@@ -49,9 +52,37 @@ try {
           return { server: attributes(new DOMParser().parseFromString(html, 'text/html')), client: attributes(document) };
         }, html);
         assert.deepEqual(ids.server.map(node => node.id), expected);
-        assert.deepEqual(ids.client, ids.server, 'SSR and hydrated ID relationships must match');
+        // User actions replace the server-side skeleton once authentication settles.
+        const bell = 'popover:app-header-notifications:trigger';
+        assert.equal(ids.client.filter(node => node.id === bell).length, 1);
+        assert.deepEqual(ids.client.filter(node => node.id !== bell), ids.server, 'SSR and hydrated navigation IDs must match');
         assert.equal(await page.evaluate(ids => ids.every(id => document.querySelectorAll(`[id="${id}"]`).length === 1), expected), true);
         assert.deepEqual(errors, []);
+        assert.equal(await dock.isVisible(), width < 768);
+        if (width < 768) assert.equal(await toggle.getAttribute('aria-expanded'), String(path === '/settings/'));
+      }
+      if (width < 768 && path.startsWith('/tools/')) {
+        await toggle.click();
+        assert.deepEqual(await dock.getByRole('link').evaluateAll(links => links.map(link => link.pathname.replace(/\/$/, ''))), ['/welcome', '/algs']);
+        const menus = dock.locator('button[aria-haspopup="dialog"]');
+        assert.equal(await menus.count(), 3);
+        assert.equal(await menus.first().getAttribute('aria-current'), 'location');
+        const drawer = page.getByRole('dialog');
+        for (const [index, ids] of [['tools'], ['wca'], ['group-competitions', 'more']].entries()) {
+          await menus.nth(index).click();
+          await drawer.waitFor();
+          assert.deepEqual(await drawer.locator('section[aria-labelledby]').evaluateAll(sections =>
+            sections.map(section => section.getAttribute('aria-labelledby'))), ids.map(id => `mobile-nav-${id}`));
+          if (index === 0) {
+            assert.ok(await drawer.getByRole('link').count() >= 14);
+            assert.equal(await drawer.locator('a[aria-current="page"]').count(), 1);
+          }
+          await page.keyboard.press('Escape');
+          await drawer.waitFor({ state: 'hidden' });
+        }
+        await toggle.click();
+        assert.equal(await dock.getByRole('button').count(), 1);
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
       }
     }
 
@@ -69,7 +100,7 @@ try {
       await page.waitForFunction(id => document.getElementById(id)?.getAttribute('aria-expanded') === 'false', id);
     }
     assert.deepEqual(errors, []);
-    console.log(`PASS ${width}px ${theme} ${locale}: SSR IDs, reloads, unique IDs and ${triggers.length} interactive controls`);
+    console.log(`PASS ${width}px ${theme} ${locale}: SSR IDs, reloads, dock, unique IDs and ${triggers.length} interactive controls`);
     await context.close();
   }
 } finally {

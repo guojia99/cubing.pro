@@ -1,6 +1,7 @@
 // Store only the usage index, so the archived library can rebuild without the application.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,16 +30,19 @@ export function scan() {
       imports.push({ file, lib, names });
     }
   }
-  const config = read("config/routes.ts");
-  const routes = Array.from(
-    config.matchAll(/\bid:\s*['"]([^'"]+)['"],\s*name:\s*['"]([^'"]+)['"],\s*pattern:\s*['"]([^'"]+)['"]/g),
-    ([, id, name, path]) => ({ id, name, path }),
-  );
-  assert.equal(routes.length, config.match(/\bid:\s*['"]/g)?.length, "请检查 routes.ts 路由格式");
-  const menuLinks = Array.from(
-    read("lib/navigation.ts").matchAll(/labelKey:\s*['"]([^'"]+)['"],\s*href:\s*['"]([^'"]+)['"]/g),
-    ([, key, path]) => ({ key, path }),
-  );
+  // Only --sync needs the application and tsx. Archived builds use usage.json without dependencies.
+  const { require: loadTS } = createRequire(import.meta.url)("tsx/cjs/api");
+  const { APP_ROUTES } = loadTS("../../src/config/routes.ts", import.meta.url);
+  const { MAIN_NAV } = loadTS("../../src/lib/navigation.ts", import.meta.url);
+  const routes = APP_ROUTES.map(({ id, name, pattern }) => ({ id, name, path: pattern }));
+  const menuLinks = [];
+  function collectLinks(items) {
+    for (const { labelKey, href, children } of items) {
+      if (href) menuLinks.push({ key: labelKey, path: href });
+      if (children) collectLinks(children);
+    }
+  }
+  collectLinks(MAIN_NAV);
   const css = read("components/CubeIcon/cube_icon_map.css").replace(/\/\*.*?\*\//gs, "");
   const codes = Array.from(css.matchAll(/\.cubing-icon\.cubing-icon-([^:\s]+):before/g), (m) => m[1]);
   const eventSource = read("views/Wca/utils/events.ts");

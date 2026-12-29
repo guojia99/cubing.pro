@@ -1,15 +1,31 @@
-export function HomeIllustration({ variant }: { variant: "cube" | "draw" | "competition" }) {
+const gold = "#ffca55", mint = "#42d9b1", sky = "#50c3ee";
+const blue = "#3973da", white = "#f1fcff", coral = "#ff8365";
+
+function Face({ transform, tiles }: { transform: string; tiles: string[] }) {
   return (
-    <svg viewBox="0 0 96 80" fill="none" aria-hidden="true" focusable="false">
-      {variant === "competition" ? <>
-        <path d="M29 14h38v18c0 14-8 23-19 23S29 46 29 32V14Z" fill="var(--accent-soft)" stroke="currentColor" strokeWidth="3" />
-        <path d="M29 20H18v9c0 9 6 14 15 14m34-23h11v9c0 9-6 14-15 14M48 55v12m-14 0h28" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-        <path d="m48 23 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z" fill="currentColor" />
-      </> : <>
-        <path d="m48 7 32 18v34L48 77 16 59V25L48 7Z" fill="var(--accent-soft)" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
-        <path d="m16 25 32 18 32-18M48 43v34M27 19l32 18v34M37 13l32 18v34M27 31v34m10-28v34M16 36l32 18 32-18M16 47l32 18 32-18M27 19l32 18m-22-24 32 18M27 31l32-18m-22 24 32-18" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" opacity=".7" />
-        {variant === "draw" ? <path d="m67 58 16-25 7 5-16 25-10 6 3-11Z" fill="var(--card)" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" /> : null}
-      </>}
+    <g transform={transform}>
+      <rect width="90" height="90" rx="4" fill="#153b56" stroke="#153b56" strokeWidth="3" />
+      {tiles.map((fill, i) => (
+        <rect key={i} x={i % 3 * 30 + 1.5} y={Math.floor(i / 3) * 30 + 1.5} width="27" height="27" rx="4.5" fill={fill} />
+      ))}
+    </g>
+  );
+}
+
+export function HomeIllustration() {
+  return (
+    <svg className="welcome-illustration" viewBox="0 0 360 228" fill="none" aria-hidden="true" focusable="false">
+      <g stroke="currentColor" strokeWidth="1.5">
+        <ellipse cx="180" cy="124" rx="168" ry="66" strokeDasharray="5 7" opacity=".32" transform="rotate(-16 180 124)" />
+        <path d="M28 93h16m-8-8v16m261 41h14m-7-7v14M89 188h10m-5-5v10m176-157h12m-6-6v12" opacity=".7" />
+        <path d="M60 49q24-23 64-27m-11-5 11 5-9 9m185 139q-24 23-64 27m11 5-11-5 9-9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <ellipse cx="180" cy="203" rx="81" ry="10" fill="currentColor" opacity=".1" />
+      <g transform="rotate(-8 180 110)">
+        <Face transform="matrix(1 .5 -1 .5 180 18)" tiles={[gold, gold, white, gold, gold, white, mint, mint, gold]} />
+        <Face transform="matrix(1 .5 0 1 90 63)" tiles={[sky, sky, coral, mint, mint, coral, mint, mint, white]} />
+        <Face transform="matrix(1 -.5 0 1 180 108)" tiles={[gold, blue, blue, blue, blue, blue, blue, sky, sky]} />
+      </g>
     </svg>
   );
 }

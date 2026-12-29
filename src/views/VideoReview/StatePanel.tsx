@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { useI18n } from "@/contexts/I18nProvider";
+import { reviewFormats } from "./measurements";
 import type { Cube } from "../Wca/Summary/cube";
 import { download } from "./media";
 import { unfolded, palette } from "./pose";
@@ -30,6 +32,7 @@ export function StatePanel({
   range: Range;
   samples: Observation[];
 }) {
+  const { preciseSeconds } = reviewFormats(useI18n().locale);
   const { inspection } = range;
   const reference = useMemo(() => {
     if (auto || !moves.length || !samples.length) return;
@@ -42,7 +45,7 @@ export function StatePanel({
   const faces = useMemo(() => unfolded(model, offset + index), [model, offset, index]);
   const label = auto ? tr("视频识别", "Video") : tr("录入解法", "Entered moves");
   const stateLabel = index
-    ? `${index}/${moves.length} · ${moves[index - 1].move} · ${moves[index - 1].time.toFixed(3)}s`
+    ? `${index}/${moves.length} · ${moves[index - 1].move} · ${preciseSeconds(moves[index - 1].time)}`
     : tr("初始打乱", "Initial scramble");
   const match = reference?.matches.get(index);
   function save() {
@@ -98,7 +101,7 @@ export function StatePanel({
           </small>
           {match && (
             <button onClick={() => seek(match.time)}>
-              {tr("查看对应画面", "View matching frame")} · {match.time.toFixed(3)}s · {match.faces} {tr("面", "faces")}{" "}
+              {tr("查看对应画面", "View matching frame")} · {preciseSeconds(match.time)} · {match.faces} {tr("面", "faces")}{" "}
               · {match.stickers} {tr("格", "stickers")}
             </button>
           )}

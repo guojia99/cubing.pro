@@ -4,6 +4,10 @@ type Translations = readonly [string, string, string, string, string, string, st
 
 // Column order: zh-CN, en-US, ja, yue-Hant-HK, ko, fr, es.
 const messages = {
+  "shell.dock.title": ["底部导航", "Bottom navigation", "下部ナビゲーション", "底部導覽", "하단 탐색", "Navigation du bas", "Navegación inferior"],
+  "shell.dock.expand": ["展开底部导航", "Expand bottom navigation", "下部ナビゲーションを開く", "展開底部導覽", "하단 탐색 펼치기", "Développer la navigation du bas", "Expandir navegación inferior"],
+  "shell.dock.collapse": ["收起底部导航", "Collapse bottom navigation", "下部ナビゲーションを閉じる", "收起底部導覽", "하단 탐색 접기", "Réduire la navigation du bas", "Contraer navegación inferior"],
+  "shell.dock.algs": ["公式库", "Algs", "手順", "公式庫", "해법", "Algos", "Algs"],
   "shell.notFound.title": ["找不到页面", "Page not found", "ページが見つかりません", "搵唔到呢個頁面", "페이지를 찾을 수 없습니다", "Page introuvable", "Página no encontrada"],
   "shell.notFound.description": ["页面可能已移动，或尚未开放。回到首页继续探索公式、赛事与工具。", "This page may have moved or is not available yet. Return home to explore algorithms, competitions and tools.", "ページが移動したか、まだ公開されていません。ホームに戻って、手順や大会、ツールをご覧ください。", "頁面可能搬咗，或者仲未開放。返首頁繼續探索公式、比賽同工具。", "페이지가 이동했거나 아직 공개되지 않았습니다. 홈에서 해법, 대회, 도구를 살펴보세요.", "Cette page a peut-être été déplacée ou n’est pas encore disponible. Retrouvez les algorithmes, compétitions et outils à l’accueil.", "Es posible que la página se haya movido o aún no esté disponible. Vuelve al inicio para explorar algoritmos, competiciones y herramientas."],
   "shell.home": ["返回首页", "Back to home", "ホームに戻る", "返首頁", "홈으로 돌아가기", "Retour à l’accueil", "Volver al inicio"],
