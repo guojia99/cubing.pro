@@ -215,10 +215,7 @@ export function Timeline({
         </small>
       )}
       <small>
-        {tr(
-          "≈ 表示根据可见面推测的阶段。点击记录可跳转，拖动进度条后可重新标记。",
-          "≈ indicates an estimated phase. Select an entry to seek, or scrub to set a new marker.",
-        )}
+        {tr("点击记录可跳转，拖动进度条后可重新标记。", "Select an entry to seek, or scrub to set a new marker.")}
       </small>
       <Entries {...{ moves, markers, notes, setMoves, setNotes, setMarkers, tr, seek, auto, setInvalid }} />
     </section>
@@ -257,7 +254,7 @@ const ResumeTracking = memo(function ResumeTracking({
       <small role="status">
         {turns.length
           ? tr(
-              "点击推测的转动可定位视频并选中到这一步。核对后再追加到校正记录。",
+              "点击转动可定位视频并选中到这一步。核对后再追加到校正记录。",
               "Select a move to seek and include all moves through it. Review before appending.",
             )
           : tr(
@@ -276,7 +273,7 @@ const ResumeTracking = memo(function ResumeTracking({
                 seek(time);
               }}
             >
-              {i < count ? "✓" : "○"} {time.toFixed(2)}s · ≈ {move}
+              {i < count ? "✓" : "○"} {time.toFixed(2)}s · {move}
             </button>
           ))}
         </div>
@@ -337,7 +334,7 @@ const Entries = memo(function Entries({
           <button onClick={() => seek(item.time)}>
             <b>{item.time.toFixed(2)}s</b>
             <span>{item.text}</span>
-            {auto && item.type === "move" && <small>{tr("推测", "Estimate")}</small>}
+            {auto && item.type === "move" && <small>{tr("已核验", "Verified")}</small>}
           </button>
           <button aria-label={tr("删除", "Remove") + " " + item.text} onClick={item.remove}>
             ×

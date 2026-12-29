@@ -10,8 +10,7 @@ import { prepareSkewb } from "../Wca/Summary/skewb";
 import { preparePolyhedron, prepareSquare1, normalizeTurns, prepareClock } from "../Wca/Summary/specialPuzzles";
 import type { Puzzle } from "../Wca/Summary/puzzleModel";
 import { polyhedronStages } from "./polyhedra";
-import { cubeSize, facelets, type TimedMove, type Range } from "./recognition";
-import type { Observation } from "./vision";
+import { cubeSize, facelets, type TimedMove } from "./recognition";
 
 export type Translate = (cn: string, en: string) => string;
 export const stageNames = {
@@ -258,52 +257,4 @@ export function modelMarkers(event: string, scramble: string, model: Model, move
   const firstEdges = markers.find((m) => m.stage === "yau3");
   if (firstEdges && !markers.some((m) => m.stage === "centers")) firstEdges.stage = "centers";
   return markers;
-}
-
-// When full tracking drops out, only suggest phase boundaries supported by
-// several visible faces. These are editable hints, never confirmed turns.
-export function visibleMarkers(n: number, samples: Observation[], range: Range): Marker[] {
-  if (n < 3) return [];
-  const seen = new Map<number, number>();
-  const result: Marker[] = [];
-  const votes = new Map<Stage, number[]>();
-  const order = stages(String(n).repeat(3));
-  function vote(stage: Stage, time: number, required = 3) {
-    if (result.length && order.indexOf(stage) <= order.indexOf(result.at(-1)!.stage)) return;
-    const history = (votes.get(stage) || []).filter((t) => time - t < 1.5);
-    if (!history.length || time - history.at(-1)! > 0.07) history.push(time);
-    votes.set(stage, history);
-    if (history.length >= required && history[0] > (result.at(-1)?.time ?? range.start))
-      result.push({ stage, time: history[0], estimated: true });
-  }
-  for (const sample of samples) {
-    if (sample.time <= range.start || sample.time >= range.end) continue;
-    const face = sample.faces[0];
-    if (!face || face.quality < 0.7) continue;
-    const a = face.cells,
-      c = a[Math.floor(n / 2) * n + Math.floor(n / 2)];
-    if (c < 0) continue;
-    const center = a.filter((_, i) => i >= n && i < n * (n - 1) && i % n > 0 && i % n < n - 1);
-    if (!center.every((v) => v === c)) continue;
-    const edges = strips(n, a),
-      aligned = edges.filter((s) => s.every((v) => v === c)).length;
-    if (n > 3) {
-      seen.set(c, (seen.get(c) ?? 0) + 1);
-      const count = [...seen.values()].filter((v) => v >= 2).length;
-      if (count >= 1) vote("centers", sample.time, 3);
-      if (count >= 4 || (count >= 2 && edges.some((s) => s[0] >= 0 && s.every((v) => v === s[0]))))
-        vote("edges", sample.time, 3);
-      if (edges.every((s) => s[0] >= 0 && s.every((v) => v === s[0]))) vote("cross", sample.time, 5);
-    }
-    if (n > 3 && !result.some((m) => m.stage === "cross")) continue;
-    if (aligned === 4) vote("f2l", sample.time);
-    const full = a.every((v) => v === c);
-    if (
-      !full &&
-      [0, 1, 2, 3].some((k) => a.every((v, i) => v === c || [i < n, i >= n * (n - 1), i % n === 0, i % n === n - 1][k]))
-    )
-      vote("oll", sample.time);
-    if (full) vote("pll", sample.time, 2);
-  }
-  return result;
 }

@@ -1,4 +1,5 @@
 import { detect, estimateSize, type Observation, type Pixels } from "./vision";
+import { handMotion } from "./motion";
 import { paint, type Scene, type Renderer } from "./overlay";
 
 export type Scan = { width: number; height: number; samples: Observation[]; size: number };
@@ -93,27 +94,39 @@ export async function scan(
     height = Math.max(1, Math.round(source.height * scale));
   const samples: Observation[] = [];
   if (size === 0) return { size, width, height, samples };
-  const count = Math.min(3600, Math.ceil(source.duration * 12));
+  const count = Math.min(3600, Math.ceil(source.duration * 30));
   const times = Array.from({ length: count }, (_, i) => (i * source.duration) / count);
   const initial: { time: number; pixels: Pixels }[] = [];
+  let previous: Pixels | undefined, prior: Observation | undefined;
+  function record({ pixels, time }: { time: number; pixels: Pixels }, n: number) {
+    const sample = detect(pixels, n, time, prior),
+      before = samples.at(-1);
+    if (previous && before && n) {
+      before.contacts = handMotion(previous, before, pixels, sample, n);
+      before.contactTime = time;
+    }
+    if (sample.faces[0]?.quality >= 0.56) prior = sample;
+    previous = pixels;
+    samples.push(sample);
+  }
   let last = 0;
   for await (const frame of frames(source, times, width, height, signal)) {
     if (size === null) {
       initial.push(frame);
-      if (initial.length < Math.min(25, count)) continue;
-      size = estimateSize(initial.filter((_, i) => i % 3 === 0).map((f) => f.pixels));
-      for (const f of initial) samples.push(detect(f.pixels, size, f.time));
+      if (initial.length < Math.min(60, count)) continue;
+      size = estimateSize(initial.filter((_, i) => i % 7 === 0).map((f) => f.pixels));
+      for (const f of initial) record(f, size);
       initial.length = 0;
       // Retry if the first window only showed a title or an empty mat.
       if (!size) size = null;
-    } else samples.push(detect(frame.pixels, size, frame.time));
+    } else record(frame, size);
     if (performance.now() - last > 70) {
       progress(Math.round((samples.length / count) * 100));
       await new Promise((r) => setTimeout(r, 0));
       last = performance.now();
     }
   }
-  for (const f of initial) samples.push(detect(f.pixels, size ?? 0, f.time));
+  for (const f of initial) record(f, size ?? 0);
   if (!samples.length) throw Error("No readable frames");
   return { width, height, samples, size: size ?? 0 };
 }

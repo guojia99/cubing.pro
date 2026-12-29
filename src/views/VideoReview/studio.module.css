@@ -508,3 +508,41 @@
     padding: 8px;
   }
 }
+.states {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.states > small {
+  display: block;
+  margin-top: 8px;
+}
+.net {
+  display: grid;
+  width: min(100%, 410px);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 16px auto;
+}
+.net > div {
+  position: relative;
+  display: grid;
+  aspect-ratio: 1;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #122133;
+}
+.net span {
+  border-radius: 15%;
+}
+.net b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: 750 11px system-ui;
+  color: white;
+  text-shadow:
+    0 0 2px #00101f,
+    0 0 4px #00101f;
+}

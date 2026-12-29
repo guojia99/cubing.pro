@@ -189,11 +189,10 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek }:
           {best ? (
             <div className={s.hint}>
               <strong>
-                {tr("推荐", "Suggested")} · {name(best.candidate)} · {Math.round(best.score! * 100)}%
+                {tr("推荐", "Suggested")} · {name(best.candidate)}
               </strong>
               <small>
-                {best.frames}{" "}
-                {tr("帧颜色匹配，分数仅反映可见面。", "matching frames. Scores cover visible stickers only.")}
+                {best.frames} {tr("帧与打乱初态一致，请确认。", "frames agree with the initial state. Please confirm.")}
               </small>
               <div className={s.row}>
                 <button onClick={() => seek(best.bestTime!)}>{tr("查看匹配帧", "View frame")}</button>
@@ -208,7 +207,7 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek }:
                 ? tr("异形项目请核对后选择。", "Verify non-cubic scrambles manually.")
                 : !samples.length
                   ? tr("导入视频后自动比对。", "Load a video to compare.")
-                  : tr("画面证据不足或有多个接近的结果，请核对。", "Weak or ambiguous match. Verify before selecting.")}
+                  : tr("无法唯一识别打乱，请核对。", "Weak or ambiguous match. Verify before selecting.")}
             </small>
           )}
           <details>
@@ -216,10 +215,10 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek }:
               {tr("查看全部候选", "Browse candidates")} ({matches.length})
             </summary>
             <div className={s.list}>
-              {matches.map(({ candidate: c, score }, i) => (
+              {matches.map(({ candidate: c, frames }, i) => (
                 <button key={i} onClick={() => confirm(c.moves, name(c))}>
                   <strong>
-                    {name(c)} {score === null ? "" : ` · ${Math.round(score * 100)}%`}
+                    {name(c)} {frames ? ` · ${frames} ${tr("帧", "frames")}` : ""}
                   </strong>
                   <small>{c.moves}</small>
                 </button>

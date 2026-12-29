@@ -54,10 +54,7 @@ export const StatsPanel = memo(function StatsPanel({
         <div className={s.metrics}>
           <div>
             <small>{complete ? tr("全程 TPS", "Overall TPS") : tr("片段 TPS", "Partial TPS")}</small>
-            <b>
-              {auto && total.tps != null && "≈ "}
-              {total.tps?.toFixed(2) ?? "—"}
-            </b>
+            <b>{total.tps?.toFixed(2) ?? "—"}</b>
             <small>
               {total.turns.length} {tr("步", "turns")} · {seconds(total.duration)}
             </small>
@@ -154,7 +151,11 @@ export const StatsPanel = memo(function StatsPanel({
         </table>
         <small>
           {tr("点击阶段、峰值或最长步间隔可定位视频。", "Select a phase, peak or longest gap to seek.")}
-          {auto && tr("自动识别结果为估算，未记录转体。", "Automatic values are estimates. Rotations are not tracked.")}
+          {auto &&
+            tr(
+              "自动识别按采样时间计步，未记录转体。",
+              "Automatic timing uses video samples. Rotations are not tracked.",
+            )}
         </small>
         <StepRange key={total.turns.length} {...{ analysis, tr, seek, threshold }} />
         <details>
@@ -231,7 +232,6 @@ function StepRange({ analysis, tr, seek, threshold }: Props & { threshold: numbe
       {split ? (
         <div className={s.hint}>
           <strong>
-            {analysis.auto && split.tps != null && "≈ "}
             {split.tps?.toFixed(2) ?? "—"} TPS · {split.turns.length} {tr("步", "turns")} · {seconds(split.duration)}
           </strong>
           <small>

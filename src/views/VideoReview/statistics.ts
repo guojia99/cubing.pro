@@ -105,7 +105,10 @@ export function analyzeSolve(
     while (cursor < entries.length && entries[cursor].time <= stop) cursor++;
     const split = measure(entries.slice(from, cursor), marker.time, stop, auto, count + 1, total.turns[count - 1]);
     count += split.turns.length;
-    return { ...split, marker: { ...marker, estimated: !!(auto || marker.estimated || next?.estimated) } };
+    return {
+      ...split,
+      marker: { ...marker, estimated: !!((auto && !complete) || marker.estimated || next?.estimated) },
+    };
   });
   return { total, phases, complete, auto };
 }
@@ -191,7 +194,7 @@ export function statisticsCsv({ total, phases, complete, auto }: Analysis, thres
     "\uFEFF" +
     [
       header,
-      row(tr("合计", "Total"), total, auto),
+      row(tr("合计", "Total"), total, auto && !complete),
       ...phases.map((s) => row(stageLabel(s.marker.stage, tr), s, !!s.marker.estimated)),
     ]
       .map((cells) => cells.join(","))

@@ -1,21 +1,23 @@
+import type { Contact } from "./motion";
 // Coordinates are in analysis pixels. Facelets use the same RUFLDB palette as
 // the site's 3D model. -1 means occluded/unreadable, never a seventh colour.
 export type Pixels = Pick<ImageData, "width" | "height" | "data">;
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
-export type Face = { cells: number[]; corners: Point[]; quality: number };
-export type Observation = { time: number; box?: Box; faces: Face[] };
+export type Face = { cells: number[]; corners: Point[]; quality: number; edge?: number };
+export type Observation = { time: number; box?: Box; faces: Face[]; contacts?: Contact[]; contactTime?: number };
 
 function colour(r: number, g: number, b: number) {
   const hi = Math.max(r, g, b),
     lo = Math.min(r, g, b),
     delta = hi - lo;
-  if (hi > 156 && delta < hi * 0.27 && b >= r * 0.9) return 1;
-  if (hi < 103 || delta < hi * 0.48) return -1;
+  if (hi > 150 && delta < hi * 0.27 && b >= r * 0.94 && g >= r * 0.96) return 1;
+  if (hi < 70 || delta < hi * 0.48) return -1;
   if (hi === b && g < b * 0.82 && r < b * 0.66) return 5;
   if (hi === g && b < 0.78 * g && r < 0.73 * g) return 2;
   if (b < hi * 0.57 && g > 0.76 * hi && r > 0.75 * hi) return 4;
-  if (hi === r && g < 0.42 * r && b < 0.65 * r) return 0;
+  if (hi === r && g < 0.3 * r && b < 0.6 * r) return 0;
+  if (hi === r && g > 0.31 * r && g < 0.6 * r && b < 0.25 * r && g - b > 18) return 3;
   if (hi === r && g < 0.76 * r && b < 0.67 * g && g - b > 32) return 3;
   return -1;
 }
@@ -35,7 +37,11 @@ function segment({ width: w, height: h, data }: Pixels) {
       const r = data[i * 4],
         g = data[i * 4 + 1],
         b = data[i * 4 + 2];
-      if (c >= 0 && c !== 1 && Math.min(r, g, b) < Math.max(r, g, b) * 0.36 && (c !== 3 || r > 215))
+      if (
+        Math.max(r, g, b) >= 103 &&
+        Math.min(r, g, b) < Math.max(r, g, b) * 0.36 &&
+        ((c >= 0 && c !== 1 && (c !== 3 || r > 215)) || (g < 0.42 * r && b < 0.65 * r))
+      )
         mask[Math.floor(y / step) * cols + Math.floor(x / step)]++;
     }
   const threshold = step * step * 0.28;
@@ -71,7 +77,8 @@ function segment({ width: w, height: h, data }: Pixels) {
     for (let y = top * step; y < Math.min(h, (bottom + 1) * step); y += 3) {
       for (let x = left * step; x < Math.min(w, (right + 1) * step); x += 3) {
         const c = colours[y * w + x];
-        if (c >= 0 && c !== 1) seen.add(c);
+        const i = (y * w + x) * 4;
+        if (c >= 0 && c !== 1 && Math.max(data[i], data[i + 1], data[i + 2]) >= 103) seen.add(c);
       }
     }
     const score = count * Math.min(1, seen.size ** 2 / 16);
@@ -162,7 +169,7 @@ function intersect(a: Lines, b: Lines, i: number, j: number): Point {
   return { x: (u * b.y - v * a.y) / det, y: (v * a.x - u * b.x) / det };
 }
 
-function readFace(n: number, w: number, colours: Int8Array, corners: Point[]): Face {
+function readFace(n: number, w: number, colours: Int8Array, corners: Point[], minimum = 5): Face {
   const [a, b, c, d] = corners,
     cells: number[] = [],
     counts = new Uint8Array(6);
@@ -182,22 +189,107 @@ function readFace(n: number, w: number, colours: Int8Array, corners: Point[]): F
       let top = 0;
       for (let k = 1; k < 6; k++) if (counts[k] > counts[top]) top = k;
       const reliable = counts[top] >= 5;
-      cells.push(reliable ? top : -1);
+      cells.push(counts[top] >= minimum ? top : -1);
       if (reliable) quality += (counts[top] / 9) ** 2;
     }
   return { cells, corners, quality: quality / (n * n) };
 }
 
-export function readCorners(frame: Pixels, n: number, corners: Point[]) {
-  return readFace(n, frame.width, segment(frame).colours, corners);
+// Under weak perspective, the projected orthogonal edge vectors u, v, d
+// satisfy uuᵀ + vvᵀ + ddᵀ = s² I. The two signs of d expose opposite edges.
+// Fit one common depth to both neighbours using actual sticker samples. Never
+// paint in a missing colour from the model or fit geometry to a candidate.
+function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[]): Face[] {
+  const anchor = readFace(n, w, colours, corners, 8);
+  if (anchor.quality < 0.49) return [anchor];
+  const [a, b, c, d] = corners;
+  const ux = (b.x - a.x + c.x - d.x) / 2,
+    uy = (b.y - a.y + c.y - d.y) / 2;
+  const vx = (d.x - a.x + c.x - b.x) / 2,
+    vy = (d.y - a.y + c.y - b.y) / 2;
+  const delta = ux * ux + vx * vx - uy * uy - vy * vy,
+    cross = ux * uy + vx * vy;
+  const diff = Math.hypot(delta, 2 * cross);
+  const dx = (cross > 0 ? -1 : 1) * Math.sqrt((diff - delta) / 2),
+    dy = Math.sqrt((diff + delta) / 2);
+  if (diff < (n * 3) ** 2) return [anchor];
+  let best = 0,
+    sides: Face[] = [];
+  for (const sign of [-1, 1])
+    for (const scale of [0.8, 0.9, 1, 1.1])
+      for (const bias of [-0.13, 0, 0.13]) {
+        const x = sign * scale * (dx + bias * dy),
+          y = sign * scale * (dy - bias * dx);
+        const visible: Face[] = [];
+        let score = 0;
+        for (const [edge, p] of corners.entries()) {
+          const q = corners[(edge + 1) % 4];
+          const height = ((q.y - p.y) * x - (q.x - p.x) * y) / Math.hypot(q.x - p.x, q.y - p.y);
+          if (height < n * 3) continue;
+          const side = readFace(n, w, colours, [q, p, { x: p.x + x, y: p.y + y }, { x: q.x + x, y: q.y + y }], 8);
+          const known = side.cells.filter((c) => c >= 0);
+          if (known.length < Math.max(2, Math.ceil(n * n * 0.12)) || !known.some((c) => c !== 1)) continue;
+          // A uniformly coloured wall or sleeve is insufficient geometric evidence.
+          if (new Set(known).size < 2 && known.length < n * n * 0.7) continue;
+          score += known.length + side.quality * n * n - n * n * (Math.abs(scale - 1) * 0.24 + Math.abs(bias) * 0.22);
+          visible.push({ ...side, edge });
+        }
+        if (score > best) {
+          best = score;
+          sides = visible;
+        }
+      }
+  return [anchor, ...sides];
 }
 
-export function detect(frame: Pixels, n: number, time: number): Observation {
+export function readCorners(frame: Pixels, n: number, corners: Point[]) {
+  return neighbourhood(n, frame.width, segment(frame).colours, corners);
+}
+
+// The larger singular value of the projected edges estimates the length
+// of an unforeshortened cube edge, even when the face tilts toward us.
+function extent([a, b, c, d]: Point[]) {
+  const ux = b.x - a.x,
+    uy = b.y - a.y,
+    vx = d.x - a.x,
+    vy = d.y - a.y;
+  const area = Math.abs(ux * vy - uy * vx),
+    norm = ux * ux + uy * uy + vx * vx + vy * vy;
+  const size = Math.sqrt((norm + Math.sqrt(Math.max(0, norm * norm - 4 * area * area))) / 2);
+  return { size, area, x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
+}
+
+// When a hand splits a face into smaller patches, use the last measured
+// scale to search for the full grid. Re-read every colour in this frame.
+function searchWindow(box: Box, time: number, prior?: Observation) {
+  const face = prior?.faces[0];
+  if (
+    !prior ||
+    time <= prior.time ||
+    time - prior.time > 0.25 ||
+    !face ||
+    face.quality < 0.56 ||
+    face.corners.length !== 4
+  )
+    return;
+  const last = extent(face.corners);
+  if (
+    Math.max(box.w, box.h) >= last.size * 1.18 ||
+    Math.hypot(box.x + box.w / 2 - last.x, box.y + box.h / 2 - last.y) >= last.size * 0.92
+  )
+    return;
+  const r = Math.ceil(last.size * 0.79);
+  return { last, window: { x: Math.round(last.x - r), y: Math.round(last.y - r), w: 2 * r, h: 2 * r } };
+}
+
+export function detect(frame: Pixels, n: number, time: number, prior?: Observation): Observation {
   const { box, colours } = segment(frame);
   const faces: Face[] = [];
   if (!box || !n) return { time, box, faces };
-  const lines = gridLines(frame, box, n);
-  const hypotheses: { face: Face; score: number; center: Point }[] = [];
+  const tracking = searchWindow(box, time, prior);
+  const search = tracking?.window ?? box;
+  const lines = gridLines(frame, search, n);
+  const grids: { corners: Point[]; score: number }[] = [];
   for (let i = 0; i < lines.length; i++)
     for (let j = i + 1; j < lines.length; j++) {
       let a = lines[i],
@@ -211,13 +303,22 @@ export function detect(frame: Pixels, n: number, time: number): Observation {
       if (
         corners.some(
           (p) =>
-            p.x < box.x - box.w * 0.23 ||
-            p.x > box.x + box.w * 1.23 ||
-            p.y < box.y - box.h * 0.23 ||
-            p.y > box.y + box.h * 1.23,
+            p.x < search.x - search.w * 0.23 ||
+            p.x > search.x + search.w * 1.23 ||
+            p.y < search.y - search.h * 0.23 ||
+            p.y > search.y + search.h * 1.23,
         )
       )
         continue;
+      let drift = 0;
+      if (tracking) {
+        const current = extent(corners),
+          { last } = tracking;
+        const sizeRatio = current.size / last.size,
+          areaRatio = current.area / last.area;
+        if (sizeRatio < 0.85 || sizeRatio > 1.28 || areaRatio < 0.81) continue;
+        drift = 0.38 * Math.abs(Math.log(sizeRatio)) + 0.3 * Math.abs(Math.log(areaRatio));
+      }
       const face = readFace(n, frame.width, colours, corners);
       if (face.quality < 0.39) continue;
       let transitions = 0;
@@ -226,33 +327,33 @@ export function detect(frame: Pixels, n: number, time: number): Observation {
         if (k % n && arr[k - 1] >= 0 && arr[k - 1] !== v) transitions++;
         if (k >= n && arr[k - n] >= 0 && arr[k - n] !== v) transitions++;
       });
+      // Half-pitch harmonics can put two rows of samples on one sticker.
+      // A cube always has a relatively front-facing face, so prefer balanced
+      // line spacing and break close ties with evidence on both shared edges.
+      const aspect = Math.min(a.pitch, b.pitch) / Math.max(a.pitch, b.pitch);
       const score =
-        face.quality * (0.75 + (0.25 * Math.min(a.score, b.score)) / lines[0].score) + (transitions / (n * n)) * 0.1;
-      hypotheses.push({ face, score, center });
+        face.quality * (0.75 + (0.25 * Math.min(a.score, b.score)) / lines[0].score) +
+        (transitions / (n * n)) * 0.1 -
+        0.17 * (1 - aspect) -
+        drift;
+      grids.push({ score, corners });
     }
-  // A single tile or a sub-grid inside a face is often as saturated as a
-  // second face. Counting it twice can make a valid turn look impossible.
-  const inside = (p: Point, face: Face) =>
-    face.corners.every((a, i, corners) => {
-      const b = corners[(i + 1) % 4];
-      return (b.x - a.x) * (p.y - a.y) >= (b.y - a.y) * (p.x - a.x);
-    });
-  const centers: Point[] = [];
-  for (const h of hypotheses.sort((a, b) => b.score - a.score)) {
-    if (
-      centers.some(
-        (p, i) =>
-          inside(p, h.face) ||
-          inside(h.center, faces[i]) ||
-          Math.hypot(p.x - h.center.x, p.y - h.center.y) < Math.max(box.w, box.h) * 0.37,
-      )
-    )
-      continue;
-    centers.push(h.center);
-    faces.push(h.face);
-    if (faces.length === 3) break;
+  grids.sort((a, b) => b.score - a.score);
+  let best = -Infinity,
+    selected: Face[] = [];
+  for (const { corners, score } of grids.slice(0, 4)) {
+    if (score < grids[0].score - 0.045) break;
+    const group = neighbourhood(n, frame.width, colours, corners);
+    const support = group
+      .slice(1)
+      .reduce((sum, f) => sum + Math.min(0.4, f.cells.filter((c) => c >= 0).length / (n * n)), 0);
+    const combined = score + 0.13 * support;
+    if (combined > best) {
+      selected = group;
+      best = combined;
+    }
   }
-  return { time, box, faces };
+  return { time, box, faces: selected };
 }
 
 // A small high-contrast subset of a large face can look like a 2×2.

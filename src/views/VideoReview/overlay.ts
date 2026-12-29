@@ -1,13 +1,15 @@
 import { turnCount } from "./project";
-import { drawCube, prepareCube } from "../Wca/Summary/cube";
+import { drawCube } from "../Wca/Summary/cube";
 import { drawSkewb } from "../Wca/Summary/skewb";
 import type { createPuzzleRenderer } from "../Wca/Summary/threePuzzle";
 import { ftoEifDrawElements } from "@/vendor/puzzle-drawing/puzzle-render-core/src/fto-eif-image";
 import type { Scan } from "./media";
-import { inspectionPose, nearest, type Range, type TimedMove } from "./recognition";
+import { nearest, type Range, type TimedMove } from "./recognition";
 import { stageLabel, type Marker, type Model, type Note, type Translate } from "./stages";
 import { phaseAt, type Analysis } from "./statistics";
-import type { Point } from "./vision";
+import { gridPoint } from "./motion";
+import { alignedFaces, palette } from "./pose";
+import type { Point, Face } from "./vision";
 
 export type Renderer = ReturnType<typeof createPuzzleRenderer>;
 export type Scene = {
@@ -28,12 +30,48 @@ export type Scene = {
   auto: boolean;
   complete: boolean;
   analysis?: Analysis;
+  panel?: Point;
 };
 export function framing(scene: Scene) {
   const { width, height, ratio, fill, zoom } = scene;
   const h = (fill ? Math.max : Math.min)(height, width / ratio) * zoom,
     w = h * ratio;
   return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+}
+
+// Keep a single position throughout playback and export. Score all four
+// corners in output coordinates so reframing and portrait crops also work.
+export function panelPosition(scene: Scene) {
+  const { width, height, scan, model, showModel } = scene;
+  const scale = Math.min(width / 680, height / 720);
+  const cardWidth = showModel && (model || scan?.size) ? 492 : 306;
+  const right = width / scale - 26 - cardWidth,
+    bottom = height / scale - 260;
+  const positions = [
+    { x: 26, y: bottom },
+    { x: right, y: bottom },
+    { x: 26, y: 98 },
+    { x: right, y: 98 },
+  ];
+  if (!scan || !scene.showPanel) return positions[0];
+  const { x, y, w, h } = framing(scene);
+  const overlap = positions.map(() => 0);
+  for (const { faces } of scan.samples) {
+    if (!(faces[0]?.quality >= 0.56)) continue;
+    const corners = faces.flatMap((f) => f.corners);
+    const xs = corners.map((p) => (x + (p.x * w) / scan.width) / scale);
+    const ys = corners.map((p) => (y + (p.y * h) / scan.height) / scale);
+    const left = Math.min(...xs),
+      top = Math.min(...ys),
+      right = Math.max(...xs),
+      bottom = Math.max(...ys);
+    for (const [i, p] of positions.entries()) {
+      const dx = Math.min(right, p.x + cardWidth) - Math.max(left, p.x);
+      const dy = Math.min(bottom, p.y + 234) - Math.max(top, p.y);
+      if (dx > 0 && dy > 0) overlap[i] += dx * dy;
+    }
+  }
+  return positions[overlap.indexOf(Math.min(...overlap))];
 }
 
 export function atTime(scene: Scene, time: number) {
@@ -59,6 +97,42 @@ export function atTime(scene: Scene, time: number) {
   return { label, elapsed, index, fraction, note, last, phase };
 }
 
+// Use the observed projection for the miniature, including the orientation
+// of the adjacent faces. It never participates in colour measurement.
+function drawAligned(c: CanvasRenderingContext2D, faces: Face[], n: number, x: number, y: number) {
+  const points = faces.flatMap((f) => f.corners);
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
+  const left = Math.min(...xs),
+    top = Math.min(...ys),
+    w = Math.max(...xs) - left,
+    h = Math.max(...ys) - top;
+  const scale = 166 / Math.max(w, h, 1);
+  c.save();
+  c.translate(x - (w * scale) / 2, y - (h * scale) / 2);
+  c.strokeStyle = "#102035";
+  c.lineWidth = 1;
+  for (const {
+    corners: [a, b, d, e],
+    cells,
+  } of faces) {
+    for (const [i, value] of cells.entries()) {
+      c.beginPath();
+      for (const offset of [0, 1, 2, 3]) {
+        const u = ((i % n) + Number(offset === 1 || offset === 2)) / n,
+          v = (Math.floor(i / n) + Number(offset > 1)) / n;
+        const project = (k: "x" | "y") => ((1 - u) * a[k] + u * b[k]) * (1 - v) + ((1 - u) * e[k] + u * d[k]) * v;
+        c.lineTo((project("x") - left) * scale, (project("y") - top) * scale);
+      }
+      c.closePath();
+      c.fillStyle = palette[value];
+      c.fill();
+      c.stroke();
+    }
+  }
+  c.restore();
+}
+
 // The model is sampled by timestamp, so seeking and export share the exact
 // same move index, note lifetime and animation, including variable-rate video.
 export function paint(
@@ -77,8 +151,7 @@ export function paint(
   const scale = Math.min(width / 680, height / 720);
   c.save();
   c.scale(scale, scale);
-  const sw = width / scale,
-    sh = height / scale;
+  const sw = width / scale;
   function text(s: string, x: number, y: number, size: number, color: string, max: number, weight = 600) {
     c.font = `${weight} ${size}px system-ui, sans-serif`;
     c.fillStyle = color;
@@ -97,11 +170,12 @@ export function paint(
     c.textAlign = "left";
   }
   if (scene.showPanel) {
-    const bottom = sh - 26;
-    c.translate(26, bottom - 234);
+    const panel = scene.panel ?? panelPosition(scene);
+    c.translate(panel.x, panel.y);
     const gap = !!model && !scene.complete && time > (moves.at(-1)?.time ?? scene.range.start) + 0.65;
-    const observed = scan?.size && nearest(scan.samples, time, 0.68)?.faces[0];
-    const live = (gap && scene.auto) || !model;
+    const observed = scan?.size && nearest(scan.samples, time)?.faces;
+    const unavailable = scene.auto && !scene.complete && time > scene.range.start;
+    const live = unavailable || !model;
     const show = scene.showModel && (!!model || !!scan?.size);
     bg(0, 0, show ? 492 : 306, 234);
     text("CUBING PRO", 22, 33, 18, "#78e5ee", 180, 800);
@@ -114,11 +188,13 @@ export function paint(
     }
     text(elapsed.toFixed(2), 20, 133, 60, "#fff", 246, 750);
     const count = turnCount(moves.slice(0, index));
-    const stats = gap
-      ? tr("记录不全 · 待校正", "Incomplete · review")
-      : !moves.length
-        ? tr("待标注转动", "Add moves")
-        : `${scene.auto ? "≈ " : ""}${count} ${tr("步", "moves")}${scene.complete && elapsed > 0.2 ? `  ·  ${(count / elapsed).toFixed(2)} TPS` : ""}`;
+    const stats = unavailable
+      ? tr("无法识别", "Unable to recognize")
+      : gap
+        ? tr("记录不全 · 待校正", "Incomplete · review")
+        : !moves.length
+          ? tr("待标注转动", "Add moves")
+          : `${count} ${tr("步", "moves")}${scene.complete && elapsed > 0.2 ? `  ·  ${(count / elapsed).toFixed(2)} TPS` : ""}`;
     text(stats, 22, 169, 21, "#d1e5f9", 263, 500);
     c.fillStyle = "#43546c";
     c.fillRect(22, 185, 254, 4);
@@ -133,18 +209,9 @@ export function paint(
     if (show) {
       const px = 380,
         py = 116;
-      let caption = scene.auto ? tr("推测转动", "Estimated") : tr("转动记录", "Moves");
-      if (live && observed && scan) {
-        const partial = prepareCube(scan.size, "");
-        for (const tile of partial.states[0]) {
-          const [x, y] = tile.center,
-            n = scan.size;
-          tile.home = tile.home === 2 ? observed.cells[((n - 1 - y) / 2) * n + (x + n - 1) / 2] : -1;
-        }
-        drawCube(c, partial, px, py, 0.62, 0, 0);
-        caption = tr("可见面 · 推测", "Visible face ≈");
-      } else if (live) {
-        caption = tr("可见面不清晰", "No clear face");
+      let caption = scene.auto ? tr("已核验", "Verified") : tr("录入解法", "Entered moves");
+      if (live) {
+        caption = model ? tr("无法识别", "Unrecognized") : tr("待确认打乱", "Choose scramble");
         c.textAlign = "center";
         text("—", px, py, 38, "#8195b0", 150);
         c.textAlign = "left";
@@ -160,19 +227,21 @@ export function paint(
         caption = "FTO";
       } else if (model) {
         const progress = (moves.length - index - fraction) / Math.max(1, model.turns.length);
-        const pose =
-          model.kind === "cube" &&
-          observed &&
-          time >= scene.range.inspection &&
-          time < scene.range.start &&
-          !index &&
-          !fraction
-            ? inspectionPose(model, model.turns.length - moves.length, observed)
+        const aligned =
+          model.kind === "cube" && observed && time >= scene.range.inspection && !gap
+            ? alignedFaces(model, model.turns.length - moves.length + index, observed)
             : undefined;
-        if (model.kind === "cube") drawCube(c, pose ?? model, px, py, 0.62, progress, 0);
-        else if (model.kind === "skewb") drawSkewb(c, model, px, py, 0.62, progress, 0);
+        if (model.kind === "cube") {
+          if (aligned) drawAligned(c, aligned, model.size, px, py);
+          else drawCube(c, model, px, py, 0.62, progress, 0);
+        } else if (model.kind === "skewb") drawSkewb(c, model, px, py, 0.62, progress, 0);
         else if (!renderer?.draw(c, model, px, py, 0.65, progress, 0)) caption = tr("需要 WebGL 2", "WebGL 2 required");
-        if (pose) caption = tr("观察朝向 · 推测", "View estimate");
+        if (aligned)
+          caption = !index
+            ? tr("初态已校准", "Calibrated")
+            : scene.auto
+              ? tr("已核验 · 对齐画面", "Verified · Aligned")
+              : tr("录入解法 · 对齐画面", "Entered · Aligned");
         else if (!index && !fraction) caption = tr("初始打乱", "Scramble");
         else if (gap) caption = tr("上次记录", "Last recorded");
       }
@@ -189,7 +258,11 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: numbe
   const { x, y, w, h } = framing(scene),
     { width, height, samples } = scene.scan;
   const sample = nearest(samples, time);
-  const faces = points ? [points] : (sample?.faces.filter((f) => f.quality >= 0.57).map((f) => f.corners) ?? []);
+  const faces = points
+    ? [points]
+    : sample && sample.faces[0]?.quality >= 0.56
+      ? sample.faces.map((f) => f.corners)
+      : [];
   c.save();
   c.strokeStyle = c.fillStyle = "#4debd5";
   c.lineWidth = 3;
@@ -207,6 +280,39 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: numbe
     }
     if (!points) c.closePath();
     c.stroke();
+  }
+  if (!points && sample && faces.length) {
+    const n = scene.scan.size;
+    c.lineWidth = 1.6;
+    c.strokeStyle = "#0c203a";
+    for (const f of sample.faces)
+      for (const [i, colour] of f.cells.entries()) {
+        if (colour < 0) continue;
+        const p = gridPoint(f.corners, n, i);
+        c.beginPath();
+        c.arc(x + (p.x * w) / width, y + (p.y * h) / height, 3.4, 0, 2 * Math.PI);
+        c.fillStyle = ["#ff3232", "#fff", "#35e37e", "#ff9014", "#ffdf27", "#369bff"][colour];
+        c.fill();
+        c.stroke();
+      }
+    c.strokeStyle = "#ffe968";
+    c.lineWidth = 3;
+    for (const p of sample.contacts ?? []) {
+      const a = x + (p.x * w) / width,
+        b = y + (p.y * h) / height;
+      c.save();
+      c.translate(a, b);
+      c.rotate(Math.atan2(p.dy, p.dx));
+      const len = Math.min(34, Math.max(14, ((Math.hypot(p.dx, p.dy) * w) / width) * 1.6));
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(len, 0);
+      c.lineTo(len - 7, -5);
+      c.moveTo(len, 0);
+      c.lineTo(len - 7, 5);
+      c.stroke();
+      c.restore();
+    }
   }
   c.restore();
 }
@@ -236,8 +342,15 @@ export function srt(scene: Scene, duration: number) {
       const { label, index, note } = atTime(scene, t);
       const move = scene.moves[index - 1];
       const content = [
-        label,
-        move && move.time + 0.65 > t && t < scene.range.end ? (scene.auto ? "≈ " : "") + move.move : "",
+        scene.auto &&
+        scene.model &&
+        !scene.complete &&
+        t >= scene.range.start &&
+        t < scene.range.end &&
+        !scene.markers.length
+          ? scene.tr("无法识别", "Unrecognized")
+          : label,
+        move && move.time + 0.65 > t && t < scene.range.end ? move.move : "",
         note,
       ]
         .filter(Boolean)

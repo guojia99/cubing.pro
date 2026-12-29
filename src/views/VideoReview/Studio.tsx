@@ -5,12 +5,15 @@ import { useI18n } from "@/contexts/I18nProvider";
 import { CubesCn } from "@/components/CubeIcon/cube";
 import { Competition } from "./Competition";
 import { Timeline } from "./Timeline";
+import { StatePanel } from "./StatePanel";
 import { StatsPanel } from "./StatsPanel";
 import { analyzeSolve, phaseAt } from "./statistics";
 import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
 import { scan, download, exportVideo, type Scan, type Source } from "./media";
 import {
-  inferMoves,
+  recognize,
+  nearest,
+  verifySolution,
   resumeMoves,
   cubeSize,
   suggestRange,
@@ -18,21 +21,13 @@ import {
   type TimedMove,
   type Range,
 } from "./recognition";
-import {
-  stages,
-  stageLabel,
-  modelMarkers,
-  visibleMarkers,
-  prepareModel,
-  type Translate,
-  type Marker,
-  type Note,
-} from "./stages";
-import { drawGuide, framing, paint, srt, type Scene, type Renderer } from "./overlay";
+import { stageLabel, modelMarkers, prepareModel, type Translate, type Marker, type Note } from "./stages";
+import { drawGuide, framing, paint, panelPosition, srt, type Scene, type Renderer } from "./overlay";
 import { readCorners, type Point, type Observation } from "./vision";
 import s from "./studio.module.css";
 
 const empty: Observation[] = [];
+const noMoves: TimedMove[] = [];
 const initial: Range = { inspection: 0, start: 0, end: 0 };
 export default function Studio() {
   const { locale, t } = useI18n();
@@ -77,11 +72,12 @@ export default function Studio() {
     [samples, source, size, scramble],
   );
   const range = customRange ?? estimated;
-  const inferred = useMemo(
-    () => (customMoves ? [] : inferMoves(size, scramble, samples, range)),
+  const recognition = useMemo(
+    () =>
+      customMoves || !size || !scramble || !samples.length ? undefined : recognize(size, scramble, samples, range),
     [size, scramble, samples, range, customMoves],
   );
-  const moves = customMoves ?? inferred;
+  const moves = customMoves ?? recognition?.moves ?? noMoves;
   const model = useMemo(
     () => (scramble ? prepareModel(selected, scramble, moves) : undefined),
     [selected, scramble, moves],
@@ -90,7 +86,16 @@ export default function Studio() {
     () => (model ? modelMarkers(selected, scramble, model, moves, range.start) : []),
     [model, selected, scramble, moves, range.start],
   );
-  const complete = !!moves.length && phases.at(-1)?.stage === "finish";
+  const complete = useMemo(
+    () =>
+      !!moves.length &&
+      (model?.kind === "cube"
+        ? customMoves
+          ? verifySolution(model, moves)
+          : !!recognition && !recognition.failure
+        : phases.at(-1)?.stage === "finish"),
+    [model, moves, phases, customMoves, recognition],
+  );
   const resume = useMemo(() => {
     const last = customMoves?.at(-1);
     if (!last || complete || model?.kind !== "cube" || !samples.length || last.time >= range.end) return;
@@ -98,18 +103,8 @@ export default function Studio() {
   }, [customMoves, complete, model, samples, range]);
   const markers = useMemo(() => {
     if (customMarkers) return customMarkers.filter((m) => m.time >= range.start && m.time <= range.end);
-    if (customMoves || !size || !samples.length || complete) return phases;
-    const order = stages(selected);
-    const exact = phases.map((m) => ({ ...m, estimated: true }));
-    const last = exact.at(-1);
-    return [
-      ...exact,
-      ...visibleMarkers(size, samples, range).filter(
-        (m) =>
-          m.time > (moves.at(-1)?.time ?? range.start) && (!last || order.indexOf(m.stage) > order.indexOf(last.stage)),
-      ),
-    ];
-  }, [customMarkers, phases, complete, selected, moves, range, customMoves, size, samples]);
+    return moves.length ? phases : [];
+  }, [customMarkers, phases, moves, range]);
   const auto = !customMoves && !!size;
   const analysis = useMemo(
     () => analyzeSolve(moves, markers, range, complete, auto),
@@ -135,12 +130,13 @@ export default function Studio() {
       ).length,
     [samples, size],
   );
+  const visible = guide && !points ? nearest(samples, time, 0.56) : undefined;
   const scene = useMemo<Scene>(() => {
     const ratio = source ? source.width / source.height : 16 / 9;
     const r = shape === "original" ? ratio : shape === "portrait" ? 9 / 16 : 16 / 9;
     const width = r >= 1 ? 1280 : Math.max(2, Math.round(640 * r) * 2),
       height = r < 1 ? 1280 : Math.max(2, Math.round(640 / r) * 2);
-    return {
+    const next: Scene = {
       width,
       height,
       ratio,
@@ -159,6 +155,8 @@ export default function Studio() {
       analysis,
       complete,
     };
+    next.panel = panelPosition(next);
+    return next;
   }, [
     source,
     shape,
@@ -339,17 +337,17 @@ export default function Studio() {
     frame.height = result.height;
     const c = frame.getContext("2d")!;
     c.drawImage(video.current, 0, 0, frame.width, frame.height);
-    const face = readCorners(c.getImageData(0, 0, frame.width, frame.height), size, next);
+    const faces = readCorners(c.getImageData(0, 0, frame.width, frame.height), size, next);
     setPoints(null);
     setGuide(true);
-    if (face.quality < 0.57) {
+    if (faces[0].quality < 0.57) {
       setError("corner");
       return;
     }
     setError("");
     setResult({
       ...result,
-      samples: [...samples.filter((v) => Math.abs(v.time - time) > 0.04), { time, faces: [face] }].sort(byTime),
+      samples: [...samples.filter((v) => Math.abs(v.time - time) > 0.017), { time, faces }].sort(byTime),
     });
   }
   const changeMoves = useCallback(
@@ -656,23 +654,92 @@ export default function Studio() {
                   )}
                 </div>
               )}
+              {visible && (
+                <small>
+                  {tr("可见面", "Visible faces")} · {visible.faces.length} {tr("实测色格", "Measured stickers")} ·{" "}
+                  {visible.faces.map((f) => f.cells.filter((c) => c >= 0).length).join(" + ")}
+                </small>
+              )}
+              {guide && !points && (
+                <small>
+                  {tr(
+                    "青线标出共边，色点表示实测贴纸，黄箭头表示手指相对魔方的运动。",
+                    "Teal outlines show shared edges. Dots show measured colours. Yellow arrows show relative finger motion.",
+                  )}
+                </small>
+              )}
               {confirmed && moves.length > 0 && (
                 <strong>
                   {turnCount(moves)} {tr("步", "moves")} ·{" "}
                   {complete ? tr("模型已还原", "Solved in simulation") : tr("尚未验证还原", "Solve unverified")}
                 </strong>
               )}
-              {confirmed && !!size && (
-                <small>
-                  {customMoves
-                    ? tr("正在使用手动校正记录。", "Using edited moves.")
-                    : inferred.length
-                      ? `${tr("推测转动", "Estimated moves")} ${inferred.length} · ${inferred.at(-1)!.time.toFixed(2)}s ${tr("之后请核对跟踪。", "Check tracking beyond this point.")}`
-                      : tr(
-                          "暂未连续跟踪到转动。可见面仅作参考，可在下方补录。",
-                          "No continuous tracking. Check visible faces or enter moves below.",
+              {recognition && (
+                <div className={s.hint} role="status">
+                  {recognition.failure ? (
+                    <>
+                      <strong>{tr("自动识别 0% · 无法识别", "Automatic review 0% · Unable to recognize")}</strong>
+                      <div className={s.row}>
+                        <small>
+                          {
+                            {
+                              initial: tr("计时起点无法唯一校准打乱朝向。", "No unique scramble pose at the start."),
+                              gap: tr("连续画面不足。", "Tracking was interrupted."),
+                              ambiguous: tr("有多种转动或朝向符合画面。", "More than one turn or pose fits."),
+                              conflict: tr("画面与合法转动不一致。", "No legal turn matches the frame."),
+                              unfinished: tr(
+                                "无法从还原终态逐步核对至打乱。",
+                                "The solved state could not be verified back to the scramble.",
+                              ),
+                            }[recognition.failure]
+                          }
+                        </small>
+                        {recognition.time != null && (
+                          <button
+                            onClick={() => {
+                              setGuide(true);
+                              seekStat(recognition.time!);
+                            }}
+                          >
+                            {tr("查看原片", "Check frame")} · {recognition.time.toFixed(3)}s
+                          </button>
                         )}
+                      </div>
+                    </>
+                  ) : (
+                    <strong>
+                      {tr("自动识别 100% · 全程核验通过", "Automatic review 100% · Full sequence verified")}
+                    </strong>
+                  )}
+                  <small>
+                    {tr(
+                      "百分比表示整段核验是否通过。手动录入可单独复盘。",
+                      "The percentage indicates pass or fail for the entire sequence. Manual review is separate.",
+                    )}
+                  </small>
+                </div>
+              )}
+              {customMoves && (
+                <small>
+                  {tr(
+                    "正在按录入解法演算，未验证视频动作。",
+                    "Simulated from entered moves. Video actions are unverified.",
+                  )}
                 </small>
+              )}
+              {model?.kind === "cube" && (
+                <StatePanel
+                  {...{
+                    model,
+                    moves,
+                    time,
+                    seek: seekStat,
+                    auto,
+                    verified: complete,
+                    tr,
+                    inspection: range.inspection,
+                  }}
+                />
               )}
             </section>
           )}
@@ -764,13 +831,30 @@ export default function Studio() {
                   </strong>
                   <button onClick={reset}>{tr("清除", "Clear")}</button>
                 </div>
-                {check && (
-                  <small>
-                    {check.score == null
-                      ? tr("尚无画面证据", "No image evidence yet")
-                      : `${tr("可见面匹配", "Visible match")} ${Math.round(check.score * 100)}% · ${check.score < 0.8 ? tr("请复核打乱或观察区间", "Check scramble or inspection interval") : tr("与画面相符", "Consistent with footage")}`}
-                  </small>
-                )}
+                {check &&
+                  !!samples.length &&
+                  (check.frames >= 2 ? (
+                    <div className={s.row}>
+                      <small>
+                        {tr("初态朝向已校准", "Initial pose calibrated")} · {check.frames} {tr("帧", "frames")}
+                      </small>
+                      <button
+                        onClick={() => {
+                          setGuide(true);
+                          seekStat(check.bestTime!);
+                        }}
+                      >
+                        {tr("查看校准帧", "View calibration")}
+                      </button>
+                    </div>
+                  ) : (
+                    <small>
+                      {tr(
+                        "无法校准初态，请核对打乱和观察区间。",
+                        "Cannot calibrate. Check the scramble and inspection range.",
+                      )}
+                    </small>
+                  ))}
                 <small>{scramble}</small>
               </div>
             )}
