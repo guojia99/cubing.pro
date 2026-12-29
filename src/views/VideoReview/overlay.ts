@@ -270,6 +270,21 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: numbe
     const b = sample.box;
     c.strokeRect(x + (b.x * w) / width, y + (b.y * h) / height, (b.w * w) / width, (b.h * h) / height);
   }
+  if (sample?.dials && sample.dialCenters) {
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = `bold ${Math.max(13, Math.min(25, w / 45))}px system-ui`;
+    c.strokeStyle = "#0c203a";
+    for (const [i, p] of sample.dialCenters.entries()) {
+      const hour = sample.dials[i];
+      if (!p || hour < 0) continue;
+      const label = String(hour || 12);
+      const u = x + (p.x * w) / width,
+        v = y + (p.y * h) / height;
+      c.strokeText(label, u, v);
+      c.fillText(label, u, v);
+    }
+  }
   for (const face of faces) {
     c.beginPath();
     for (const p of face) {

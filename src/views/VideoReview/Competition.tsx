@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
 import { formatRoundName } from "@/i18n/messages/domain";
 import { getRoundSet, searchCompetitions, type CompetitionOption } from "@/services/cubing-pro/wca/scrambles";
-import { cubeSize, rankScrambles, recommendation, type Candidate, type Range } from "./recognition";
+import { scanMode, indexScrambles, recommendation, type Candidate, type Range } from "./recognition";
 import type { Translate } from "./stages";
 import type { Observation } from "./vision";
 import s from "./studio.module.css";
@@ -15,8 +15,9 @@ type Props = {
   confirm: (moves: string, name: string) => void;
   reset: () => void;
   seek: (time: number) => void;
+  selectInspection?: (inspection: number, start: number, next?: number) => void;
 };
-export function Competition({ tr, event, samples, range, confirm, reset, seek }: Props) {
+export function Competition({ tr, event, samples, range, confirm, reset, seek, selectInspection }: Props) {
   const { locale } = useI18n();
   const [query, setQuery] = useState(""),
     [competition, setCompetition] = useState(""),
@@ -73,17 +74,16 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek }:
       controller.abort();
     };
   }, [query, competition, event, round, retry]);
-  const n = cubeSize(event);
+  const n = scanMode(event);
+  const index = useMemo(() => indexScrambles(n, candidates, samples), [n, candidates, samples]);
+  const inspections = useMemo(() => index.inspections(), [index]);
   const matches = useMemo(
     () =>
-      rankScrambles(
-        n,
-        candidates,
-        samples,
+      index.rank(
         range.inspection,
         range.start > range.inspection ? range.start : Math.min(range.inspection + 15, range.end),
       ),
-    [n, candidates, samples, range],
+    [index, range],
   );
   const best = recommendation(matches);
   const name = (c: Candidate) =>
@@ -186,6 +186,35 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek }:
             </strong>
             <small>{tr("含备用", "Including extras")}</small>
           </div>
+          {selectInspection && inspections.length > 1 && (
+            <details>
+              <summary>
+                {tr("合辑中的观察片段", "Inspections in this video")} ({inspections.length})
+              </summary>
+              <small>
+                {tr(
+                  "仅列出能唯一匹配的片段。选取后请核对计时起止点，再确认打乱。",
+                  "Only unique matches are listed. Check the start and stop times before confirming.",
+                )}
+              </small>
+              <div className={s.list}>
+                {inspections.map(({ candidate, inspection, start, next, bestTime }) => (
+                  <button
+                    key={inspection}
+                    onClick={() => {
+                      selectInspection(inspection, start, next);
+                      seek(bestTime!);
+                    }}
+                  >
+                    <strong>{name(candidate)}</strong>
+                    <small>
+                      {inspection.toFixed(2)} – {start.toFixed(2)} s
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
           {best ? (
             <div className={s.hint}>
               <strong>

@@ -9,13 +9,14 @@ import { StatePanel } from "./StatePanel";
 import { StatsPanel } from "./StatsPanel";
 import { analyzeSolve, phaseAt } from "./statistics";
 import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
-import { scan, download, exportVideo, type Scan, type Source } from "./media";
+import { scan, ClockVisionUnavailable, download, exportVideo, type Scan, type Source } from "./media";
 import {
   recognize,
   nearest,
   verifySolution,
   resumeMoves,
   cubeSize,
+  scanMode,
   suggestRange,
   rankScrambles,
   type TimedMove,
@@ -23,6 +24,7 @@ import {
 } from "./recognition";
 import { stageLabel, modelMarkers, prepareModel, type Translate, type Marker, type Note } from "./stages";
 import { drawGuide, framing, paint, panelPosition, srt, type Scene, type Renderer } from "./overlay";
+import { readableClock } from "./clockVision";
 import { readCorners, type Point, type Observation } from "./vision";
 import s from "./studio.module.css";
 
@@ -63,8 +65,9 @@ export default function Studio() {
   const [keepAudio, setKeepAudio] = useState(true);
   const [showModel, setShowModel] = useState(true),
     [showPanel, setShowPanel] = useState(true);
-  const selected = event || (result?.size ? String(result.size).repeat(3) : ""),
-    size = cubeSize(selected);
+  const selected = event || (result?.clock ? "clock" : result?.size ? String(result.size).repeat(3) : ""),
+    size = cubeSize(selected),
+    mode = scanMode(selected);
   const samples = result?.samples ?? empty,
     scramble = confirmed?.moves ?? "";
   const estimated = useMemo(
@@ -105,28 +108,32 @@ export default function Studio() {
     if (customMarkers) return customMarkers.filter((m) => m.time >= range.start && m.time <= range.end);
     return moves.length ? phases : [];
   }, [customMarkers, phases, moves, range]);
-  const auto = !customMoves && !!size;
+  const auto = !customMoves && !!mode;
   const analysis = useMemo(
     () => analyzeSolve(moves, markers, range, complete, auto),
     [moves, markers, range, complete, auto],
   );
   const check = useMemo(
     () =>
-      scramble && size
+      scramble && mode
         ? rankScrambles(
-            size,
+            mode,
             [{ moves: scramble, extra: false, number: 0, group: "" }],
             samples,
             range.inspection,
             range.start > range.inspection ? range.start : Math.min(range.end, range.inspection + 15),
           )[0]
         : null,
-    [size, scramble, samples, range],
+    [mode, scramble, samples, range],
   );
   const readable = useMemo(
     () =>
-      samples.filter((sample) =>
-        sample.faces.some((f) => f.quality >= 0.65 && new Set(f.cells.filter((c) => c >= 0)).size >= Math.min(3, size)),
+      samples.filter(
+        (sample) =>
+          readableClock(sample.dials) ||
+          sample.faces.some(
+            (f) => f.quality >= 0.65 && new Set(f.cells.filter((c) => c >= 0)).size >= Math.min(3, size),
+          ),
       ).length,
     [samples, size],
   );
@@ -208,12 +215,12 @@ export default function Studio() {
     scanning.current = controller;
     setProgress(0);
     setError("");
-    scan(source, event ? cubeSize(event) : null, controller.signal, setProgress)
+    scan(source, event ? scanMode(event) : null, controller.signal, setProgress)
       .then((data) => {
         if (!controller.signal.aborted) setResult(data);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError("scan");
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof ClockVisionUnavailable ? "opencv" : "scan");
       })
       .finally(() => {
         if (!controller.signal.aborted) setProgress(null);
@@ -432,6 +439,10 @@ export default function Studio() {
     project: tr("无法读取复盘文件，请检查文件格式及视频时长。", "Check the review format and video duration."),
     range: tr("新区间会排除已校正的转动，请先调整记录。", "Edit the moves outside this interval first."),
     play: tr("浏览器无法播放此文件，请尝试 H.264 MP4。", "Cannot play this file. Try H.264 MP4."),
+    opencv: tr(
+      "OpenCV 加载失败，无法读取魔表。可重新分析或手动录入。",
+      "OpenCV failed to load. Retry dial detection or enter the scramble manually.",
+    ),
     scan: tr("无法自动读取画面，仍可手动标注。", "Frame analysis failed. Manual editing is available."),
     scramble: tr("打乱无效，请检查项目和转动记号。", "Invalid scramble. Check the event and notation."),
     corner: tr("无法读出这一面，请重选清晰帧。", "Cannot read this face. Try a clearer frame."),
@@ -447,8 +458,8 @@ export default function Studio() {
           <h1>{t("shell.route.tool-video-review")}</h1>
           <p>
             {tr(
-              "视频保留在本机。仅查询比赛和公开打乱时联网。",
-              "Video stays on your device. Only competition and scramble lookups use the network.",
+              "视频在本机处理。加载分析模块和查询公开打乱时需要联网。",
+              "Video stays on your device. Analysis modules and public competition data load over the network.",
             )}
           </p>
         </div>
@@ -614,9 +625,11 @@ export default function Studio() {
                         ? readable >= 2
                           ? `${tr("可读帧", "Readable frames")} ${readable} / ${samples.length}`
                           : tr("可读帧不足，请选四角校正。", "Too few readable frames. Mark four corners.")
-                        : selected
-                          ? tr("异形项目支持手动复盘。", "Manual review for this puzzle.")
-                          : tr("未识别出阶数，请手选项目。", "Size unknown. Choose an event.")
+                        : mode === "clock"
+                          ? `${tr("可读表盘帧", "Readable dial frames")} ${readable} / ${samples.length}`
+                          : selected
+                            ? tr("异形项目支持手动复盘。", "Manual review for this puzzle.")
+                            : tr("无法识别项目，请手动选择。", "Puzzle unknown. Choose an event.")
                       : tr("未分析", "Not analyzed")}
                   </span>
                   <button
@@ -654,13 +667,19 @@ export default function Studio() {
                   )}
                 </div>
               )}
-              {visible && (
+              {visible?.dials && (
+                <small>
+                  {tr("指针读数（从左到右，逐行）", "Dial hours by row")} ·{" "}
+                  {visible.dials.map((v) => (v < 0 ? "–" : v || 12)).join("  ")}
+                </small>
+              )}
+              {visible && !visible.dials && (
                 <small>
                   {tr("可见面", "Visible faces")} · {visible.faces.length} {tr("实测色格", "Measured stickers")} ·{" "}
                   {visible.faces.map((f) => f.cells.filter((c) => c >= 0).length).join(" + ")}
                 </small>
               )}
-              {guide && !points && (
+              {guide && !points && !!size && (
                 <small>
                   {tr(
                     "青线标出共边，色点表示实测贴纸，黄箭头表示手指相对魔方的运动。",
@@ -673,6 +692,17 @@ export default function Studio() {
                   {turnCount(moves)} {tr("步", "moves")} ·{" "}
                   {complete ? tr("模型已还原", "Solved in simulation") : tr("尚未验证还原", "Solve unverified")}
                 </strong>
+              )}
+              {mode === "clock" && !customMoves && confirmed && (
+                <div className={s.hint} role="status">
+                  <strong>{tr("自动识别 0% · 无法识别", "Automatic review 0% · Unable to recognize")}</strong>
+                  <small>
+                    {tr(
+                      "魔表仅比对初态指针。拨轮和按针操作需手动录入。",
+                      "Clock matching covers the initial dial readings only. Enter wheel turns and pins manually.",
+                    )}
+                  </small>
+                </div>
               )}
               {recognition && (
                 <div className={s.hint} role="status">
@@ -794,7 +824,7 @@ export default function Studio() {
                 }}
               >
                 <option value="">
-                  {tr("自动识别阶数", "Detect cube size")}
+                  {tr("自动识别项目", "Detect puzzle")}
                   {!event && selected ? ` · ${CubesCn(selected, locale)}` : ""}
                 </option>
                 {events.map((id) => (
@@ -804,7 +834,16 @@ export default function Studio() {
                 ))}
               </select>
             </label>
-            <Competition {...{ tr, event: selected, samples, range, confirm, reset, seek }} />
+            <Competition
+              {...{ tr, event: selected, samples, range, confirm, reset, seek }}
+              selectInspection={
+                !confirmed && source
+                  ? (inspection, start, next) => {
+                      changeRange({ inspection, start, end: next ?? source.duration });
+                    }
+                  : undefined
+              }
+            />
             <label>
               {tr("或手动输入打乱", "Or enter a scramble")}
               <textarea
@@ -836,7 +875,10 @@ export default function Studio() {
                   (check.frames >= 2 ? (
                     <div className={s.row}>
                       <small>
-                        {tr("初态朝向已校准", "Initial pose calibrated")} · {check.frames} {tr("帧", "frames")}
+                        {mode === "clock"
+                          ? tr("初态指针已匹配", "Initial dials matched")
+                          : tr("初态朝向已校准", "Initial pose calibrated")}{" "}
+                        · {check.frames} {tr("帧", "frames")}
                       </small>
                       <button
                         onClick={() => {

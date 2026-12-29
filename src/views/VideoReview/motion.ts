@@ -6,7 +6,8 @@ import type { Observation, Pixels, Point } from "./vision";
 // Motion lives on the earlier frame. A contact is indexed in its visible
 // grid so it can only provide evidence for a layer actually under the finger.
 export type Contact = Point & { grid: number; cell: number; dx: number; dy: number };
-function skin({ data, width }: Pixels, x: number, y: number) {
+function skin({ data, width, height }: Pixels, x: number, y: number) {
+  if (x < 0 || y < 0 || x >= width || y >= height) return false;
   const i = 4 * (width * y + x),
     r = data[i],
     g = data[i + 1],
@@ -68,15 +69,25 @@ function match(a: Pixels, b: Pixels, x: number, y: number, u: number, v: number,
   return { x: bx, y: by };
 }
 
-export function gridPoint(corners: Point[], n: number, cell: number) {
+export function gridPoint(corners: Point[], n: number, cell: number, du = 0, dv = 0) {
   const [a, b, c, d] = corners,
-    u = ((cell % n) + 0.5) / n,
-    v = (Math.floor(cell / n) + 0.5) / n;
+    u = ((cell % n) + 0.5 + du) / n,
+    v = (Math.floor(cell / n) + 0.5 + dv) / n;
   return {
     x: (a.x * (1 - u) + b.x * u) * (1 - v) + (d.x * (1 - u) + c.x * u) * v,
     y: (a.y * (1 - u) + b.y * u) * (1 - v) + (d.y * (1 - u) + c.y * u) * v,
   };
 }
+
+// Fingers can cover only part of a sticker. Test its interior before its
+// edges and count at most one forward/backward match per obscured cell.
+const probes = [
+  [0, 0],
+  [-0.23, 0],
+  [0.23, 0],
+  [0, -0.23],
+  [0, 0.23],
+] as const;
 
 export function handMotion(a: Pixels, before: Observation, b: Pixels, after: Observation, n: number): Contact[] {
   const p = before.faces[0]?.corners,
@@ -85,6 +96,7 @@ export function handMotion(a: Pixels, before: Observation, b: Pixels, after: Obs
   if (
     p?.length !== 4 ||
     q?.length !== 4 ||
+    after.time <= before.time ||
     after.time - before.time > 0.09 ||
     a.width !== b.width ||
     a.height !== b.height
@@ -97,36 +109,38 @@ export function handMotion(a: Pixels, before: Observation, b: Pixels, after: Obs
   if (!same) return contacts;
   const radius = Math.min(12, Math.max(5, Math.round(length * 0.14)));
   for (const face of before.faces) {
+    const i = face.edge,
+      j = i == null ? 0 : (i + 1) % 4;
+    // Predict the position of each probe after the cube's common motion.
+    const projected =
+      i == null
+        ? same
+        : [
+            same[j],
+            same[i],
+            { x: same[i].x + face.corners[2].x - p[i].x, y: same[i].y + face.corners[2].y - p[i].y },
+            { x: same[j].x + face.corners[3].x - p[j].x, y: same[j].y + face.corners[3].y - p[j].y },
+          ];
     for (let cell = 0; cell < n * n; cell++) {
       if (face.cells[cell] >= 0) continue;
-      const point = gridPoint(face.corners, n, cell),
-        x = Math.round(point.x),
-        y = Math.round(point.y);
-      if (!skin(a, x, y)) continue;
-      // Subtract the common translation, scale and rotation of the cube.
-      const i = face.edge,
-        j = i == null ? 0 : (i + 1) % 4;
-      const predicted =
-        i == null
-          ? gridPoint(same, n, cell)
-          : gridPoint(
-              [
-                same[j],
-                same[i],
-                { x: same[i].x + face.corners[2].x - p[i].x, y: same[i].y + face.corners[2].y - p[i].y },
-                { x: same[j].x + face.corners[3].x - p[j].x, y: same[j].y + face.corners[3].y - p[j].y },
-              ],
-              n,
-              cell,
-            );
-      const next = match(a, b, x, y, Math.round(predicted.x), Math.round(predicted.y), radius);
-      if (!next) continue;
-      const dx = next.x - x - (predicted.x - point.x),
-        dy = next.y - y - (predicted.y - point.y);
-      if (Math.hypot(dx, dy) < Math.max(2, length * 0.033)) continue;
-      const back = match(b, a, next.x, next.y, x, y, radius);
-      if (back && Math.hypot(back.x - x, back.y - y) <= 1.5)
-        contacts.push({ x, y, dx, dy, grid: (face.edge ?? -1) + 1, cell });
+      const center = gridPoint(face.corners, n, cell);
+      for (const [du, dv] of probes) {
+        const point = du || dv ? gridPoint(face.corners, n, cell, du, dv) : center;
+        if (point !== center && Math.hypot(point.x - center.x, point.y - center.y) < 2) continue;
+        const x = Math.round(point.x),
+          y = Math.round(point.y);
+        if (!skin(a, x, y) || contacts.some((c) => Math.hypot(c.x - x, c.y - y) < 5)) continue;
+        const predicted = gridPoint(projected, n, cell, du, dv);
+        const next = match(a, b, x, y, Math.round(predicted.x), Math.round(predicted.y), radius);
+        if (!next) continue;
+        const dx = next.x - x - (predicted.x - point.x),
+          dy = next.y - y - (predicted.y - point.y);
+        if (Math.hypot(dx, dy) < Math.max(2, length * 0.033)) continue;
+        const back = match(b, a, next.x, next.y, x, y, radius);
+        if (!back || Math.hypot(back.x - x, back.y - y) > 1.5) continue;
+        contacts.push({ x, y, dx, dy, grid: (i ?? -1) + 1, cell });
+        break;
+      }
     }
   }
   return contacts;

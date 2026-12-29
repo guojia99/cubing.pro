@@ -1,5 +1,6 @@
 import { prepareCube, type Cube } from "../Wca/Summary/cube";
 import { agrees, calibrate, facelets, orientations, usable, type Pose } from "./pose";
+import { clockViews, readableClock } from "./clockVision";
 import { handDirection } from "./motion";
 export { facelets } from "./pose";
 import { normalizeTurns } from "../Wca/Summary/specialPuzzles";
@@ -12,67 +13,118 @@ export type TimedMove = { time: number; move: string };
 export type Range = { inspection: number; start: number; end: number };
 export const cubeSize = (event: string) => (/^([2-7])\1\1/.test(event) ? Number(event[0]) : 0);
 
-// Count independent, exact calibrations. A candidate must explain every
-// informative frame explained by any candidate, including brief regrips.
-export function rankScrambles(
-  n: number,
-  candidates: Candidate[],
-  samples: Observation[],
-  from: number,
-  to: number,
-): Match[] {
-  const evidence = n
-    ? samples.filter(
-        (s) =>
-          s.time >= from &&
-          s.time <= to &&
-          usable(n, s.faces) &&
-          new Set(s.faces.flatMap((f) => f.cells.filter((c) => c >= 0))).size >= Math.min(3, n),
-      )
-    : [];
-  const explained = new Set<number>();
-  const matches = candidates.map((candidate) => {
-    const hits: number[] = [];
-    let possible = 0;
-    if (evidence.length && candidate.moves.trim()) {
-      try {
-        const state = facelets(prepareCube(n, normalizeTurns(candidate.moves)));
-        for (const [i, sample] of evidence.entries()) {
-          const fits = orientations(n).filter((p) => agrees(state, sample.faces, p));
-          if (!fits.length) continue;
-          possible++;
-          explained.add(i);
-          // A symmetric reading cannot calibrate the pose, but must still
-          // prevent another scramble being recommended as the only match.
-          if (fits.length === 1) hits.push(i);
-        }
-      } catch {
-        /* An invalid published entry remains available for manual review. */
-      }
-    }
-    return { candidate, hits, possible };
-  });
-  return matches
-    .map(({ candidate, hits, possible }) => {
+export const scanMode = (event: string) => (event === "clock" ? "clock" : cubeSize(event));
+
+function matchDials(moves: string) {
+  const views = clockViews(moves);
+  return (sample: Observation) =>
+    views.filter((view) => sample.dials!.every((v, k) => v === -1 || v === view[k])).length;
+}
+function matchStickers(n: number, moves: string) {
+  const state = facelets(prepareCube(n, normalizeTurns(moves)));
+  return (sample: Observation) => orientations(n).filter((p) => agrees(state, sample.faces, p)).length;
+}
+
+type Reading = { time: number; known: number; fits: Map<number, number> };
+
+// Count exact calibrations. Symmetric views cannot calibrate a pose, but
+// must still prevent another scramble being recommended as the only match.
+function rankReadings(candidates: Candidate[], readings: Reading[]): Match[] {
+  return candidates
+    .map((candidate, i) => {
       let frames = 0,
         last = -Infinity,
         bestTime: number | undefined,
         best = 0;
-      for (const i of hits) {
-        const { faces, time } = evidence[i];
+      let consistent = readings.length > 0;
+      for (const { time, known, fits } of readings) {
+        const orientations = fits.get(i);
+        if (!orientations) consistent = false;
+        if (orientations !== 1) continue;
         if (time - last >= 0.12) {
           frames++;
           last = time;
         }
-        const known = faces.reduce((count, f) => count + f.cells.filter((c) => c >= 0).length, 0);
         if (known > best) {
           best = known;
           bestTime = time;
         }
       }
-      return { candidate, frames, bestTime, consistent: possible > 0 && possible === explained.size };
+      return { candidate, frames, bestTime, consistent };
     })
     .sort((a, b) => Number(b.consistent) - Number(a.consistent) || b.frames - a.frames);
+}
+
+function evidenceCount(n: number | "clock", sample: Observation) {
+  if (n === "clock") return readableClock(sample.dials) ? sample.dials.filter((v) => v >= 0).length : 0;
+  if (!n || !usable(n, sample.faces)) return 0;
+  // A partial single face can be a local patch. Check the number of visible
+  // cells before comparing any of their colours to published scrambles.
+  const known = sample.faces.flatMap((f) => f.cells.filter((c) => c >= 0));
+  return known.length >= Math.ceil(n * n * 0.75) && new Set(known).size >= Math.min(3, n) ? known.length : 0;
+}
+
+// Compute the expensive pose comparisons once per video and round. Updating
+// the inspection bounds only selects the corresponding rows of evidence.
+export function indexScrambles(n: number | "clock", candidates: Candidate[], samples: Observation[]) {
+  const matchers = candidates.map(({ moves }) => {
+    if (!n || !samples.length || !moves.trim()) return;
+    try {
+      return n === "clock" ? matchDials(moves) : matchStickers(n, moves);
+    } catch {
+      // An invalid published entry remains available for manual review.
+      return;
+    }
+  });
+  const readings: Reading[] = [];
+  if (matchers.length)
+    for (const sample of samples) {
+      const known = evidenceCount(n, sample);
+      if (!known) continue;
+      const fits = new Map<number, number>();
+      for (const [i, match] of matchers.entries()) {
+        const count = match?.(sample);
+        if (count) fits.set(i, count);
+      }
+      if (fits.size) readings.push({ time: sample.time, known, fits });
+    }
+  return {
+    rank(from: number, to: number) {
+      return rankReadings(
+        candidates,
+        readings.filter((s) => s.time >= from && s.time <= to),
+      );
+    },
+    inspections() {
+      // Separate attempts only across a sustained absence of ANY match.
+      // A contradictory reading in the same group vetoes the recommendation.
+      const groups: Reading[][] = [];
+      for (const row of readings) {
+        const group = groups.at(-1);
+        if (!group || row.time - group.at(-1)!.time > 5) groups.push([row]);
+        else group.push(row);
+      }
+      if (groups.length < 2) return [];
+      const found = groups.flatMap((group, i) => {
+        const match = recommendation(rankReadings(candidates, group));
+        if (!match) return [];
+        return [{ ...match, inspection: group[0].time, start: group.at(-1)!.time, next: groups[i + 1]?.[0].time }];
+      });
+      // Long regrips of one puzzle are not a compilation of solves.
+      return new Set(found.map((item) => item.candidate.moves)).size > 1 ? found : [];
+    },
+  };
+}
+
+export function rankScrambles(
+  n: number | "clock",
+  candidates: Candidate[],
+  samples: Observation[],
+  from: number,
+  to: number,
+): Match[] {
+  const relevant = samples.filter((s) => s.time >= from && s.time <= to);
+  return indexScrambles(n, candidates, relevant).rank(from, to);
 }
 
 export function recommendation(matches: Match[]) {
@@ -187,16 +239,8 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
       const next = turn.map.map((i) => state[i]);
       for (const view of views) {
         if (!agrees(next, faces, view)) continue;
-        // Optical flow belongs to this exact pair of frames. Skipped or
-        // manually inserted observations must not inherit a stale direction.
-        if (
-          previous === samples[i - 1] &&
-          previous.contactTime === time &&
-          handDirection(previous, pose, initial, turn.turn) < 0
-        )
-          continue;
         options.push({ turn, next, view });
-        if (still.length || options.length > 1) return fail("ambiguous", time);
+        if (still.length || options.length > 2) return fail("ambiguous", time);
       }
     }
     if (still.length) {
@@ -206,7 +250,27 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
     }
     if (!options.length) return fail("conflict", time);
     if (faces.length < 2) return fail("ambiguous", time);
-    const only = options[0];
+    // Resolve only opposite windings of the same layer in the same pose.
+    // A gesture cannot select a layer, change pose or rule out standing still.
+    const [first, second] = options;
+    const a = first.turn.turn,
+      b = second?.turn.turn;
+    if (
+      second &&
+      (first.view !== second.view ||
+        a.axis !== b.axis ||
+        a.side !== b.side ||
+        a.width !== b.width ||
+        Math.abs(a.quarter) !== 1 ||
+        a.quarter !== -b.quarter)
+    )
+      return fail("ambiguous", time);
+    // Skipped or manually inserted frames must not inherit stale motion.
+    const direction =
+      previous === samples[i - 1] && previous.contactTime === time ? handDirection(previous, pose, initial, a) : 0;
+    if (second && !direction) return fail("ambiguous", time);
+    if (!second && direction < 0) return fail("conflict", time);
+    const only = direction < 0 ? second : first;
     moves.push({ time, move: only.turn.move });
     state = only.next;
     pose = only.view;
@@ -281,6 +345,10 @@ export function nearest(samples: Observation[], time: number, minQuality = 0) {
   const left = samples[lo - 1],
     right = samples[lo];
   const sample = !right || (left && time - left.time < right.time - time) ? left : right;
-  if (sample && Math.abs(sample.time - time) <= 0.05 && (!minQuality || sample.faces[0]?.quality >= minQuality))
+  if (
+    sample &&
+    Math.abs(sample.time - time) <= 0.05 &&
+    (!minQuality || sample.dials || sample.faces[0]?.quality >= minQuality)
+  )
     return sample;
 }

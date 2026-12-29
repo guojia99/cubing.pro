@@ -5,10 +5,11 @@ import { chromium } from "playwright";
 // Render fixed, independent grid readings as a silent VP9 clip. A second
 // clip has a single visible face so the same scramble can still be matched,
 // but the turn sequence cannot be certified.
-async function makeClip(page, single = false) {
+async function makeClip(page, kind = "cube") {
   await page.addScriptTag({ path: "node_modules/mediabunny/dist/bundles/mediabunny.min.cjs" });
   return Buffer.from(
-    await page.evaluate(async (single) => {
+    await page.evaluate(async (kind) => {
+      const single = kind === "single";
       const { Output, WebMOutputFormat, BufferTarget, CanvasSource } = window.Mediabunny;
       const target = new BufferTarget();
       const output = new Output({ format: new WebMOutputFormat(), target });
@@ -49,7 +50,33 @@ async function makeClip(page, single = false) {
       ];
       let frame = 0;
       for (const [index, grids] of faces.entries()) {
-        if (single) {
+        if (kind === "clock" || kind === "montage") {
+          if (index > (kind === "montage" ? 2 : 0)) break;
+          ctx.fillStyle = "#101010";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          if (index === 1) {
+            // No dial is visible between attempts. Keep the source timeline.
+            await source.add(frame / 30, 6);
+            frame += 180;
+            continue;
+          }
+          const hours = index ? [11, 8, 11, 10, 1, 3, 2, 3, 4] : [5, 10, 3, 4, 9, 4, 6, 1, 10];
+          for (const [i, hour] of hours.entries()) {
+            const x = 120 + (i % 3) * 90,
+              y = 90 + Math.floor(i / 3) * 90,
+              angle = (hour * Math.PI) / 6;
+            ctx.beginPath();
+            ctx.fillStyle = "#fff";
+            ctx.arc(x, y, 30, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.strokeStyle = "#ef1616";
+            ctx.lineWidth = 5;
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + Math.sin(angle) * 22, y - Math.cos(angle) * 22);
+            ctx.stroke();
+          }
+        } else if (single) {
           ctx.fillStyle = "black";
           ctx.fillRect(0, 0, 320, 240);
           [...grids].forEach((value, i) => {
@@ -72,11 +99,11 @@ async function makeClip(page, single = false) {
           }
           ctx.putImageData(pixels, 0, 0);
         }
-        for (let j = 0; j < (index ? 8 : 48); j++) await source.add(frame++ / 30, 1 / 30);
+        for (let j = 0; j < (index && kind !== "montage" ? 8 : 48); j++) await source.add(frame++ / 30, 1 / 30);
       }
       await output.finalize();
       return Array.from(new Uint8Array(target.buffer));
-    }, single),
+    }, kind),
   );
 }
 
@@ -88,6 +115,22 @@ const competition = "ReviewTest2026";
 const normal = { group: "A", extra: false, number: 1, moves: "F D2 L' B R F2" };
 const extra = { group: "B", extra: true, number: 1, moves: "R U F' L B2 R2 D' U2 F B'" };
 const queries = [];
+const clock = {
+  group: "A",
+  number: 3,
+  extra: false,
+  moves: "UR4+ DR5- DL0+ UL3+ U5- R1- D6+ L2+ ALL2+ y2 U4- R5+ D1- L5+ ALL4+",
+};
+const clockSecond = {
+  ...clock,
+  number: 2,
+  moves: "UR1- DR4+ DL3+ UL0+ U1- R0+ D2- L5- ALL3+ y2 U6+ R4- D5+ L0+ ALL4-",
+};
+const opencv = "**/vendor/opencv/4.11.0/opencv.js";
+let cvLoads = 0;
+page.on("response", (response) => {
+  if (response.url().endsWith("/vendor/opencv/4.11.0/opencv.js") && response.ok()) cvLoads++;
+});
 await page.addInitScript(() => localStorage.setItem("cubing_pro_locale", "zh-CN"));
 await page.route("**/v3/cube-api/**", async (route) => {
   const url = new URL(route.request().url());
@@ -98,7 +141,8 @@ await page.route("**/v3/cube-api/**", async (route) => {
     const round = url.searchParams.get("round") || "",
       event = url.searchParams.get("event");
     queries.push([event, round]);
-    const scrambles = round === "1" ? [normal, extra] : round === "f" ? [normal] : [];
+    const scrambles =
+      round === "1" ? [normal, extra] : round === "f" ? (event === "clock" ? [clock, clockSecond] : [normal]) : [];
     return route.fulfill({ headers, json: { competition, event, round, rounds: round ? [] : ["1", "f"], scrambles } });
   }
   return route.fulfill({ headers, status: 204 });
@@ -109,6 +153,7 @@ const url = new URL("/tools/video-review/", process.env.VIDEO_REVIEW_TEST_URL ||
 try {
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
   await button("选择本地视频").waitFor();
+  assert.equal(cvLoads, 0);
   const buffer = await makeClip(page);
   await page.getByPlaceholder("搜索比赛名、城市或 WCA 比赛 ID").fill(competition);
   await page.getByText("选择项目或导入视频以查看轮次。", { exact: true }).waitFor();
@@ -116,7 +161,7 @@ try {
     .locator("input[type=file][accept*=video]")
     .setInputFiles({ name: "inspection.webm", mimeType: "video/webm", buffer });
   await button("重新分析").waitFor();
-  assert.match(await text(), /自动识别阶数 · 三阶/);
+  assert.match(await text(), /自动识别项目 · 三阶/);
   const round = page.getByLabel("轮次", { exact: true });
   await round.selectOption("1");
   await page.getByText("全轮打乱 · 2", { exact: true }).waitFor();
@@ -238,7 +283,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.setViewportSize({ width: 1180, height: 900 });
-  const incomplete = await makeClip(page, true);
+  const incomplete = await makeClip(page, "single");
   await page
     .locator("input[type=file][accept*=video]")
     .setInputFiles({ name: "single.webm", mimeType: "video/webm", buffer: incomplete });
@@ -254,6 +299,54 @@ try {
   const failedSrt = await readFile(await (await failedDownload).path(), "utf8");
   assert.match(failedSrt, /无法识别/);
   assert.doesNotMatch(failedSrt, /≈|TPS|· [RUFLDB]/);
+  const puzzle = page.getByLabel("项目", { exact: true });
+  await puzzle.selectOption("");
+  const clockClip = await makeClip(page, "clock");
+  const input = page.locator("input[type=file][accept*=video]");
+  await input.setInputFiles({ name: "clock.webm", mimeType: "video/webm", buffer: clockClip });
+  await page.getByText(/可读表盘帧 [1-9]/).waitFor();
+  assert.match(await text(), /自动识别项目 · 魔表/);
+  await round.selectOption("f");
+  await page.getByText("推荐 · A 组 · #3", { exact: true }).waitFor();
+  await button("确认打乱").click();
+  assert.match(await text(), /初态指针已匹配/);
+  assert.match(await text(), /自动识别 0% · 无法识别/);
+  assert.equal(await stats.count(), 0);
+  await button("查看校准帧").click();
+  const montage = await makeClip(page, "montage");
+  await input.setInputFiles({ name: "montage.webm", mimeType: "video/webm", buffer: montage });
+  await page.getByText(/可读表盘帧 [1-9]/).waitFor();
+  await round.selectOption("f");
+  await page.getByText("合辑中的观察片段 (2)", { exact: true }).click();
+  assert.equal(await button("确认打乱").count(), 0);
+  await page.getByRole("button", { name: /A 组 · #3 .* s$/ }).click();
+  await page.getByText("推荐 · A 组 · #3", { exact: true }).waitFor();
+  const split = Number(await stop.inputValue());
+  assert.ok(split >= 7.5 && split <= 7.8);
+  await page.getByRole("button", { name: /A 组 · #2 .* s$/ }).click();
+  await page.getByText("推荐 · A 组 · #2", { exact: true }).waitFor();
+  assert.doesNotMatch(await text(), /已确认 ·/);
+  assert.equal(Number(await page.getByRole("spinbutton", { name: "观察起点" }).inputValue()), split);
+  assert.ok(Number(await stop.inputValue()) > 9);
+  await button("确认打乱").click();
+  assert.match(await text(), /已确认 · A 组 · #2/);
+  assert.match(await text(), /自动识别 0% · 无法识别/);
+  assert.equal(Number(await page.getByRole("spinbutton", { name: "观察起点" }).inputValue()), split);
+  assert.equal(cvLoads, 1);
+  // The cube path still works if the local WASM bundle cannot load. Clock
+  // must report the missing dependency and allow the user to try again.
+  await page.route(opencv, (route) => route.abort());
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await button("选择本地视频").waitFor();
+  await input.setInputFiles({ name: "fallback.webm", mimeType: "video/webm", buffer });
+  await button("重新分析").waitFor();
+  assert.match(await text(), /自动识别项目 · 三阶/);
+  await puzzle.selectOption("clock");
+  await page.getByText(/OpenCV 加载失败/).waitFor();
+  await page.unroute(opencv);
+  await input.setInputFiles({ name: "retry.webm", mimeType: "video/webm", buffer: clockClip });
+  await page.getByText(/可读表盘帧 [1-9]/).waitFor();
+  assert.equal(cvLoads, 2);
   assert.deepEqual(errors, []);
   console.log("Video review browser checks passed");
 } catch (error) {

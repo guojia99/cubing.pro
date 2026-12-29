@@ -1,8 +1,10 @@
-import { detect, estimateSize, type Observation, type Pixels } from "./vision";
+import { detect, consensusSize, estimateFrameSize, type Observation, type Pixels } from "./vision";
+import { createConverter } from "./opencv";
+import { detectClock, readableClock, repeatedClock } from "./clockVision";
 import { handMotion } from "./motion";
 import { paint, type Scene, type Renderer } from "./overlay";
 
-export type Scan = { width: number; height: number; samples: Observation[]; size: number };
+export type Scan = { width: number; height: number; samples: Observation[]; size: number; clock?: boolean };
 export type Source = { file: File; url: string; duration: number; width: number; height: number };
 type Progress = (value: number) => void;
 
@@ -85,7 +87,7 @@ async function* frames(source: Source, times: number[], width: number, height: n
 
 export async function scan(
   source: Source,
-  size: number | null,
+  size: number | "clock" | null,
   signal: AbortSignal,
   progress: Progress,
 ): Promise<Scan> {
@@ -94,42 +96,66 @@ export async function scan(
     height = Math.max(1, Math.round(source.height * scale));
   const samples: Observation[] = [];
   if (size === 0) return { size, width, height, samples };
-  const count = Math.min(3600, Math.ceil(source.duration * 30));
-  const times = Array.from({ length: count }, (_, i) => (i * source.duration) / count);
-  const initial: { time: number; pixels: Pixels }[] = [];
-  let previous: Pixels | undefined, prior: Observation | undefined;
-  function record({ pixels, time }: { time: number; pixels: Pixels }, n: number) {
-    const sample = detect(pixels, n, time, prior),
-      before = samples.at(-1);
-    if (previous && before && n) {
-      before.contacts = handMotion(previous, before, pixels, sample, n);
-      before.contactTime = time;
-    }
-    if (sample.faces[0]?.quality >= 0.56) prior = sample;
-    previous = pixels;
-    samples.push(sample);
-  }
-  let last = 0;
-  for await (const frame of frames(source, times, width, height, signal)) {
-    if (size === null) {
-      initial.push(frame);
-      if (initial.length < Math.min(60, count)) continue;
-      size = estimateSize(initial.filter((_, i) => i % 7 === 0).map((f) => f.pixels));
-      for (const f of initial) record(f, size);
-      initial.length = 0;
-      // Retry if the first window only showed a title or an empty mat.
-      if (!size) size = null;
-    } else record(frame, size);
-    if (performance.now() - last > 70) {
-      progress(Math.round((samples.length / count) * 100));
+  const converter = await createConverter(width, height).catch(() => undefined);
+  try {
+    signal.throwIfAborted();
+    const probing = size === null;
+    let last = 0;
+    async function report(percent: number) {
+      if (performance.now() - last <= 70) return;
+      progress(Math.round(percent));
       await new Promise((r) => setTimeout(r, 0));
       last = performance.now();
     }
+    if (size === null) {
+      // Keep only votes, then decode from the beginning with the chosen order.
+      // A title or empty mat must not discard early inspection evidence.
+      const times = Array.from({ length: Math.ceil(Math.min(source.duration, 15) * 5) }, (_, i) => i / 5);
+      const votes: number[] = [],
+        readings: number[][] = [];
+      for await (const { pixels, time } of frames(source, times, width, height, signal)) {
+        const hsv = converter?.hsv(pixels);
+        votes.push(estimateFrameSize({ width, height, data: pixels.data, hsv }));
+        if (hsv) {
+          const { dials } = detectClock(hsv, width, height, time);
+          if (readableClock(dials)) readings.push(dials);
+        }
+        await report((10 * votes.length) / times.length);
+      }
+      if (!votes.length) throw Error("No readable frames");
+      const order = consensusSize(votes);
+      const isClock = repeatedClock(readings);
+      size = isClock ? (order ? 0 : "clock") : order;
+      if (!size) return { width, height, samples, size };
+    }
+    const n = size === "clock" ? 0 : size;
+    if (!n && !converter) throw new ClockVisionUnavailable();
+    const count = Math.min(3600, Math.ceil(source.duration * (n ? 30 : 10)));
+    const times = Array.from({ length: count }, (_, i) => (i * source.duration) / count);
+    let previous: Pixels | undefined, prior: Observation | undefined;
+    for await (const { pixels, time } of frames(source, times, width, height, signal)) {
+      const hsv = converter?.hsv(pixels);
+      const sample = n
+        ? detect({ width, height, data: pixels.data, hsv }, n, time, prior)
+        : detectClock(hsv!, width, height, time);
+      const before = samples.at(-1);
+      if (previous && before && n) {
+        before.contacts = handMotion(previous, before, pixels, sample, n);
+        before.contactTime = time;
+      }
+      if (sample.faces[0]?.quality >= 0.56) prior = sample;
+      previous = pixels;
+      samples.push(sample);
+      await report((probing ? 10 : 0) + (samples.length / count) * (probing ? 90 : 100));
+    }
+    if (!samples.length) throw Error("No readable frames");
+    return { width, height, samples, size: n, clock: size === "clock" };
+  } finally {
+    converter?.dispose();
   }
-  for (const f of initial) record(f, size ?? 0);
-  if (!samples.length) throw Error("No readable frames");
-  return { width, height, samples, size: size ?? 0 };
 }
+
+export class ClockVisionUnavailable extends Error {}
 
 export function download(blob: Blob, filename: string) {
   const link = document.createElement("a");

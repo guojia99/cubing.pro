@@ -1,11 +1,25 @@
 import type { Contact } from "./motion";
 // Coordinates are in analysis pixels. Facelets use the same RUFLDB palette as
 // the site's 3D model. -1 means occluded/unreadable, never a seventh colour.
-export type Pixels = Pick<ImageData, "width" | "height" | "data">;
+export type Pixels = Pick<ImageData, "width" | "height" | "data"> & { hsv?: Uint8Array };
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
-export type Face = { cells: number[]; corners: Point[]; quality: number; edge?: number };
-export type Observation = { time: number; box?: Box; faces: Face[]; contacts?: Contact[]; contactTime?: number };
+export type Face = {
+  cells: number[];
+  corners: Point[];
+  quality: number;
+  edge?: number;
+  gridQuality?: number;
+};
+export type Observation = {
+  time: number;
+  box?: Box;
+  faces: Face[];
+  dials?: number[];
+  dialCenters?: (Point | undefined)[];
+  contacts?: Contact[];
+  contactTime?: number;
+};
 
 function colour(r: number, g: number, b: number) {
   const hi = Math.max(r, g, b),
@@ -22,7 +36,7 @@ function colour(r: number, g: number, b: number) {
   return -1;
 }
 
-function segment({ width: w, height: h, data }: Pixels) {
+function segment({ width: w, height: h, data, hsv }: Pixels) {
   // Join saturated patches across sticker seams. White is a valid reading,
   // but including it here would connect the puzzle to a light table or wall.
   const step = Math.max(3, Math.round(Math.min(w, h) / 75));
@@ -37,11 +51,12 @@ function segment({ width: w, height: h, data }: Pixels) {
       const r = data[i * 4],
         g = data[i * 4 + 1],
         b = data[i * 4 + 2];
-      if (
-        Math.max(r, g, b) >= 103 &&
-        Math.min(r, g, b) < Math.max(r, g, b) * 0.36 &&
-        ((c >= 0 && c !== 1 && (c !== 3 || r > 215)) || (g < 0.42 * r && b < 0.65 * r))
-      )
+      // HSV keeps brightness independent from saturation. Use a stricter
+      // mask on warm backgrounds such as wooden tables and yellow mats.
+      const vivid = hsv
+        ? hsv[3 * i + 2] >= 103 && hsv[3 * i + 1] >= (hsv[3 * i] >= 8 && hsv[3 * i] <= 24 ? 191 : 163)
+        : Math.max(r, g, b) >= 103 && Math.min(r, g, b) < Math.max(r, g, b) * 0.36;
+      if (vivid && ((c >= 0 && c !== 1 && (c !== 3 || r > 215)) || (g < 0.42 * r && b < 0.65 * r)))
         mask[Math.floor(y / step) * cols + Math.floor(x / step)]++;
     }
   const threshold = step * step * 0.28;
@@ -73,16 +88,19 @@ function segment({ width: w, height: h, data }: Pixels) {
     const bw = (right - left + 1) * step,
       bh = (bottom - top + 1) * step;
     if (Math.min(bw, bh) < 18 || Math.max(bw / bh, bh / bw) > 2.35 || count < bw * bh * 0.17) continue;
-    const seen = new Set<number>();
+    const histogram = new Uint32Array(6);
     for (let y = top * step; y < Math.min(h, (bottom + 1) * step); y += 3) {
       for (let x = left * step; x < Math.min(w, (right + 1) * step); x += 3) {
         const c = colours[y * w + x];
         const i = (y * w + x) * 4;
-        if (c >= 0 && c !== 1 && Math.max(data[i], data[i + 1], data[i + 2]) >= 103) seen.add(c);
+        if (c >= 0 && c !== 1 && Math.max(data[i], data[i + 1], data[i + 2]) >= 103) histogram[c]++;
       }
     }
-    const score = count * Math.min(1, seen.size ** 2 / 16);
-    if (score > best && seen.size >= 2) {
+    // A parked, solved puzzle can be larger than the one being inspected.
+    // Ignore isolated coloured pixels when ranking the diversity of a patch.
+    const seen = histogram.filter((v) => v >= Math.max(2, count / 450)).length;
+    const score = count * Math.min(1, (seen / 4) ** 3);
+    if (score > best && seen >= 2) {
       best = score;
       box = { x: left * step, y: top * step, w: bw, h: bh };
     }
@@ -147,14 +165,22 @@ function gridLines({ data, width: w, height: h }: Pixels, box: Box, n: number) {
     for (const a of peaks)
       for (const b of peaks) {
         if (b - a < Math.max(4 * n, length * 0.29) || b - a > length * 1.1) continue;
-        const pitch = (b - a) / n;
-        let score = (smooth[a] + smooth[b]) * 0.83;
-        for (let k = 1; k < n; k++) score += smooth[Math.round(a + k * pitch)];
+        const pitch = (b - a) / n,
+          threshold = length * 0.105;
+        let score = (smooth[a] + smooth[b]) * 0.83,
+          supported = 0;
+        for (let k = 1; k < n; k++) {
+          const value = smooth[Math.round(a + k * pitch)];
+          score += value;
+          if (value >= threshold * 0.55) supported++;
+        }
+        // Interpolated harmonic grids have weak support on their invented inner lines.
+        const lineSupport = supported / Math.max(1, n - 1);
         options.push({
           ...directions[j],
           pitch,
           start: a - offset + cx * directions[j].x + cy * directions[j].y,
-          score,
+          score: score * (0.45 + 0.55 * lineSupport),
         });
       }
     candidates.push(...options.sort((a, b) => b.score - a.score).slice(0, 4));
@@ -283,13 +309,22 @@ function searchWindow(box: Box, time: number, prior?: Observation) {
 }
 
 export function detect(frame: Pixels, n: number, time: number, prior?: Observation): Observation {
-  const { box, colours } = segment(frame);
+  return detectGrid(frame, n, time, segment(frame), prior);
+}
+
+function detectGrid(
+  frame: Pixels,
+  n: number,
+  time: number,
+  { box, colours }: ReturnType<typeof segment>,
+  prior?: Observation,
+): Observation {
   const faces: Face[] = [];
   if (!box || !n) return { time, box, faces };
   const tracking = searchWindow(box, time, prior);
   const search = tracking?.window ?? box;
   const lines = gridLines(frame, search, n);
-  const grids: { corners: Point[]; score: number }[] = [];
+  const grids: { corners: Point[]; score: number; gridQuality: number }[] = [];
   for (let i = 0; i < lines.length; i++)
     for (let j = i + 1; j < lines.length; j++) {
       let a = lines[i],
@@ -331,17 +366,15 @@ export function detect(frame: Pixels, n: number, time: number, prior?: Observati
       // A cube always has a relatively front-facing face, so prefer balanced
       // line spacing and break close ties with evidence on both shared edges.
       const aspect = Math.min(a.pitch, b.pitch) / Math.max(a.pitch, b.pitch);
-      const score =
-        face.quality * (0.75 + (0.25 * Math.min(a.score, b.score)) / lines[0].score) +
-        (transitions / (n * n)) * 0.1 -
-        0.17 * (1 - aspect) -
-        drift;
-      grids.push({ score, corners });
+      const gridQuality = Math.min(a.score, b.score) / Math.max(lines[0].score, 1),
+        score =
+          face.quality * (0.75 + 0.25 * gridQuality) + (transitions / (n * n)) * 0.1 - 0.17 * (1 - aspect) - drift;
+      grids.push({ score, corners, gridQuality });
     }
   grids.sort((a, b) => b.score - a.score);
   let best = -Infinity,
     selected: Face[] = [];
-  for (const { corners, score } of grids.slice(0, 4)) {
+  for (const { corners, score, gridQuality } of grids.slice(0, 4)) {
     if (score < grids[0].score - 0.045) break;
     const group = neighbourhood(n, frame.width, colours, corners);
     const support = group
@@ -350,36 +383,69 @@ export function detect(frame: Pixels, n: number, time: number, prior?: Observati
     const combined = score + 0.13 * support;
     if (combined > best) {
       selected = group;
+      selected[0] = { ...selected[0], gridQuality };
       best = combined;
     }
   }
   return { time, box, faces: selected };
 }
 
-// A small high-contrast subset of a large face can look like a 2×2.
-// Prefer grids that explain more of the detected puzzle, across several views.
-export function estimateSize(frames: Pixels[]) {
-  const scores = [2, 3, 4, 5, 6, 7]
-    .map((n) => {
-      const values = frames
-        .map((frame) => {
-          const { box, faces } = detect(frame, n, 0),
-            face = faces[0];
-          if (!box || !face || face.quality < 0.56) return 0;
-          const colours = new Set(face.cells.filter((c) => c >= 0)).size;
-          if (colours < Math.min(3, n)) return 0;
-          const area =
-            Math.abs(face.corners.reduce((sum, p, i, a) => sum + p.x * a[(i + 1) % 4].y - p.y * a[(i + 1) % 4].x, 0)) /
-            2;
-          return (
-            face.quality ** 2 *
-            Math.min(1, Math.sqrt(area / (box.w * box.h))) *
-            Math.min(1, colours / Math.min(5, n * n))
-          );
-        })
-        .sort((a, b) => b - a);
-      return { n, score: values.slice(0, 4).reduce((a, b) => a + b, 0) };
-    })
-    .sort((a, b) => b.score - a.score);
-  return scores[0].score > 0.65 ? scores[0].n : 0;
+function harmonicity(cells: number[], n: number) {
+  let best = 0;
+  for (let factor = 2; factor <= n / 2; factor++) {
+    if (n % factor) continue;
+    let total = 0,
+      uniform = 0;
+    for (let y = 0; y < n; y += factor)
+      for (let x = 0; x < n; x += factor) {
+        const first = cells[y * n + x];
+        if (first < 0) continue;
+        let same = true;
+        for (let row = 0; row < factor && same; row++)
+          for (let col = 0; col < factor; col++) if (cells[(y + row) * n + x + col] !== first) same = false;
+        total++;
+        if (same) uniform++;
+      }
+    if (total) best = Math.max(best, uniform / total);
+  }
+  return best;
+}
+
+// Compare all orders on exactly the same region. Local patches on big cubes
+// can resemble 2×2 grids and multiples can sample a single sticker repeatedly.
+export function estimateFrameSize(frame: Pixels) {
+  const region = segment(frame);
+  const { box } = region;
+  if (!box) return 0;
+  const candidates = [];
+  for (let n = 2; n <= 7; n++) {
+    const { faces } = detectGrid(frame, n, 0, region);
+    const face = faces[0];
+    if (!face || face.quality < 0.56 || harmonicity(face.cells, n) >= 0.9) continue;
+    const known = face.cells.filter((c) => c >= 0);
+    const coverage = known.length / (n * n);
+    const area = extent(face.corners).area / (box.w * box.h);
+    const value = face.quality ** 2 * Math.min(1, Math.sqrt(area)) * coverage;
+    // With three well observed faces the anchor may take up much less
+    // than half of the puzzle's bounding rectangle.
+    const threeFaces = faces.length === 3 && faces.every((f) => f.cells.filter((c) => c >= 0).length >= n * n * 0.8);
+    const reliable =
+      face.quality >= 0.72 &&
+      coverage >= 0.8 &&
+      new Set(known).size >= Math.min(3, n) &&
+      (face.gridQuality ?? 0) >= 0.28 &&
+      area >= (n === 2 ? 0.62 : threeFaces ? 0.25 : 0.35);
+    candidates.push({ n, value, reliable });
+  }
+  const [best, next] = candidates.sort((a, b) => b.value - a.value);
+  if (!best?.reliable || best.value - (next?.value ?? 0) < (best.n <= 3 ? 0.1 : 0.055)) return 0;
+  return best.n;
+}
+
+export function consensusSize(votes: number[]) {
+  const counts = Array<number>(8).fill(0);
+  for (const n of votes) if (n) counts[n]++;
+  const size = counts.indexOf(Math.max(...counts));
+  const runnerUp = Math.max(...counts.filter((_, n) => n !== size));
+  return runnerUp < 2 && counts[size] >= runnerUp + 2 ? size : 0;
 }

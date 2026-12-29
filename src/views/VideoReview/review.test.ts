@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareCube } from "../Wca/Summary/cube";
-import { detect, estimateSize, readCorners, type Observation } from "./vision";
+import { detect, consensusSize, estimateFrameSize, readCorners, type Observation, type Pixels } from "./vision";
 import {
   verifySolution,
   facelets,
   recognize,
   resumeMoves,
   rankScrambles,
+  indexScrambles,
   recommendation,
   suggestRange,
   nearest,
 } from "./recognition";
 import { alignedFaces, calibrate, orientations, unfolded } from "./pose";
+import { clockViews, detectClock, readableClock, repeatedClock } from "./clockVision";
 import { handDirection, handMotion } from "./motion";
 import { cubeStage, prepareModel, modelMarkers } from "./stages";
 import { readProject, turnCount, parseMoves, type Project } from "./project";
@@ -33,6 +35,52 @@ const observations = [
 }));
 const target = { group: "A", number: 3, extra: false, moves: scramble };
 const other = { group: "B", number: 2, extra: true, moves: "L U2 Bw' Uw2 D2 U Lw' L Rw R U' B' R2" };
+const estimateSize = (frames: Pixels[]) => consensusSize(frames.map(estimateFrameSize));
+const syntheticPalette = [
+  [235, 30, 24],
+  [252, 253, 251],
+  [5, 214, 66],
+  [252, 132, 12],
+  [252, 223, 0],
+  [8, 60, 243],
+];
+function syntheticGrid(n: number, cells: number[], scale = 30): Pixels {
+  const width = 240,
+    height = 200,
+    offsetX = 45,
+    offsetY = 25,
+    data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < n * scale; y++)
+    for (let x = 0; x < n * scale; x++)
+      if (y % scale && x % scale) {
+        const i = ((offsetY + y) * width + offsetX + x) * 4,
+          [r, g, b] =
+            syntheticPalette[cells[Math.floor(y / scale) * n + Math.floor(x / scale)] % syntheticPalette.length];
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+        data[i + 3] = 255;
+      }
+  return { width, height, data };
+}
+function hideSyntheticCells(image: Pixels, n: number, cells: number[], scale = 30) {
+  const offsetX = 45,
+    offsetY = 25,
+    data = new Uint8ClampedArray(image.data);
+  for (const cell of cells) {
+    const row = Math.floor(cell / n),
+      col = cell % n;
+    for (let y = 1; y < scale; y++)
+      for (let x = 1; x < scale; x++) {
+        const i = ((offsetY + row * scale + y) * image.width + offsetX + col * scale + x) * 4;
+        data[i] = 0;
+        data[i + 1] = 0;
+        data[i + 2] = 0;
+        data[i + 3] = 255;
+      }
+  }
+  return { ...image, data };
+}
 
 test("inspection rotations identify the scramble irrespective of group, order and extra flag", () => {
   for (const extra of [true, false]) {
@@ -97,6 +145,114 @@ test("never recommend missing, ambiguous, weak or temporally isolated matches", 
   assert.equal(rankScrambles(5, [target], observations, 1, 2)[0].frames, 0);
   assert.equal(rankScrambles(5, [{ ...target, moves: "wrong" }], observations, 0, 1)[0].frames, 0);
   assert.equal(rankScrambles(0, [other], observations, 0, 1)[0].frames, 0);
+});
+
+// Public Clock scrambles and independent inspection readings. A clock seen
+// from behind is not equivalent to mirroring the front image.
+const clockA = { ...target, moves: "UR4+ DR5- DL0+ UL3+ U5- R1- D6+ L2+ ALL2+ y2 U4- R5+ D1- L5+ ALL4+" };
+const clockB = { ...other, moves: "UR1- DR4+ DL3+ UL0+ U1- R0+ D2- L5- ALL3+ y2 U6+ R4- D5+ L0+ ALL4-" };
+const back = [5, 10, 3, 4, 9, 4, 6, 1, 10];
+function dialImage(hours: number[], red: boolean) {
+  const width = 240,
+    height = 240,
+    hsv = new Uint8Array(width * height * 3);
+  for (const [i, hour] of hours.entries()) {
+    const angle = (hour * Math.PI) / 6,
+      u = Math.sin(angle),
+      v = -Math.cos(angle);
+    const cx = 50 + 70 * (i % 3),
+      cy = 50 + 70 * Math.floor(i / 3);
+    for (let y = -23; y <= 23; y++)
+      for (let x = -23; x <= 23; x++) {
+        if (Math.hypot(x, y) > 23) continue;
+        const hand = hour >= 0 && x * u + y * v > 0 && x * u + y * v < 17 && Math.abs(x * v - y * u) < 2;
+        hsv.set(hand === red ? [0, 0, 250] : [0, 235, 210], 3 * ((cy + y) * width + cx + x));
+      }
+  }
+  return detectClock(hsv, width, height, 0);
+}
+
+test("read both dial polarities and reject missing, half-hour and uniform readings", () => {
+  for (const red of [true, false]) {
+    const full = dialImage(back, red);
+    assert.deepEqual(full.dials, back);
+    assert.equal(full.dialCenters?.length, 9);
+    const masked = dialImage([-1, 0.5, ...back.slice(2)], red);
+    assert.deepEqual(masked.dials, [-1, -1, ...back.slice(2)]);
+    assert.ok(readableClock(masked.dials));
+    assert.equal(repeatedClock([back, masked.dials]), true);
+    assert.equal(repeatedClock([back, [1, ...back.slice(1)]]), false);
+    assert.equal(readableClock(dialImage(Array(9).fill(0), red).dials), false);
+    assert.equal(readableClock([-1, -1, -1, ...back.slice(3)]), false);
+  }
+});
+
+test("Clock rotates hands and positions together and requires unique, independent evidence", () => {
+  const views = clockViews(clockA.moves);
+  assert.deepEqual(views[4], back);
+  assert.deepEqual(views[5], [9, 7, 8, 4, 0, 1, 1, 7, 6]);
+  const sample = (dials: number[], time: number): Observation => ({ time, faces: [], dials });
+  const readings = [sample(back, 0), sample(views[5], 0.12)];
+  const rank = (samples: Observation[], candidates = [clockA, clockB]) =>
+    recommendation(rankScrambles("clock", candidates, samples, 0, 1));
+  assert.deepEqual(rank(readings)?.candidate, clockA);
+  assert.equal(rank([readings[0], sample(back, 0.11)]), undefined);
+  assert.equal(rank(readings, [clockA, { ...clockA, extra: true }]), undefined);
+  assert.equal(rank([...readings, sample([10, 0, 7, 7, 0, 6, 10, 4, 5], 0.5)]), undefined);
+  assert.equal(rank([sample([6, ...back.slice(1)], 0), sample([6, ...back.slice(1)], 0.4)]), undefined);
+  assert.equal(rank([sample(back, 0), sample(back, 1.1)]), undefined);
+});
+
+test("find separate inspection windows without splitting conflicting evidence or assuming attempt numbers", () => {
+  const dialB = [10, 0, 7, 7, 0, 6, 10, 4, 5];
+  const reading = (time: number, dials: number[]): Observation => ({ time, faces: [], dials });
+  const first = [reading(1, back), reading(1.2, back), reading(4.6, back)];
+  const second = [reading(15, dialB), reading(15.4, dialB)];
+  const index = (samples: Observation[]) => indexScrambles("clock", [clockB, clockA], samples);
+  const video = index([...first, ...second]);
+  assert.equal(recommendation(video.rank(0, 20)), undefined);
+  assert.deepEqual(
+    video.inspections().map(({ candidate, inspection, start, next }) => [candidate, inspection, start, next]),
+    [
+      [clockA, 1, 4.6, 15],
+      [clockB, 15, 15.4, undefined],
+    ],
+  );
+  assert.deepEqual(recommendation(video.rank(15, 15.4))?.candidate, clockB);
+  assert.deepEqual(index([...first, reading(5, dialB), ...second]).inspections(), []);
+  assert.deepEqual(index([...first, reading(15, back), reading(15.4, back)]).inspections(), []);
+  assert.deepEqual(index([...first, second[0]]).inspections(), []);
+});
+
+test("six observed facelets alone cannot select a 3×3 scramble", () => {
+  const cells = [3, 3, 5, 0, 0, 4, -1, -1, -1];
+  const samples = [0, 0.3].map((time) => ({ time, faces: [{ cells, quality: 1, corners: [] }] }));
+  const c = { ...target, moves: "R U F' L B2 R2 D' U2 F B'" };
+  assert.equal(recommendation(rankScrambles(3, [c], samples, 0, 1)), undefined);
+  cells[6] = 5;
+  assert.deepEqual(recommendation(rankScrambles(3, [c], samples, 0, 1))?.candidate, c);
+});
+
+test("estimate size rejects local-grid and harmonic ambiguity, while stable evidence wins", () => {
+  const blank: Pixels = { width: 240, height: 200, data: new Uint8ClampedArray(240 * 200 * 4) };
+  assert.equal(estimateSize([blank, blank]), 0);
+
+  const three = syntheticGrid(3, [0, 1, 3, 2, 3, 2, 4, 2, 0]);
+  assert.equal(estimateSize([three, three, three]), 3);
+
+  const repeatedTwo = syntheticGrid(2, [0, 1, 2, 3], 75);
+  assert.equal(estimateSize([repeatedTwo, repeatedTwo, repeatedTwo]), 2);
+  assert.equal(estimateSize([three, blank]), 0);
+  assert.equal(estimateSize([three, three, repeatedTwo, repeatedTwo]), 0);
+
+  const four = syntheticGrid(
+    4,
+    Array.from({ length: 16 }, (_, i) => (i + Math.floor(i / 4)) % 6),
+  );
+  assert.equal(estimateSize([four, four, four]), 4);
+
+  const close = hideSyntheticCells(four, 4, [0, 1]);
+  assert.equal(estimateSize([close, close, close]), 0);
 });
 
 test("detect a colored grid, accept four manually selected corners, and reject a blank frame", () => {
@@ -272,12 +428,39 @@ test("opposite windings require two consistent contacts on the moving layer", ()
   before.contacts = contacts.map((p) => ({ ...p, dx: -p.dx, dy: -p.dy }));
   assert.deepEqual(resumeMoves(cube, frames, range, 0), [{ time: 0.1, move: "R'" }]);
   assert.deepEqual(recognize(3, base, frames, range).moves, []);
+  const contradicted = [before, sample(3, 0.1, base + " R")];
+  assert.equal(recognize(3, base, contradicted, range).failure, "conflict");
+  assert.deepEqual(resumeMoves(cube, contradicted, range, 0), []);
+});
+
+test("a finger gesture cannot select the layer or the final pose of a turn", () => {
+  const before = sample(3, 0, base);
+  before.faces[0].cells[0] = before.faces[0].cells[2] = -1;
+  before.contactTime = 0.06;
+  before.contacts = [
+    { grid: 0, cell: 0, x: 15, y: 15, dx: -7, dy: 7 },
+    { grid: 0, cell: 2, x: 75, y: 15, dx: -7, dy: -7 },
+  ];
+  // Exactly two explanations survive the colour readings. The gesture
+  // contradicts R but cannot certify the other explanation in a new pose.
+  for (const [move, view] of [
+    ["R'", 14],
+    ["U", 7],
+  ] as const) {
+    const first = sample(3, 0.06, base + " R"),
+      second = sample(3, 0.06, base + " " + move, view);
+    for (const [i, face] of first.faces.entries())
+      face.cells = face.cells.map((c, j) => (c === second.faces[i].cells[j] ? c : -1));
+    const range = { ...windowRange, end: 0.1 };
+    assert.equal(recognize(3, base, [before, first], range).failure, "ambiguous");
+    assert.deepEqual(resumeMoves(prepareCube(3, base), [before, first], range, 0), []);
+  }
 });
 
 test("subtract camera translation before measuring finger displacement and ignore flat skin patches", () => {
-  const layer = (shift: number, extra: number, flat = false) => {
+  const layer = (shift: number, extra: number, flat = false, width = 4) => {
     const data = new Uint8ClampedArray(100 * 100 * 4);
-    for (let i = -4; i <= 4; i++)
+    for (let i = -4; i <= width; i++)
       for (let j = -4; j <= 4; j++) {
         const delta = flat ? 0 : (i * i + j * 13 + i * j + 90) % 48;
         data.set([170 + delta, 110 + delta, 86 + delta, 255], 4 * (15 + i + extra + shift + (15 + j) * 100));
@@ -294,6 +477,11 @@ test("subtract camera translation before measuring finger displacement and ignor
   assert.equal(contacts.length, 1);
   assert.equal(contacts[0].dx, 4);
   assert.equal(contacts[0].dy, 0);
+  // The finger at the edge leaves the centre of the sticker uncovered.
+  const edge = handMotion(layer(0, 7), a, layer(3, 11), b, 3);
+  assert.deepEqual(edge, [{ grid: 0, cell: 0, x: 22, y: 15, dx: 4, dy: 0 }]);
+  // Multiple probes on the same finger still contribute only one vote.
+  assert.equal(handMotion(layer(0, 0, false, 10), a, layer(3, 4, false, 10), b, 3).length, 1);
 });
 
 test("reverse every intermediate state and regrip, reject a corrupted hidden face even with a solved end", () => {
