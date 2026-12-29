@@ -5,10 +5,11 @@ import { chromium } from "playwright";
 // Render fixed, independent grid readings as a silent VP9 clip. A second
 // clip has a single visible face so the same scramble can still be matched,
 // but the turn sequence cannot be certified.
-async function makeClip(page, kind = "cube") {
+async function makeClip(page, kind = "cube", fps = 60) {
   await page.addScriptTag({ path: "node_modules/mediabunny/dist/bundles/mediabunny.min.cjs" });
+  const options = { kind, fps };
   return Buffer.from(
-    await page.evaluate(async (kind) => {
+    await page.evaluate(async ({ kind, fps }) => {
       const single = kind === "single";
       const { Output, WebMOutputFormat, BufferTarget, CanvasSource } = window.Mediabunny;
       const target = new BufferTarget();
@@ -56,8 +57,8 @@ async function makeClip(page, kind = "cube") {
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           if (index === 1) {
             // No dial is visible between attempts. Keep the source timeline.
-            await source.add(frame / 30, 6);
-            frame += 180;
+            await source.add(frame / fps, 6);
+            frame += 6 * fps;
             continue;
           }
           const hours = index ? [11, 8, 11, 10, 1, 3, 2, 3, 4] : [5, 10, 3, 4, 9, 4, 6, 1, 10];
@@ -99,11 +100,16 @@ async function makeClip(page, kind = "cube") {
           }
           ctx.putImageData(pixels, 0, 0);
         }
-        for (let j = 0; j < (index && kind !== "montage" ? 8 : 48); j++) await source.add(frame++ / 30, 1 / 30);
+        const hold = Math.round(((index && kind !== "montage" ? 8 : 48) * fps) / 30);
+        for (let j = 0; j < hold; j++) {
+          // Omit four consecutive frames during inspection only.
+          if (kind !== "drop" || frame < 30 || frame >= 34) await source.add(frame / fps, 1 / fps);
+          frame++;
+        }
       }
       await output.finalize();
       return Array.from(new Uint8Array(target.buffer));
-    }, kind),
+    }, options),
   );
 }
 
@@ -162,6 +168,14 @@ try {
     .setInputFiles({ name: "inspection.webm", mimeType: "video/webm", buffer });
   await button("重新分析").waitFor();
   assert.match(await text(), /自动识别项目 · 三阶/);
+  assert.match(await text(), /可读帧 \d+ \/ 256/);
+  assert.match(await text(), /最低 60 fps/);
+  assert.match(await text(), /计时区间帧率达标/);
+  const position = page.getByLabel("播放进度");
+  await button("下一帧").click();
+  assert.ok(Math.abs(Number(await position.inputValue()) - 1 / 60) < 0.001);
+  await button("上一帧").click();
+  assert.equal(Number(await position.inputValue()), 0);
   const round = page.getByLabel("轮次", { exact: true });
   await round.selectOption("1");
   await page.getByText("全轮打乱 · 2", { exact: true }).waitFor();
@@ -283,6 +297,77 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.setViewportSize({ width: 1180, height: 900 });
+  const puzzle = page.getByLabel("项目", { exact: true });
+  const lowRate = await makeClip(page, "cube", 30);
+  await page.locator("input[type=file][accept*=video]").setInputFiles({
+    name: "cube-30fps.webm",
+    mimeType: "video/webm",
+    buffer: lowRate,
+  });
+  await button("重新分析").waitFor();
+  await round.selectOption("1");
+  await page.getByText("推荐 · B 组 · 备用 #1", { exact: true }).waitFor();
+  await button("确认打乱").click();
+  assert.match(await text(), /自动识别 0% · 无法识别/);
+  assert.match(await text(), /原片帧率不足/);
+  assert.match(await text(), /初态朝向已校准/);
+  assert.equal(await stats.count(), 0);
+  await page.getByText("批量校正转动", { exact: true }).click();
+  await bulk.fill(original.slice(0, 2).join("\n"));
+  await button("应用").click();
+  assert.match(await stats.innerText(), /2 步 ·/);
+  assert.match(await stats.innerText(), /TPS/);
+  assert.equal(await resume.count(), 0);
+  await button("恢复自动识别").click();
+  assert.match(await text(), /自动识别 0% · 无法识别/);
+  assert.equal(await stats.count(), 0);
+
+  // The same 30 fps video can be verified for OH. Switching events must
+  // recompute the gate even when both events use a 3×3 grid.
+  await puzzle.selectOption("333oh");
+  await page.getByText(/计时区间帧率达标/).waitFor();
+  assert.match(await text(), /最低 30 fps/);
+  await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
+  await button("使用输入的打乱").click();
+  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await stats.innerText(), /10 步 ·/);
+  await puzzle.selectOption("222");
+  await page.getByText(/计时区间帧率不足/).waitFor();
+  assert.match(await text(), /最低 60 fps/);
+  await puzzle.selectOption("555");
+  await page.getByText(/计时区间帧率达标/).waitFor();
+  assert.match(await text(), /最低 30 fps/);
+  await puzzle.selectOption("333");
+  await page.getByText(/计时区间帧率不足/).waitFor();
+  const highRate = await makeClip(page, "cube", 120);
+  await page.locator("input[type=file][accept*=video]").setInputFiles({
+    name: "cube-120fps.webm",
+    mimeType: "video/webm",
+    buffer: highRate,
+  });
+  await page.getByText(/可读帧 \d+ \/ 512/).waitFor();
+  assert.match(await text(), /计时区间帧率达标/);
+  await button("下一帧").click();
+  assert.ok(Math.abs(Number(await position.inputValue()) - 1 / 120) < 0.001);
+  const dropped = await makeClip(page, "drop");
+  await page.locator("input[type=file][accept*=video]").setInputFiles({
+    name: "inspection-gap.webm",
+    mimeType: "video/webm",
+    buffer: dropped,
+  });
+  await page.getByText(/可读帧 \d+ \/ 252/).waitFor();
+  assert.match(await text(), /计时区间帧率不足/);
+  await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
+  await button("使用输入的打乱").click();
+  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  const start = page.getByRole("spinbutton", { name: "计时开始" });
+  await start.fill("0");
+  await start.blur();
+  assert.match(await text(), /原片帧率不足/);
+  assert.equal(await stats.count(), 0);
+  await start.fill("1.5");
+  await start.blur();
+  assert.match(await text(), /自动识别 100% · 全程核验通过/);
   const incomplete = await makeClip(page, "single");
   await page
     .locator("input[type=file][accept*=video]")
@@ -299,9 +384,8 @@ try {
   const failedSrt = await readFile(await (await failedDownload).path(), "utf8");
   assert.match(failedSrt, /无法识别/);
   assert.doesNotMatch(failedSrt, /≈|TPS|· [RUFLDB]/);
-  const puzzle = page.getByLabel("项目", { exact: true });
   await puzzle.selectOption("");
-  const clockClip = await makeClip(page, "clock");
+  const clockClip = await makeClip(page, "clock", 30);
   const input = page.locator("input[type=file][accept*=video]");
   await input.setInputFiles({ name: "clock.webm", mimeType: "video/webm", buffer: clockClip });
   await page.getByText(/可读表盘帧 [1-9]/).waitFor();
@@ -313,7 +397,7 @@ try {
   assert.match(await text(), /自动识别 0% · 无法识别/);
   assert.equal(await stats.count(), 0);
   await button("查看校准帧").click();
-  const montage = await makeClip(page, "montage");
+  const montage = await makeClip(page, "montage", 30);
   await input.setInputFiles({ name: "montage.webm", mimeType: "video/webm", buffer: montage });
   await page.getByText(/可读表盘帧 [1-9]/).waitFor();
   await round.selectOption("f");
@@ -347,6 +431,19 @@ try {
   await input.setInputFiles({ name: "retry.webm", mimeType: "video/webm", buffer: clockClip });
   await page.getByText(/可读表盘帧 [1-9]/).waitFor();
   assert.equal(cvLoads, 2);
+  // Packet metadata alone cannot certify an HTML video seek as a native frame.
+  await page.addInitScript(() => Object.defineProperty(window, "VideoDecoder", { value: undefined }));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await button("选择本地视频").waitFor();
+  await puzzle.selectOption("333");
+  await input.setInputFiles({ name: "unverified.webm", mimeType: "video/webm", buffer });
+  await page.getByText(/无法核实原帧时间/).waitFor();
+  assert.match(await text(), /原片平均 [0-9.]+ fps/);
+  await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
+  await button("使用输入的打乱").click();
+  assert.match(await text(), /初态朝向已校准/);
+  assert.match(await text(), /自动识别 0% · 无法识别/);
+  assert.equal(await stats.count(), 0);
   assert.deepEqual(errors, []);
   console.log("Video review browser checks passed");
 } catch (error) {

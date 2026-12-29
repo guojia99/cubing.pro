@@ -4,9 +4,40 @@ import { detectClock, readableClock, repeatedClock } from "./clockVision";
 import { handMotion } from "./motion";
 import { paint, type Scene, type Renderer } from "./overlay";
 
-export type Scan = { width: number; height: number; samples: Observation[]; size: number; clock?: boolean };
+export type Scan = {
+  width: number;
+  height: number;
+  samples: Observation[];
+  size: number;
+  clock?: boolean;
+  // Kept separate from editable observations. An empty list means that
+  // native presentation timestamps could not be verified.
+  frameTimes?: number[];
+};
 export type Source = { file: File; url: string; duration: number; width: number; height: number };
 type Progress = (value: number) => void;
+
+// Read only packet headers for playback controls and the early source-rate
+// display. B-frames may be stored out of presentation order. Automatic review
+// separately checks the timestamps actually delivered by the decoder.
+export async function sourceFrameTimes(file: File, signal: AbortSignal) {
+  const { Input, BlobSource, ALL_FORMATS, EncodedPacketSink } = await import("mediabunny");
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) return [];
+    const sink = new EncodedPacketSink(track);
+    const times = new Set<number>();
+    for await (const packet of sink.packets(undefined, undefined, { metadataOnly: true })) {
+      signal.throwIfAborted();
+      if (Number.isFinite(packet.timestamp)) times.add(packet.timestamp);
+    }
+    const sorted = Array.from(times).sort((a, b) => a - b);
+    return sorted.map((time) => time - sorted[0]);
+  } finally {
+    input.dispose();
+  }
+}
 
 // Fallback for browsers that can play the source in a video element but lack
 // WebCodecs support for its container or codec. Never upload the file.
@@ -53,7 +84,7 @@ async function* seekFrames(source: Source, times: number[], width: number, heigh
         await seek;
       }
       ctx.drawImage(v, 0, 0, width, height);
-      yield { time, pixels: ctx.getImageData(0, 0, width, height) };
+      yield { time, pixels: ctx.getImageData(0, 0, width, height), native: false };
     }
   } finally {
     v.removeAttribute("src");
@@ -61,7 +92,7 @@ async function* seekFrames(source: Source, times: number[], width: number, heigh
   }
 }
 
-async function* frames(source: Source, times: number[], width: number, height: number, signal: AbortSignal) {
+async function* frames(source: Source, times: number[] | null, width: number, height: number, signal: AbortSignal) {
   const { Input, BlobSource, ALL_FORMATS, CanvasSink } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(source.file), formats: ALL_FORMATS });
   let count = 0;
@@ -70,10 +101,18 @@ async function* frames(source: Source, times: number[], width: number, height: n
     if (track && (await track.canDecode())) {
       const sink = new CanvasSink(track, { width, height, fit: "fill", poolSize: 2 });
       const first = await track.getFirstTimestamp();
-      for await (const frame of sink.canvasesAtTimestamps(times.map((t) => first + t))) {
+      // Sequential decode preserves fast turns, including in long compilations.
+      // Sparse requests are used only for puzzle detection and Clock readings.
+      const decoded = times ? sink.canvasesAtTimestamps(times.map((t) => first + t)) : sink.canvases();
+      let last = -Infinity;
+      for await (const frame of decoded) {
         signal.throwIfAborted();
-        const time = times[count++];
-        if (frame) yield { time, pixels: frame.canvas.getContext("2d")!.getImageData(0, 0, width, height) };
+        if (!frame) continue;
+        const time = Math.max(0, frame.timestamp - first);
+        if (!Number.isFinite(time) || time <= last) continue;
+        last = time;
+        count++;
+        yield { time, pixels: frame.canvas.getContext("2d")!.getImageData(0, 0, width, height), native: true };
       }
       if (count) return;
     }
@@ -81,6 +120,12 @@ async function* frames(source: Source, times: number[], width: number, height: n
     if (count || signal.aborted) throw error;
   } finally {
     input.dispose();
+  }
+  // Seeking cannot prove the requested timestamps were distinct decoded
+  // frames. Keep this path for scramble matching and manual review only.
+  if (!times) {
+    const count = Math.min(3600, Math.ceil(source.duration * 30));
+    times = Array.from({ length: count }, (_, i) => (i * source.duration) / count);
   }
   yield* seekFrames(source, times, width, height, signal);
 }
@@ -130,10 +175,12 @@ export async function scan(
     }
     const n = size === "clock" ? 0 : size;
     if (!n && !converter) throw new ClockVisionUnavailable();
-    const count = Math.min(3600, Math.ceil(source.duration * (n ? 30 : 10)));
-    const times = Array.from({ length: count }, (_, i) => (i * source.duration) / count);
+    const count = Math.min(3600, Math.ceil(source.duration * 10));
+    const times = n ? null : Array.from({ length: count }, (_, i) => (i * source.duration) / count);
+    const frameTimes: number[] = [];
     let previous: Pixels | undefined, prior: Observation | undefined;
-    for await (const { pixels, time } of frames(source, times, width, height, signal)) {
+    for await (const { pixels, time, native } of frames(source, times, width, height, signal)) {
+      if (n && native) frameTimes.push(time);
       const hsv = converter?.hsv(pixels);
       const sample = n
         ? detect({ width, height, data: pixels.data, hsv }, n, time, prior)
@@ -146,10 +193,10 @@ export async function scan(
       if (sample.faces[0]?.quality >= 0.56) prior = sample;
       previous = pixels;
       samples.push(sample);
-      await report((probing ? 10 : 0) + (samples.length / count) * (probing ? 90 : 100));
+      await report((probing ? 10 : 0) + Math.min(1, time / source.duration) * (probing ? 90 : 100));
     }
     if (!samples.length) throw Error("No readable frames");
-    return { width, height, samples, size: n, clock: size === "clock" };
+    return { width, height, samples, frameTimes, size: n, clock: size === "clock" };
   } finally {
     converter?.dispose();
   }

@@ -5,6 +5,7 @@ import { handDirection } from "./motion";
 export { facelets } from "./pose";
 import { normalizeTurns } from "../Wca/Summary/specialPuzzles";
 import type { Observation } from "./vision";
+import type { RateCheck } from "./frameRate";
 
 import type { Candidate } from "@/services/cubing-pro/wca/scrambles";
 export type { Candidate };
@@ -177,9 +178,16 @@ export function verifySolution(model: Cube, moves: TimedMove[]) {
   return true;
 }
 
-export type Failure = "initial" | "gap" | "conflict" | "ambiguous" | "unfinished";
+export type Failure = "initial" | "gap" | "conflict" | "ambiguous" | "unfinished" | NonNullable<RateCheck["failure"]>;
 export type Recognition = { moves: TimedMove[]; failure?: Failure; time?: number };
-export function recognize(n: number, scramble: string, samples: Observation[], range: Range): Recognition {
+export function recognize(
+  n: number,
+  scramble: string,
+  samples: Observation[],
+  range: Range,
+  rate: RateCheck,
+): Recognition {
+  if (rate.failure) return { moves: [], failure: rate.failure, time: rate.time };
   if (!n || !scramble.trim() || !samples.length) return { moves: [], failure: "initial" };
   let initial: Cube;
   try {

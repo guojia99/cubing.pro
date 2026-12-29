@@ -9,7 +9,8 @@ import { StatePanel } from "./StatePanel";
 import { StatsPanel } from "./StatsPanel";
 import { analyzeSolve, phaseAt } from "./statistics";
 import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
-import { scan, ClockVisionUnavailable, download, exportVideo, type Scan, type Source } from "./media";
+import { adjacentFrame, averageFps, checkFrameRate, frameIndex } from "./frameRate";
+import { sourceFrameTimes, scan, ClockVisionUnavailable, download, exportVideo, type Scan, type Source } from "./media";
 import {
   recognize,
   nearest,
@@ -29,6 +30,7 @@ import { readCorners, type Point, type Observation } from "./vision";
 import s from "./studio.module.css";
 
 const empty: Observation[] = [];
+const noTimes: number[] = [];
 const noMoves: TimedMove[] = [];
 const initial: Range = { inspection: 0, start: 0, end: 0 };
 export default function Studio() {
@@ -39,6 +41,7 @@ export default function Studio() {
     video = useRef<HTMLVideoElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   const [source, setSource] = useState<Source>(),
+    [sourceTimes, setSourceTimes] = useState<number[]>(),
     [event, setEvent] = useState(""),
     [result, setResult] = useState<Scan>();
   const [time, setTime] = useState(0),
@@ -75,10 +78,16 @@ export default function Studio() {
     [samples, source, size, scramble],
   );
   const range = customRange ?? estimated;
+  const times = sourceTimes?.length ? sourceTimes : (result?.frameTimes ?? noTimes);
+  const fps = averageFps(times);
+  const rate = useMemo(() => checkFrameRate(selected, result?.frameTimes ?? noTimes, range), [selected, result, range]);
+  const required = rate.minimum;
   const recognition = useMemo(
     () =>
-      customMoves || !size || !scramble || !samples.length ? undefined : recognize(size, scramble, samples, range),
-    [size, scramble, samples, range, customMoves],
+      customMoves || !size || !scramble || !samples.length
+        ? undefined
+        : recognize(size, scramble, samples, range, rate),
+    [size, scramble, samples, range, customMoves, rate],
   );
   const moves = customMoves ?? recognition?.moves ?? noMoves;
   const model = useMemo(
@@ -101,9 +110,10 @@ export default function Studio() {
   );
   const resume = useMemo(() => {
     const last = customMoves?.at(-1);
-    if (!last || complete || model?.kind !== "cube" || !samples.length || last.time >= range.end) return;
+    if (rate.failure || !last || complete || model?.kind !== "cube" || !samples.length || last.time >= range.end)
+      return;
     return () => resumeMoves(model, samples, range, last.time);
-  }, [customMoves, complete, model, samples, range]);
+  }, [customMoves, complete, model, samples, range, rate]);
   const markers = useMemo(() => {
     if (customMarkers) return customMarkers.filter((m) => m.time >= range.start && m.time <= range.end);
     return moves.length ? phases : [];
@@ -212,6 +222,16 @@ export default function Studio() {
   useEffect(() => {
     if (!source) return;
     const controller = new AbortController();
+    void sourceFrameTimes(source.file, controller.signal)
+      .catch(() => noTimes)
+      .then((times) => {
+        if (!controller.signal.aborted) setSourceTimes(times);
+      });
+    return () => controller.abort();
+  }, [source]);
+  useEffect(() => {
+    if (!source) return;
+    const controller = new AbortController();
     scanning.current = controller;
     setProgress(0);
     setError("");
@@ -286,6 +306,7 @@ export default function Studio() {
     scanning.current?.abort();
     setProgress(null);
     setSource(undefined);
+    setSourceTimes(undefined);
     setTime(0);
     setPlaying(false);
     setResult(undefined);
@@ -352,9 +373,12 @@ export default function Studio() {
       return;
     }
     setError("");
+    // A manual reading replaces just this frame, even at 60/120 fps. Never
+    // insert a timestamp into the evidence for the frame-rate requirement.
+    const at = times[frameIndex(times, time)] ?? time;
     setResult({
       ...result,
-      samples: [...samples.filter((v) => Math.abs(v.time - time) > 0.017), { time, faces }].sort(byTime),
+      samples: [...samples.filter((v) => Math.abs(v.time - at) > 0.000001), { time: at, faces }].sort(byTime),
     });
   }
   const changeMoves = useCallback(
@@ -534,6 +558,12 @@ export default function Studio() {
                   {tr("选择本地视频", "Choose local video")}
                 </button>
                 <small>MP4 · MOV · WebM</small>
+                <small>
+                  {tr(
+                    "自动识别转动需要原片达到 60 fps（二阶、三速、三盲）或 30 fps（三单、四至七阶，含盲拧）。",
+                    "Turn tracking requires 60 fps for 2×2, 3×3 and 3BLD, or 30 fps for OH and 4×4–7×7 including blindfolded solves.",
+                  )}
+                </small>
               </div>
             ) : (
               <>
@@ -566,14 +596,22 @@ export default function Studio() {
                   </div>
                   <div className={s.row}>
                     <button onClick={toggle}>{playing ? tr("暂停", "Pause") : tr("播放", "Play")}</button>
-                    <button onClick={() => seek(time - 1 / 30)} aria-label={tr("后退 1/30 秒", "Back 1/30 s")}>
+                    <button
+                      disabled={times.length < 2}
+                      onClick={() => seek(adjacentFrame(times, time, -1))}
+                      aria-label={tr("上一帧", "Previous frame")}
+                    >
                       −
                     </button>
-                    <button onClick={() => seek(time + 1 / 30)} aria-label={tr("前进 1/30 秒", "Forward 1/30 s")}>
+                    <button
+                      disabled={times.length < 2}
+                      onClick={() => seek(adjacentFrame(times, time, 1))}
+                      aria-label={tr("下一帧", "Next frame")}
+                    >
                       +
                     </button>
                     <b>
-                      {time.toFixed(2)} / {source.duration.toFixed(2)}s
+                      {time.toFixed(3)} / {source.duration.toFixed(3)}s
                     </b>
                     <select
                       aria-label={tr("倍速", "Speed")}
@@ -599,9 +637,40 @@ export default function Studio() {
               <div className={s.row}>
                 <strong>{source.file.name}</strong>
                 <small>
-                  {source.width} × {source.height}
+                  {source.width} × {source.height} ·{" "}
+                  {fps
+                    ? `${tr("原片平均", "Source average")} ${fps.toFixed(2)} fps`
+                    : sourceTimes
+                      ? tr("帧率未知", "Unknown fps")
+                      : tr("读取帧率中", "Reading frame rate")}
                 </small>
               </div>
+              {!!required && result && (
+                <div className={s.row} role="status">
+                  <small>
+                    {tr("自动转动识别", "Turn tracking")} · {tr("最低", "Minimum")} {required} fps
+                  </small>
+                  {rate.failure === "unknown-fps" ? (
+                    <b>{tr("无法核实原帧时间", "Unverified frame timestamps")}</b>
+                  ) : rate.failure ? (
+                    <b>
+                      {tr("计时区间帧率不足", "Low frame rate during solve")} · {rate.fps?.toFixed(2)} fps
+                    </b>
+                  ) : (
+                    <small>
+                      {tr("计时区间帧率达标", "Solve frame rate meets minimum")} · {rate.fps?.toFixed(2)} fps
+                    </small>
+                  )}
+                  {rate.failure && (
+                    <small>
+                      {tr(
+                        "仍可比对打乱、校准初态、手动录入和导出。",
+                        "Scramble matching, calibration, manual editing and export are still available.",
+                      )}
+                    </small>
+                  )}
+                </div>
+              )}
               {progress !== null ? (
                 <div className={s.row} role="status">
                   <span>
@@ -713,6 +782,14 @@ export default function Studio() {
                         <small>
                           {
                             {
+                              "low-fps": tr(
+                                "原片帧率不足，请使用更高帧率的原始录像。",
+                                "Use an original recording with a higher frame rate.",
+                              ),
+                              "unknown-fps": tr(
+                                "无法核实计时区间的原始帧率。",
+                                "Cannot verify the frame rate of this solve.",
+                              ),
                               initial: tr("计时起点无法唯一校准打乱朝向。", "No unique scramble pose at the start."),
                               gap: tr("连续画面不足。", "Tracking was interrupted."),
                               ambiguous: tr("有多种转动或朝向符合画面。", "More than one turn or pose fits."),
@@ -834,6 +911,11 @@ export default function Studio() {
                 ))}
               </select>
             </label>
+            {!!required && !result && (
+              <small>
+                {tr("自动转动识别最低帧率", "Minimum capture rate for turn tracking")} · {required} fps
+              </small>
+            )}
             <Competition
               {...{ tr, event: selected, samples, range, confirm, reset, seek }}
               selectInspection={

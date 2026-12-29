@@ -29,7 +29,8 @@ async function loadRound({ competition, event, round }) {
 
 const bundle = await build({
   stdin: {
-    contents: `export {scan} from './media';
+    contents: `export {scan, sourceFrameTimes} from './media';
+      export {averageFps, checkFrameRate} from './frameRate';
       export {scanMode, rankScrambles, recommendation, suggestRange, recognize} from './recognition';`,
     resolveDir: resolve("src/views/VideoReview"),
   },
@@ -82,12 +83,15 @@ try {
           if (!Number.isFinite(duration) || starts.at(-1) >= duration) throw Error("Clip outside video");
           const mode = review.scanMode(event);
           if (!mode) throw Error("Unsupported event");
-          const { samples } = await review.scan(
+          const signal = new AbortController().signal;
+          const sourceTimes = await review.sourceFrameTimes(file, signal).catch(() => []);
+          const { samples, frameTimes = [] } = await review.scan(
             { file, url, duration, width, height },
             mode,
-            new AbortController().signal,
+            signal,
             () => {},
           );
+          const sourceFps = review.averageFps(sourceTimes.length ? sourceTimes : frameTimes);
           if (!window.cv || !(await window.cv).cvtColor) throw Error("OpenCV did not load");
           return starts.map((from, i) => {
             const end = starts[i + 1] ?? duration;
@@ -102,13 +106,18 @@ try {
             const to = Math.min(review.suggestRange(clip, end - from, n).end, 15);
             const match = review.recommendation(review.rankScrambles(mode, candidates, clip, 0, to));
             const candidate = match?.candidate;
-            const result =
-              candidate && n
-                ? review.recognize(n, candidate.moves, clip, review.suggestRange(clip, end - from, n, candidate.moves))
-                : undefined;
+            const range = review.suggestRange(clip, end - from, n, candidate?.moves);
+            const times = frameTimes.filter((t) => t >= from && t < end).map((t) => t - from);
+            const rate = review.checkFrameRate(event, times, range);
+            const result = candidate && n ? review.recognize(n, candidate.moves, clip, range, rate) : undefined;
             return {
               from,
               end,
+              sourceFps,
+              minimumFps: rate.minimum || null,
+              slowestFps: rate.fps,
+              rateFailure: rate.failure ?? null,
+              decodedFrames: n ? times.length : null,
               recommended: candidate ? candidate.group + (candidate.extra ? "*" : "") + candidate.number : null,
               matchedFrames: match?.frames ?? 0,
               bestTime: match ? from + match.bestTime : null,
@@ -126,10 +135,11 @@ try {
       { event, candidates, starts },
     );
     for (const [i, row] of results.entries()) {
-      const { expected, solution } = attempts[i];
+      const { expected, solution, rateFailure } = attempts[i];
       const mismatch =
         (expected !== undefined && expected !== row.recommended) ||
-        (solution !== undefined && solution !== row.solution);
+        (solution !== undefined && solution !== row.solution) ||
+        (rateFailure !== undefined && rateFailure !== row.rateFailure);
       console.log(
         JSON.stringify({
           video: index + 1,
@@ -138,6 +148,7 @@ try {
           ...row,
           expected,
           expectedSolution: solution,
+          expectedRateFailure: rateFailure,
           mismatch,
         }),
       );
