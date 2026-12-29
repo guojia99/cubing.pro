@@ -131,7 +131,7 @@ export default function FreePractice({ model, visible }: { model: CubeModel; vis
   return <div hidden={!visible} data-free="" ref={panel} className={styles.free}>
     {clock && example ? <Practice model={model} example={example} settings={{ mode, count }} visible={visible} onNext={next} timed={{
       edit: () => setClock(null), repeat: start, check: stop,
-      controls: <div className={styles.timer} data-running={clock.elapsed === null}>
+      controls: <div className={styles.timer} data-running={clock.elapsed === null} data-hide-mobile-nav={visible && clock.elapsed === null}>
         <Digits key={clock.start} clock={clock} visible={visible} />
         {clock.elapsed === null && <>
           <button type="button" className={styles.primary} onClick={() => stop()}><FiSquare />{t("two.main.stopTimer")}</button>

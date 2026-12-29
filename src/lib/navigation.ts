@@ -1,8 +1,12 @@
+import { APP_ROUTES } from "@/config/routes";
 import type { MessageKey } from "@/i18n";
+import { getShellRouteKey } from "@/i18n/messages/shell";
 
 export interface NavLinkDef {
   labelKey: MessageKey;
   href?: string;
+  toolId?: string;
+  fallbackName?: string;
   /** Related detail routes that live outside the navigation link's URL. */
   activePaths?: string[];
   children?: NavLinkDef[];
@@ -11,6 +15,17 @@ export interface NavLinkDef {
 export interface NavGroupDef extends NavLinkDef {
   id: string;
 }
+
+// The home directory and both menus share the published, linkable tool routes.
+export const TOOL_LINKS = APP_ROUTES
+  .filter(route => route.tags?.includes("tool") && !route.hidden && !route.pattern.includes(":"))
+  .map(({ id, pattern, name }) => {
+    const labelKey = id === "tool-team-match" ? "nav.tools.teamMatch" : getShellRouteKey(id);
+    return { toolId: id, href: pattern, labelKey: labelKey ?? "nav.tools", fallbackName: labelKey ? undefined : name } satisfies NavLinkDef;
+  });
+
+export const PRACTICE_TOOLS = TOOL_LINKS.filter(tool => !tool.href.startsWith("/draw-tools/"));
+export const DRAW_TOOLS = TOOL_LINKS.filter(tool => tool.href.startsWith("/draw-tools/"));
 
 export const MAIN_NAV: NavGroupDef[] = [
   { id: "welcome", labelKey: "nav.home", href: "/welcome" },
@@ -48,25 +63,8 @@ export const MAIN_NAV: NavGroupDef[] = [
     labelKey: "nav.tools",
     activePaths: ["/tools", "/draw-tools"],
     children: [
-      { labelKey: "nav.tools.teamMatch", href: "/tools/team-match" },
-      { labelKey: "nav.tools.fr", href: "/tools/floppy-reduction" },
-      { labelKey: "shell.route.tool-csp-practice", href: "/tools/csp-practice" },
-      { labelKey: "shell.route.tool-pbl-practice", href: "/tools/pbl-practice" },
-      { labelKey: "shell.route.tool-video-review", href: "/tools/video-review" },
-      { labelKey: "nav.tools.twoSolver", href: "/tools/solver/222" },
-      { labelKey: "shell.route.tool-two-one-look", href: "/tools/one-look/222" },
-      { labelKey: "shell.route.tool-f2l-solver", href: "/tools/solver/333/f2l" },
-      {
-        labelKey: "nav.tools.draw",
-        children: [
-          { labelKey: "playerCard.title", href: "/draw-tools/player-card" },
-          { labelKey: "nav.tools.sq1", href: "/draw-tools/sq1-d" },
-          { labelKey: "nav.tools.minx", href: "/draw-tools/minx-d" },
-          { labelKey: "nav.tools.sk", href: "/draw-tools/sk-d" },
-          { labelKey: "nav.tools.py", href: "/draw-tools/py-d" },
-          { labelKey: "nav.tools.fto", href: "/draw-tools/fto-d" },
-        ],
-      },
+      ...PRACTICE_TOOLS,
+      { labelKey: "nav.tools.draw", children: DRAW_TOOLS },
     ],
   },
   {

@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { KPattern } from "cubing/kpuzzle";
+import { cube2x2x2 } from "cubing/puzzles";
+import { hasDifficulty, type Difficulty } from "./engine/difficulty";
 import { useI18n } from "@/contexts/I18nProvider";
 import type { SearchOptions, SearchResult } from "./engine/types";
 import { localizeEngineText } from "./solverMessages";
@@ -39,7 +42,7 @@ export function useTwoSolver() {
     return () => { mounted.current = false; dispose(); };
   }, []);
 
-  function request(type: "solve" | "validate" | "scramble", scramble: string, options?: SearchOptions): Promise<unknown> {
+  function request(type: "solve" | "validate" | "scramble" | "sample", scramble: string, options?: SearchOptions, difficulty?: Difficulty): Promise<unknown> {
     if (pending.current) throw new Error("已有搜索任务正在运行");
     if (!worker.current) {
       const instance = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
@@ -72,7 +75,7 @@ export function useTwoSolver() {
       }, type === "solve" ? 90000 : 20000);
       pending.current = { id, resolve, reject, timer };
       const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-      worker.current!.postMessage({ id, type, scramble, options, baseUrl: new URL(`${basePath}/`, window.location.origin).href });
+      worker.current!.postMessage({ id, type, scramble, options, difficulty, baseUrl: new URL(`${basePath}/`, window.location.origin).href });
     });
   }
   async function solve(scramble: string, options: SearchOptions): Promise<SearchResult | null> {
@@ -88,11 +91,32 @@ export function useTwoSolver() {
       return null;
     } finally { if (run === generation.current && mounted.current) setBusy(false); }
   }
-  async function generate(): Promise<string | null> {
+  async function generate(difficulty?: Difficulty): Promise<string | null> {
     const run = begin();
     setBusy(true); setError(null); setProgress("生成二阶随机状态打乱");
     try {
-      const moduleUrl = new URL("/two-solver/scrambler/scramble.js", window.location.origin).href;
+      const base = new URL(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/two-solver/scrambler/`, window.location.origin);
+      if (difficulty && hasDifficulty(difficulty)) {
+        const searchUrl = new URL("search.js", base).href;
+        const [state, search, puzzle] = await Promise.all([
+          request("sample", "", undefined, difficulty) as Promise<Uint8Array | null>,
+          import(/* webpackIgnore: true */ searchUrl) as Promise<typeof import("cubing/search")>,
+          cube2x2x2.kpuzzle(),
+        ]);
+        if (run !== generation.current || !mounted.current) return null;
+        if (state) {
+          const pattern = new KPattern(puzzle, { CORNERS: {
+            pieces: Array.from(state, code => Math.floor(code / 3)), orientation: Array.from(state, code => code % 3),
+          } });
+          const solution = await search.experimentalSolve2x2x2(pattern);
+          if (run !== generation.current || !mounted.current) return null;
+          const normalized = await request("scramble", solution.invert().toString(), undefined, difficulty) as string | null;
+          if (run !== generation.current || !mounted.current) return null;
+          if (normalized) return normalized;
+        }
+        throw new Error("未找到符合难度的打乱，请重试或降低步数要求");
+      }
+      const moduleUrl = new URL("scramble.js", base).href;
       const { randomScrambleForEvent } = await import(/* webpackIgnore: true */ moduleUrl) as {
         randomScrambleForEvent: (event: string) => Promise<{ toString(): string }>;
       };

@@ -4,9 +4,9 @@ import { before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { KPuzzle, KTransformation } from "cubing/kpuzzle";
-import type { CubeModel } from "./state";
+import type { CubeModel, State } from "./state";
 
-type Engine = typeof import("./state") & typeof import("./scramble") & typeof import("./search");
+type Engine = typeof import("./state") & typeof import("./scramble") & typeof import("./search") & typeof import("./difficulty") & typeof import("./structure");
 let engine: Engine;
 let model: CubeModel;
 let kp: KPuzzle;
@@ -16,7 +16,7 @@ before(async () => {
   // Match engine.test.ts: tsx runs CommonJS, but cubing has import-only exports.
   const bundle = await build({
     stdin: {
-      contents: 'export * from "./state"; export * from "./scramble"; export * from "./search"; export { cube2x2x2 } from "cubing/puzzles";',
+      contents: 'export * from "./state"; export * from "./scramble"; export * from "./search"; export * from "./difficulty"; export * from "./structure"; export { cube2x2x2 } from "cubing/puzzles";',
       resolveDir: __dirname,
     },
     bundle: true, write: false, platform: "node", format: "esm",
@@ -164,4 +164,59 @@ test("20 native 222 random states retain distance >=4 through conversion and wor
       assert.deepEqual(messages.at(-1), { id, type: "result", result: true }, scramble);
     }
   }
+});
+
+// Independent forward search using the same geometry as the practice solver.
+// Inspect each of the six possible bottom faces and count half turns as one.
+function minimumSteps(initial: State) {
+  let face = 5, tcll = 5, noPairs = true;
+  function visit(state: State, depth: number, previous: string) {
+    for (const rotation of ["", "x", "x'", "x2", "z", "z'"]) {
+      const oriented = rotation ? model.apply(state, rotation) : state;
+      const down = model.stickers(oriented).slice(4).map(row => row[0]);
+      if (!depth && down.some((color, i) => color === down[(i + 1) % 4])) noPairs = false;
+      if (down.every(color => color === down[0])) face = Math.min(face, depth);
+      if (depth < tcll && (down[0] === down[2] || down[1] === down[3])) {
+        const info = engine.describe(model, oriented, down[0] === down[2] ? down[0] : down[1]);
+        if (engine.matchesStructure("TCLL+", info) || engine.matchesStructure("TCLL-", info)) tcll = depth;
+      }
+    }
+    if (depth + 1 >= Math.max(face, tcll)) return;
+    for (const move of "RUF") if (move !== previous) {
+      for (const power of [1, 2, 3]) visit(model.apply(state, engine.token(move, power)), depth + 1, move);
+    }
+  }
+  visit(initial, 0, "");
+  return { face, tcll, noPairs };
+}
+
+test("difficulty checks the shortest face and correctly permuted TCLL across all orientations", () => {
+  const check = engine.createDifficultyCheck(model);
+  for (const alg of ["", "R U", "R U2 R' F R2", "R U F2 R2 F U' R F'", "U2 F2 R U' R2 U' F R2 F'"]) {
+    const state = model.applySequence(engine.SOLVED, engine.parseMoves(alg));
+    const { face, tcll, noPairs } = minimumSteps(state);
+    for (const { tokens } of rotations) {
+      const rotated = model.applySequence(state, tokens);
+      assert.equal(check(rotated, { ...engine.DEFAULT_DIFFICULTY, noPairs: true }), noPairs, alg);
+      for (const n of engine.MIN_STEPS) {
+        assert.equal(check(rotated, { ...engine.DEFAULT_DIFFICULTY, minFace: n }), face >= n, alg);
+        assert.equal(check(rotated, { ...engine.DEFAULT_DIFFICULTY, minTcll: n }), tcll >= n, alg);
+      }
+    }
+  }
+});
+
+test("hard sampling combines all three limits and returns a legal competition-distance state", () => {
+  const check = engine.createDifficultyCheck(model);
+  const filter = { noPairs: true, minFace: 5, minTcll: 5 };
+  let seed = 222;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  const state = engine.sampleState(candidate => check(candidate, filter), random);
+  assert.ok(state);
+  assert.deepEqual(Array.from(state, code => Math.floor(code / 3)).sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(state.reduce((sum, code) => sum + code, 0) % 3, 0);
+  assert.ok(engine.isCompetitionDistance(model, state));
+  assert.deepEqual(minimumSteps(state), { noPairs: true, face: 5, tcll: 5 });
+  assert.deepEqual(engine.readDifficulty({ minTcll: -1, minFace: 6 }), engine.DEFAULT_DIFFICULTY);
+  assert.deepEqual(engine.readDifficulty(), engine.DEFAULT_DIFFICULTY);
 });

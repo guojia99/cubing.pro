@@ -163,16 +163,7 @@ export const ALLOWLIST = [
   ["src/views/Wca/Summary/index.tsx", "jsx", "CubingPro", "CubingPro wordmark in the illustrated cover."],
   ["src/views/Wca/Summary/index.tsx", "jsx", "WCA", "Official World Cube Association acronym on the cover."],
   ["src/views/Wca/Summary/MusicPicker.tsx", "jsx", "CC0 1.0 Universal", "Official public domain dedication name on the license link."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "attribute:alt", "WCA", "WCA results source logo."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "CLL", "Official CLL algorithm set name."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "EG-1", "Established EG-1 algorithm set name."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "OLL", "Established OLL algorithm set name."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "PLL", "Established PLL algorithm set name."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "jsx", "Pyraminx", "Puzzle proper name on algorithm link."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "jsx", "FTO", "Face-Turning Octahedron puzzle acronym."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "SQ-1", "Square-1 puzzle identifier."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "Megaminx", "Puzzle proper name on algorithm link."],
-  ["src/views/Welcome/WelcomeInfoCards.tsx", "property:title", "Skewb", "Puzzle proper name on algorithm link."],
+  ["src/views/Welcome/WelcomePageView.tsx", "jsx", "CUBING PRO", "Product wordmark."],
 ].map(([file, context, text, reason, count = 1]) => ({ file, context, text, reason, count }));
 
 function propertyName(node, source) {
