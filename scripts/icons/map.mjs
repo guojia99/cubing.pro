@@ -15,6 +15,21 @@ alias("star", "LuSparkles");
 alias("system", "LuMonitor");
 alias("mobile", "LuSmartphone");
 alias("search", "LuSearchX");
+alias("home", "LuHouse");
+alias("book", "LuBookOpen");
+alias("apps", "LuLayoutGrid LuGrid3X3");
+alias("more", "LuEllipsis");
+alias("trophy", "LuTrophy");
+alias("github", "LuGithub");
+alias("discussion", "LuMessageSquare");
+alias("calendar", "LuCalendarDays");
+alias("people", "LuUsers");
+alias("wrench", "LuWrench");
+alias("speed", "LuGauge");
+alias("sliders", "LuSettings2");
+alias("sort", "LuArrowDownWideNarrow");
+alias("move", "LuGripVertical");
+alias("plus", "LuPlus");
 const comp = set("comp");
 comp("event-results", "分项目成绩", (p) => {
   p.paste(get("event-333"), -1, 0, 17);
@@ -96,6 +111,7 @@ Object.assign(routes, {
   "tool-fr": "fr",
   "tool-csp-practice": "csp",
   "tool-pbl-practice": "event-sq1",
+  "tool-video-review": "film",
   "tool-two-solver": "two-solver",
   "tool-two-one-look": "one-look",
   "tool-f2l-solver": "f2l",
@@ -107,6 +123,7 @@ Object.assign(routes, {
   "wca-proportion-estimation": "fit",
   "wca-statistics": "stats",
   "wca-custom-ranking": "best",
+  "wca-rating-ranking": "podium",
   "wca-diy-ranking": "ranking-custom",
   "competition-detail": "competition",
   "player-detail": "player",
@@ -168,11 +185,14 @@ Object.assign(custom, {
     "variant=competition": "trophy",
   },
   "views/Algs/utils/randomPickIcon.ts": { RANDOM_PICK_ICON_SVG: "wheel" },
-  "views/Welcome/WelcomePageView.tsx": {
-    FiGrid: "two-solver",
-    FiBox: "f2l",
-    FiActivity: "fr",
-    FiAward: "trophy",
+  "views/Welcome/WelcomeInfoCards.tsx": { LuPencilRuler: "puzzle-draw" },
+  "components/layout/ToolIcon.tsx": {
+    LuUsers: "team-match",
+    LuShuffle: "fr",
+    LuAperture: "csp",
+    LuLayers: "event-sq1",
+    LuEye: "one-look",
+    LuIdCard: "player-card",
   },
   "views/Competition/CompetitionComponents/CompetitionResults.tsx": {
     ProductOutlined: "record",

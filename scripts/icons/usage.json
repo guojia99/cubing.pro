@@ -281,6 +281,11 @@
       "path": "/tools/pbl-practice"
     },
     {
+      "id": "tool-video-review",
+      "name": "视频复盘",
+      "path": "/tools/video-review"
+    },
+    {
       "id": "tool-two-solver",
       "name": "二阶求解器",
       "path": "/tools/solver/222"
@@ -334,6 +339,11 @@
       "id": "wca-custom-ranking",
       "name": "自定义最佳成绩榜单",
       "path": "/wca/custom-ranking"
+    },
+    {
+      "id": "wca-rating-ranking",
+      "name": "WCA 个人评分榜",
+      "path": "/wca/rating-ranking"
     },
     {
       "id": "wca-diy-ranking",
@@ -431,6 +441,10 @@
       "path": "/wca/statistics"
     },
     {
+      "key": "shell.route.wca-rating-ranking",
+      "path": "/wca/rating-ranking"
+    },
+    {
       "key": "shell.route.wca-diy-ranking",
       "path": "/wca/diy-ranking"
     },
@@ -447,7 +461,7 @@
       "path": "/tools/team-match"
     },
     {
-      "key": "nav.tools.fr",
+      "key": "shell.route.tool-fr",
       "path": "/tools/floppy-reduction"
     },
     {
@@ -459,7 +473,11 @@
       "path": "/tools/pbl-practice"
     },
     {
-      "key": "nav.tools.twoSolver",
+      "key": "shell.route.tool-video-review",
+      "path": "/tools/video-review"
+    },
+    {
+      "key": "shell.route.tool-two-solver",
       "path": "/tools/solver/222"
     },
     {
@@ -471,27 +489,27 @@
       "path": "/tools/solver/333/f2l"
     },
     {
-      "key": "playerCard.title",
+      "key": "shell.route.draw-player-card",
       "path": "/draw-tools/player-card"
     },
     {
-      "key": "nav.tools.sq1",
+      "key": "shell.route.draw-sq1",
       "path": "/draw-tools/sq1-d"
     },
     {
-      "key": "nav.tools.minx",
+      "key": "shell.route.draw-minx",
       "path": "/draw-tools/minx-d"
     },
     {
-      "key": "nav.tools.sk",
+      "key": "shell.route.draw-sk",
       "path": "/draw-tools/sk-d"
     },
     {
-      "key": "nav.tools.py",
+      "key": "shell.route.draw-py",
       "path": "/draw-tools/py-d"
     },
     {
-      "key": "nav.tools.fto",
+      "key": "shell.route.draw-fto",
       "path": "/draw-tools/fto-d"
     },
     {
@@ -533,6 +551,9 @@
     "555bf",
     "333mbf",
     "333ft",
+    "333mbo",
+    "magic",
+    "mmagic",
     "333mbf_unlimited",
     "333mbf-unlimited",
     "222bf",
@@ -718,12 +739,38 @@
       ]
     },
     {
+      "file": "components/layout/MobileDock.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuBookOpen",
+        "LuChevronDown",
+        "LuEllipsis",
+        "LuGlobe",
+        "LuHouse",
+        "LuLayoutGrid"
+      ]
+    },
+    {
       "file": "components/layout/SiteAnnouncementDialog.tsx",
       "lib": "react-icons/lu",
       "names": [
         "LuBell",
         "LuChevronRight",
         "LuX"
+      ]
+    },
+    {
+      "file": "components/layout/ToolIcon.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuAperture",
+        "LuEye",
+        "LuFilm",
+        "LuIdCard",
+        "LuLayers",
+        "LuShuffle",
+        "LuUsers",
+        "LuWrench"
       ]
     },
     {
@@ -1300,6 +1347,15 @@
       ]
     },
     {
+      "file": "views/Wca/RatingRanking/WcaRatingRankingView.tsx",
+      "lib": "@ant-design/icons",
+      "names": [
+        "AppstoreOutlined",
+        "SearchOutlined",
+        "UnorderedListOutlined"
+      ]
+    },
+    {
       "file": "views/Wca/Statistics/FullRank.tsx",
       "lib": "@ant-design/icons",
       "names": [
@@ -1385,6 +1441,21 @@
       ]
     },
     {
+      "file": "views/Wca/Summary/SettingsPanel.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuGauge",
+        "LuSettings2"
+      ]
+    },
+    {
+      "file": "views/Wca/Summary/ShareGrid.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuGrid3X3"
+      ]
+    },
+    {
       "file": "views/Wca/Summary/index.tsx",
       "lib": "react-icons/lu",
       "names": [
@@ -1433,31 +1504,49 @@
       ]
     },
     {
-      "file": "views/Welcome/WelcomeInfoCards.tsx",
-      "lib": "react-icons/fi",
+      "file": "views/Welcome/ThanksSection.tsx",
+      "lib": "react-icons/lu",
       "names": [
-        "FiArrowUpRight",
-        "FiTool"
+        "LuChevronDown",
+        "LuSparkles",
+        "LuStar",
+        "LuUsers"
+      ]
+    },
+    {
+      "file": "views/Welcome/WelcomeInfoCards.tsx",
+      "lib": "react-icons/lu",
+      "names": [
+        "LuArrowUpRight",
+        "LuBookOpen",
+        "LuChevronRight",
+        "LuGlobe",
+        "LuLayoutGrid",
+        "LuPencilRuler",
+        "LuTrophy"
       ]
     },
     {
       "file": "views/Welcome/WelcomePageView.tsx",
       "lib": "react-icons/lu",
       "names": [
-        "LuLayers"
+        "LuArrowUpRight",
+        "LuBookOpen",
+        "LuGithub",
+        "LuMessageSquare",
+        "LuTrophy",
+        "LuCalendarDays"
       ]
     },
     {
-      "file": "views/Welcome/WelcomePageView.tsx",
-      "lib": "react-icons/fi",
+      "file": "views/admin/AdminAcknowledgmentsPageView.tsx",
+      "lib": "react-icons/lu",
       "names": [
-        "FiBookOpen",
-        "FiGrid",
-        "FiActivity",
-        "FiAward",
-        "FiArrowUpRight",
-        "FiGithub",
-        "FiBox"
+        "LuArrowDownWideNarrow",
+        "LuEye",
+        "LuGripVertical",
+        "LuPlus",
+        "LuRefreshCw"
       ]
     },
     {
