@@ -228,7 +228,11 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const { scriptsDir, pagePath, manifestPath, apiBase, routes, scenario } = JSON.parse(process.argv[1]);
+const { scriptsDir, pagePath, manifestPath, apiBase, routes, scenario, memory } = JSON.parse(process.argv[1]);
+if (memory) {
+  process.availableMemory = () => memory.available * 1024 ** 3;
+  process.constrainedMemory = () => memory.limit * 1024 ** 3;
+}
 const realSpawnSync = childProcess.spawnSync;
 childProcess.spawnSync = (command, args, options) => {
   assert.equal(command, process.execPath);
@@ -243,6 +247,10 @@ childProcess.spawnSync = (command, args, options) => {
   if (step === "build") {
     assert.deepEqual(args, ["node_modules/next/dist/bin/next", "build"]);
     assert.equal(options.env.NEXT_OUTPUT_EXPORT, "1");
+    if (memory) {
+      const { CUBE_BUILD_LOW_MEMORY, NODE_OPTIONS, UV_THREADPOOL_SIZE } = options.env;
+      writeFileSync("build-env.json", JSON.stringify({ CUBE_BUILD_LOW_MEMORY, NODE_OPTIONS, UV_THREADPOOL_SIZE }));
+    }
     assert.ok(readFileSync(pagePath, "utf8").includes("dynamicParams = false;"));
     assert.equal(existsSync(manifestPath), false);
     writeFileSync(manifestPath, JSON.stringify({ version: 1, apiBase, paths: routes }));
@@ -265,6 +273,41 @@ childProcess.spawnSync = (command, args, options) => {
 syncBuiltinESMExports();
 await import(pathToFileURL(path.join(scriptsDir, "build-static.mjs")).href);
 `;
+
+test("static build selects low-memory defaults once and respects explicit options", (t) => {
+  const defaults = {
+    CUBE_BUILD_LOW_MEMORY: "1",
+    NODE_OPTIONS: "--max-old-space-size=1408 --max-semi-space-size=8",
+    UV_THREADPOOL_SIZE: "1",
+  };
+  const normal = { CUBE_BUILD_LOW_MEMORY: "0" };
+  const custom = {
+    CUBE_BUILD_LOW_MEMORY: "1",
+    NODE_OPTIONS: "--no-warnings --max_old_space_size=2048 --max-semi-space-size=12",
+    UV_THREADPOOL_SIZE: "3",
+  };
+  function buildEnv(available, limit, overrides = {}) {
+    const root = fixture(t);
+    const env = { ...process.env };
+    for (const key of Object.keys(defaults)) delete env[key];
+    const memory = { available, limit };
+    const result = spawnSync(process.execPath, [
+      "--input-type=module", "--eval", runnerHarness,
+      JSON.stringify({ scriptsDir, pagePath, manifestPath, apiBase, routes, scenario: "success", memory }),
+    ], { cwd: root, encoding: "utf8", env: { ...env, ...overrides }, timeout: 10_000 });
+    assertSuccess(result);
+    assertRestored(root);
+    return JSON.parse(readFileSync(path.join(root, "build-env.json"), "utf8"));
+  }
+  assert.deepEqual(buildEnv(4, 0), defaults);
+  assert.deepEqual(buildEnv(16, 2), defaults);
+  assert.deepEqual(buildEnv(16, 0), normal);
+  assert.deepEqual(buildEnv(2, 0, normal), normal);
+  assert.deepEqual(buildEnv(16, 0, custom), custom);
+  assert.deepEqual(buildEnv(2, 0, { NODE_OPTIONS: "--no-warnings" }), {
+    ...defaults, NODE_OPTIONS: `--no-warnings ${defaults.NODE_OPTIONS}`,
+  });
+});
 
 for (const [scenario, expectedStatus, expectedCalls] of [
   ["success", 0, ["prepare", "build", "post", "restore"]],

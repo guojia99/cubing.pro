@@ -8,6 +8,29 @@ npm run build:static
 
 输出目录：`dist/`（勿提交 git）。也可执行 `make build`。
 
+### 小内存服务器
+
+`make build` 和 `npm run build:static` 在启动时检查可用内存和 Node 能识别的容器内存上限。任一值不超过 4 GiB 时，日志会显示 `Low-memory mode`。也可以在命令行手动选择模式。
+
+```bash
+CUBE_BUILD_LOW_MEMORY=1 make build  # 强制低内存模式
+CUBE_BUILD_LOW_MEMORY=0 make build  # 使用常规模式
+```
+
+低内存模式降低编译和预渲染并发，关闭 Webpack 缓存及仅用于预渲染的服务端代码压缩。重复构建可能更慢。客户端压缩、ESLint、类型检查和导出校验仍会执行。`npm run dev` 和 `npm run build` 不受影响。
+
+脚本只为 Next 构建进程设置默认值，包括 `UV_THREADPOOL_SIZE=1`、`--max-old-space-size=1408` 和 `--max-semi-space-size=8`。已有的同名设置优先。堆上限只针对单个 Node 进程，构建还需要原生内存和其他进程的空间。
+
+若看到 `Next.js build worker exited with code: null and signal: SIGKILL`，可在 Ubuntu 上核对失败时段的内核日志和当前内存情况。
+
+```bash
+journalctl -k -b --since '30 minutes ago' | grep -Ei 'out of memory|oom-kill|killed process'
+free -h
+swapon --show
+```
+
+`SIGKILL` 本身不能确认内存不足。若日志显示内核因内存不足杀掉了构建进程，且低内存模式仍失败，可在内存更充足的机器上按相同环境配置构建，再完整发布 `dist/`。
+
 ## API
 
 | 部署方式 | 浏览器请求 API |

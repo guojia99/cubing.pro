@@ -12,6 +12,7 @@ const PUBLIC_API_BASE =
 const staticExport =
   process.env.NEXT_OUTPUT_EXPORT === "1" ||
   process.env.NEXT_OUTPUT_EXPORT === "true";
+const lowMemoryExport = staticExport && process.env.CUBE_BUILD_LOW_MEMORY === "1";
 
 const nextConfig: NextConfig = {
   ...(staticExport
@@ -37,8 +38,24 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_API_BASE: PUBLIC_API_BASE,
     NEXT_PUBLIC_STATIC_EXPORT: staticExport ? "1" : "0",
   },
+  ...(lowMemoryExport && {
+    webpack(config) {
+      // 避免编译结束时同时持有模块和序列化后的大型缓存。
+      config.cache = false;
+      config.parallelism = 2;
+      return config;
+    },
+  }),
   experimental: {
     optimizePackageImports: ["@chakra-ui/react", "react-icons"],
+    ...(lowMemoryExport && {
+      // 自定义 webpack 后需显式保留独立编译进程，各阶段结束即可释放内存。
+      webpackBuildWorker: true,
+      webpackMemoryOptimizations: true,
+      // 静态导出只用服务端代码预渲染，发布到 dist/ 的客户端代码仍会压缩。
+      serverMinification: false,
+      cpus: 1,
+    }),
   },
 };
 
