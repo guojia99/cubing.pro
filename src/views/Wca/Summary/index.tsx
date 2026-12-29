@@ -36,7 +36,11 @@ import { calendarMonths } from "./insights";
 import { speedFor } from "./settings";
 import { SettingsPanel, SpeedPicker, useSettings, type Preferences } from "./SettingsPanel";
 import { Timeline } from "./Timeline";
+import { Illustration, ShareCode, ThemePicker, useArtwork } from "./ThemePicker";
+import { palettes, parseTheme, themeStyle, type Theme } from "./themes";
+import { ShareGrid } from "./ShareGrid";
 import "./summary.css";
+import "./themes.css";
 
 function Controls({ story, video, prefs }: { story: Story; video: VideoChoice; prefs: Preferences }) {
   const { label } = story;
@@ -47,7 +51,7 @@ function Controls({ story, video, prefs }: { story: Story; video: VideoChoice; p
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
   useEffect(() => setError(undefined), [video.music.choice]);
-  const blockVideo = !!busy || video.music.reading;
+  const blockVideo = !!busy || video.music.reading || !story.art;
   const start = async (kind: "image" | VideoFormat) => {
     if (current.current || (kind !== "image" && video.music.reading)) return;
     const task = new AbortController();
@@ -57,10 +61,11 @@ function Controls({ story, video, prefs }: { story: Story; video: VideoChoice; p
     catch (cause) { if (!task.signal.aborted) setError(cause instanceof MusicError ? "musicError" : "exportError"); }
     finally { current.current = null; setBusy(null); }
   };
-  return <div className="recap-actions">
+  return <div className="recap-tools"><div className="recap-actions">
     <SettingsPanel story={story} prefs={prefs} />
-    <Button icon={<LuCirclePlay />} disabled={video.music.reading} onClick={() => setPreview(true)}>{label("play")}</Button>
-    <Button icon={<LuImageDown />} loading={busy === "image"} disabled={busy === "video"} onClick={() => start("image")}>{label("poster")}</Button>
+    <Button icon={<LuCirclePlay />} disabled={video.music.reading || !story.art} onClick={() => setPreview(true)}>{label("play")}</Button>
+    <Button icon={<LuImageDown />} loading={busy === "image"} disabled={busy === "video" || !story.art} onClick={() => start("image")}>{label("poster")}</Button>
+    <ShareGrid story={story} disabled={!!busy || !story.art} />
     {busy === "video" ? <Button onClick={() => current.current?.abort()}>{label("cancel")} · {progress}%</Button> :
       <Dropdown trigger={["click"]} disabled={blockVideo} placement="bottomRight" classNames={{ root: "recap-video-menu" }} menu={{
         selectable: true, selectedKeys: [video.format],
@@ -81,7 +86,7 @@ function Controls({ story, video, prefs }: { story: Story; video: VideoChoice; p
     <MusicPicker label={label} music={video.music} disabled={busy === "video"} />
     {error && <Alert type="error" role="alert" title={label(error)} />}
     {preview && <Preview story={story} video={video} close={() => setPreview(false)} />}
-  </div>;
+  </div>{story.qr && <ShareCode story={story} />}</div>;
 }
 
 type SelectEvent = (key: HistoryKey, id: string) => void;
@@ -186,21 +191,28 @@ function Summary({ story: base, pick, video, orbs, prefs }: {
   }, [base, peerStory, p, selected]);
   const story = useMemo(() => ({ ...results, settings: prefs.settings }), [results, prefs.settings]);
   const list = chapters(story);
+  const custom = story.theme !== "plain";
+  const title = storyTitle(story);
   return <>
     <header className="recap-cover">
+      {custom && <Illustration story={story} />}
       <div className="recap-copy">
+        {custom && <div className="recap-imprint">{"CubingPro"} <i /> {"WCA"}</div>}
         <WcaPlayerLink wcaId={report.wca_id} className="recap-person">{name} <span>{report.wca_id}</span></WcaPlayerLink>
-        <h1><strong className={p.years > 1 ? "recap-range" : undefined}>{range}</strong> {storyTitle(story)}</h1>
-        {p.competitions > 0 && <Controls story={story} video={video} prefs={prefs} />}
+        <h1><strong className={p.years > 1 ? "recap-range" : undefined}>{range}</strong> <span>{title}</span></h1>
       </div>
-      <CoverArt key={story.opening?.group} story={story} />
+      {!custom && <CoverArt key={story.opening?.group} story={story} />}
       {p.competitions > 0 && <SpeedPicker scene="opening" prefs={prefs} label={label} />}
       <dl className="recap-stats">{stats.map((key) => <div key={key}>
         <dt>{label(key)}</dt><dd>{(key === "cities" ? p.city_count : p[key]).toLocaleString(story.locale)}</dd>
       </div>)}</dl>
     </header>
     {p.competitions > 0 ? <>
-      <OpeningPicker story={story} pick={pick} />
+      <Controls story={story} video={video} prefs={prefs} />
+      <div className="recap-setup">
+        <OpeningPicker story={story} pick={pick} />
+        {custom && story.opening && <CoverArt key={story.opening.group} story={story} />}
+      </div>
       <div className="recap-grid">
         {list.map((chapter) => chapter === "radar" || chapter === "averageRadar" ? <RadarChart key={chapter} chapter={chapter} story={base} prefs={prefs} /> :
           <Card key={chapter} chapter={chapter} selectEvent={selectEvent} orbs={orbs} prefs={prefs}
@@ -240,23 +252,35 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
   const span = periods.find((y) => String(y) === params?.get("span")) ?? 1;
   const [format, setFormat] = useState<VideoFormat>(() => window.matchMedia("(max-width: 740px)").matches ? "portrait" : "landscape");
   const prefs = useSettings();
-  const music = useMusicPicker();
+  const theme = parseTheme(params?.get("theme")), qr = params?.get("qr") !== "0";
+  const art = useArtwork(theme);
+  const music = useMusicPicker(theme);
   const orbs = usePeerOrbs();
   const [report, setReport] = useState<PlayerSummary>();
   const [geo, setGeo] = useState<Awaited<ReturnType<typeof loadBoundaries>>>();
   const [failure, setFailure] = useState<SummaryLabel>();
   const [retry, setRetry] = useState(0);
   const requestedEvent = params?.get("event") ?? null, group = params?.get("group") ?? null;
+  const styleParams = (search: URLSearchParams, key = theme, show = qr) => {
+    if (key !== "plain") search.set("theme", key);
+    else search.delete("theme");
+    if (!show) search.set("qr", "0");
+    else search.delete("qr");
+    return `/wca/summary/?${search}`;
+  };
+  const customize = (key: Theme, show: boolean) => {
+    router.replace(styleParams(new URLSearchParams(params?.toString()), key, show), { scroll: false });
+  };
   const pick: PickOpening = (event, set) => {
     const search = new URLSearchParams({ id, year: String(year), span: String(span), event });
     if (set) search.set("group", set);
-    router.replace(`/wca/summary/?${search}`, { scroll: false });
+    router.replace(styleParams(search), { scroll: false });
   };
   const change = (person: string, end: number, years: Period) => {
     const search = new URLSearchParams({ year: String(end), span: String(years) });
     if (person) search.set("id", person);
     if (person === id && requestedEvent) search.set("event", requestedEvent);
-    router.push(`/wca/summary/?${search}`, { scroll: false });
+    router.push(styleParams(search), { scroll: false });
   };
   useEffect(() => {
     setFailure(undefined);
@@ -280,9 +304,9 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
     if (!report || !p || !geo) return null;
     return { report, p, label, locale, name: formatWcaPersonName(report.name),
       radar: radarAxes(p.events, locale), averageRadar: radarAxes(p.events, locale, "average"),
-      range: p.start_year === year ? String(year) : `${p.start_year}–${year}`, map: makeMap(p.cities, locale, geo) };
-  }, [label, locale, year, p, report, geo]);
-  const opening = useMemo(() => base && chooseOpening(base.p.events, requestedEvent, group, webGL), [base, requestedEvent, group, webGL]);
+      range: p.start_year === year ? String(year) : `${p.start_year}–${year}`, map: makeMap(p.cities, locale, geo, theme) };
+  }, [label, locale, year, p, report, geo, theme]);
+  const opening = useMemo(() => p && chooseOpening(p.events, requestedEvent, group, webGL), [p, requestedEvent, group, webGL]);
   const [prepared, setPrepared] = useState<Opening>();
   useEffect(() => {
     if (!opening || !hasDiagrams(opening)) return;
@@ -292,13 +316,22 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
     return () => { current = false; };
   }, [opening]);
   const story = useMemo<Story | null>(() => {
-    if (!base || !opening) return base;
-    if (!hasDiagrams(opening)) return { ...base, opening };
+    if (!base) return null;
+    const styled = { ...base, theme, qr, art };
+    if (!opening) return styled;
+    if (!hasDiagrams(opening)) return { ...styled, opening };
     if (prepared?.event !== opening.event || prepared.group !== opening.group || prepared.selected !== opening.selected) return null;
-    return { ...base, opening: prepared };
-  }, [base, opening, prepared]);
+    return { ...styled, opening: prepared };
+  }, [base, opening, prepared, theme, qr, art]);
   const first = report?.wca_id === id ? Math.min(year, report.first_year) : 1982;
-  return <div className="wca-recap">
+  const colors = palettes[theme];
+  const ui = theme === "plain" ? undefined : { token: {
+    fontFamily: colors.font, colorPrimary: colors.primary, colorText: colors.ink, colorTextSecondary: colors.muted,
+    colorBgContainer: colors.card, colorBgElevated: colors.card, colorBorder: `${colors.muted}88`,
+    colorTextLightSolid: colors.card, colorFillSecondary: `${colors.muted}24`, colorFillTertiary: `${colors.muted}16`,
+    colorPrimaryBg: `${colors.primary}22`, borderRadius: theme === "doodle" ? 12 : theme === "ink" ? 4 : 0,
+  } };
+  return <ConfigProvider theme={ui}><div className="wca-recap" data-theme={theme} style={themeStyle(theme)}>
     <div className="recap-filter">
       <div className="recap-search">
         <WcaPersonSearchSelect key={id}
@@ -311,11 +344,12 @@ function SummaryPage({ id, webGL }: { id: string; webGL: boolean }) {
         value, label: value === "all" ? label("all") : label(value === 1 ? "one" : "years", value),
       }))} />
     </div>
+    {id && !error && <ThemePicker label={label} theme={theme} qr={qr} change={customize} />}
     {!id ? <header className="recap-cover recap-welcome">
       <div className="recap-copy"><h1><strong>{year}</strong> {label(span === "all" ? "career" : span === 1 ? "annual" : "recap")}</h1><p>{label(requestedId?.trim() ? "missing" : "welcome")}</p></div>
       <CoverArt />
     </header> : error ? <Alert type="error" title={label(error)} action={<Button onClick={() => setRetry(retry + 1)}>{label("retry")}</Button>} /> :
       story ? <Summary orbs={orbs} prefs={prefs} key={`${id}-${year}-${span}-${story.opening?.event.event_id}`} story={story} pick={pick}
         video={{ format, onChange: setFormat, music }} /> : <div className="recap-state"><Spin size="large" /></div>}
-  </div>;
+  </div></ConfigProvider>;
 }

@@ -1,0 +1,53 @@
+<svg width="616" height="464" viewBox="0 0 154 116" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" >
+<path d="M16 89L132 31M18 25L133 82M78 1V116" fill="none" stroke="#171715" stroke-width="0.33" opacity=".5" stroke-dasharray="2 2"/>
+<path d="M11 31h7m-3.5 -3.5v7M132 87h7m-3.5 -3.5v7M47 13h5m-2.5 -2.5v5" fill="none" stroke="#171715" stroke-width="0.64" />
+<path d="M20 65C15 37 128 21 133 59" fill="none" stroke="#a27b3c" stroke-width="0.52" />
+<polygon points="73,43 89,51 73,59 57,51" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="57,51 73,59 57,67 41,59" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="41,59 57,67 57,84 41,76" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="89,51 105,59 89,67 73,59" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="105,59 89,67 89,84 105,76" fill="#171715" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="73,59 89,67 73,75 57,67" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="57,67 73,75 73,92 57,84" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="89,67 73,75 73,92 89,84" fill="#171715" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<path d="M89 67v17" fill="none" stroke="#fcfbf7" stroke-width="0.75" />
+<path d="M73 75l32 -16" fill="none" stroke="#fcfbf7" stroke-width="0.55" />
+<g transform="matrix(.32 .16 0 .32 43 64)">
+<path d="M16 2H6Q2 2 2 6V13Q2 17 6 17H16M21 19V2H30Q35 2 35 7Q35 12 30 12H21" fill="none" stroke="#171715" stroke-width="3" />
+</g>
+<polygon points="80,5 96,13 80,21 64,13" fill="#a27b3c" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="64,13 80,21 64,29 48,21" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="48,21 64,29 64,46 48,38" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="96,13 112,21 96,29 80,21" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="112,21 96,29 96,46 112,38" fill="#171715" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="80,21 96,29 80,37 64,29" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="64,29 80,37 80,54 64,46" fill="#fcfbf7" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<polygon points="96,29 80,37 80,54 96,46" fill="#171715" stroke="#171715" stroke-width=".76" stroke-linejoin="round"/>
+<path d="M96 29v17" fill="none" stroke="#fcfbf7" stroke-width="0.75" />
+<path d="M80 37l32 -16" fill="none" stroke="#fcfbf7" stroke-width="0.55" />
+<path d="M65 30v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M66 30.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M67 31v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M68 31.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M69 32v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M70 32.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M71 33v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M72 33.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M73 34v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M74 34.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M75 35v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M76 35.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M77 36v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M78 36.5v15" fill="none" stroke="#171715" stroke-width="0.31" />
+<path d="M36 51C-3 97 121 121 133 59C138 125 -30 106 36 51Z" fill="#171715" stroke="none" stroke-width="0" />
+<path d="M25 60C-18 106 110 127 131 77" fill="none" stroke="#a27b3c" stroke-width="0.7" />
+<g transform="translate(114 11) rotate(26)">
+<path d="M-4 -4H4V4H-4Z" fill="#171715" stroke="#171715" stroke-width="0.75" />
+</g>
+<g transform="translate(123 17) rotate(32)">
+<path d="M-4 -4H4V4H-4Z" fill="#a27b3c" stroke="#a27b3c" stroke-width="0.75" />
+</g>
+<g transform="translate(132 31) rotate(38)">
+<path d="M-4 -4H4V4H-4Z" fill="#fcfbf7" stroke="#171715" stroke-width="0.75" />
+</g>
+</svg>

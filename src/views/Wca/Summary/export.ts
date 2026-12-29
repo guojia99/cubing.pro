@@ -2,7 +2,7 @@ import type { Story } from "./charts";
 import { audioSettings, loadMusic, musicChunk, MusicError, type MusicChoice } from "./music";
 import { duration, frame, poster, videoSizes, type VideoFormat } from "./story";
 
-function save(blob: Blob, filename: string) {
+export function save(blob: Blob, filename: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = filename;

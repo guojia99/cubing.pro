@@ -3,7 +3,8 @@ import type { Locale } from "@/i18n/locales";
 import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import type { Story } from "./charts";
-import { clamp, dot, ease, eventText, fontFamily, muted, text, type Context } from "./draw";
+import { palettes, type Theme } from "./themes";
+import { clamp, dot, ease, eventText, drawingTheme, chartFont, setTheme, palette, muted, text, type Context } from "./draw";
 import { isMulti } from "./opening";
 import { scores, type ResultKind } from "./results";
 
@@ -50,21 +51,24 @@ export function radarAxes(events: SummaryEvent[], locale: Locale, kind: ResultKi
 }
 
 export const hasRadar = (axes: ReturnType<typeof radarAxes>) => axes.length >= 5;
-export const radarColors = { first: "#ac713e", last: "#386e56", best: "#775995" };
-export type RadarSeries = keyof typeof radarColors;
-const { first: start, last: finish, best: bestColor } = radarColors;
+export function radarColors(theme: Theme = "plain") {
+  const t = palettes[theme];
+  return { first: t.second, last: theme === "plain" ? "#386e56" : t.primary, best: t.third };
+}
+export type RadarSeries = keyof ReturnType<typeof radarColors>;
 export const radarHeight = 412;
 
 function marker(c: Context, x: number, y: number, color: string) {
+  const { first: start, last: finish, best: bestColor } = radarColors(drawingTheme(c));
   if (color === bestColor) {
     // The corners stay visible when a first or last result ties the best.
     c.save(); c.translate(x, y); c.rotate(Math.PI / 4);
     c.fillStyle = bestColor; c.fillRect(-5.5, -5.5, 11, 11);
     c.restore();
   } else if (color === start) {
-    dot(c, x, y, 5, start); dot(c, x, y, 3.4, "white");
+    dot(c, x, y, 5, start); dot(c, x, y, 3.4, palette(c).card);
   } else {
-    dot(c, x, y, 3.8, "white"); dot(c, x, y, 3, finish);
+    dot(c, x, y, 3.8, palette(c).card); dot(c, x, y, 3, finish);
   }
 }
 
@@ -73,13 +77,16 @@ const shortNames: Record<string, string> = {
 };
 
 function axisName(c: Context, { id, name }: ReturnType<typeof radarAxes>[number], width: number) {
-  c.font = `650 16px ${fontFamily}`;
+  c.font = `650 16px ${chartFont(c, 16)}`;
   if (c.measureText(name).width <= width) return name;
   return /^([2-7])\1\1$/.test(id) ? `${id[0]}×${id[0]}` : shortNames[id] ?? name;
 }
 
 export function drawRadar(c: Context, story: Story, progress: number, showScores = false, kind: ResultKind = "single", seek = -1, selected?: RadarSeries) {
   const { label } = story, radar = kind === "single" ? story.radar : story.averageRadar;
+  setTheme(c, story.theme);
+  const colors = radarColors(story.theme), t = palette(c);
+  const { first: start, last: finish, best: bestColor } = colors;
   const n = radar.length;
   if (!hasRadar(radar)) return;
   const cx = 240, cy = showScores ? 148 : radarHeight / 2, radius = showScores ? 96 : 142;
@@ -100,7 +107,7 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
       if (showScores) {
         v.ty = cy + (i - (rows.length - 1) / 2) * Math.min(54, 234 / rows.length);
         c.beginPath(); c.moveTo(cx + v.x, cy + v.y); c.lineTo(cx + side * 104, v.ty);
-        c.strokeStyle = "#d6d9d8"; c.lineWidth = 1; c.stroke();
+        c.strokeStyle = `${t.muted}55`; c.lineWidth = 1; c.stroke();
       } else {
         // Keep both lines of each label clear of the chart and the preceding
         // label. Reserve room below for all remaining labels on the same side.
@@ -120,9 +127,14 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
     if (fill) { c.fillStyle = fill; c.fill(); }
     c.strokeStyle = stroke; c.lineWidth = width; c.stroke();
   };
+  if (story.theme === "cyber" || story.theme === "arcade") c.setLineDash([3, 4]);
   for (const k of [1, 0.75, 0.5, 0.25]) {
-    polygon(Array(n).fill(k), "#dfe4df", 1, k === 1 ? "#fafbf8" : undefined);
+    if (story.theme === "minimal" || story.theme === "ink") {
+      c.beginPath(); c.arc(cx, cy, radius * k, 0, Math.PI * 2);
+      c.strokeStyle = `${t.muted}55`; c.lineWidth = 0.8; c.stroke();
+    } else polygon(Array(n).fill(k), `${t.muted}44`, 1, k === 1 ? `${finish}08` : undefined);
   }
+  c.setLineDash([]);
   c.beginPath();
   for (const { x, y } of vertices) { c.moveTo(cx, cy); c.lineTo(cx + x, cy + y); }
   c.stroke();
@@ -147,11 +159,11 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
   vertices.forEach(({ x, y }) => marker(c, cx + x, cy + y, bestColor));
   c.globalAlpha = opacity("first");
   c.setLineDash([5, 4]);
-  polygon(first, start, 2, "#c48a4612");
+  polygon(first, start, 2, `${start}12`);
   c.setLineDash([]);
   vertices.forEach(({ x, y }, i) => marker(c, cx + x * first[i], cy + y * first[i], start));
   c.globalAlpha = opacity("last") * ease((progress - 0.12) / 0.3);
-  if (current.every((r) => r !== undefined)) polygon(current, finish, 2.6, "#629a7733");
+  if (current.every((r) => r !== undefined)) polygon(current, finish, 2.6, `${finish}33`);
   else {
     // Before all axes have results, draw only observed adjacent segments.
     c.beginPath();
@@ -181,7 +193,7 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
     } else {
       const result = selected === "first" ? first : selected === "last" ? frames[shown] : best;
       eventText(c, v.id, axisName(c, v, 63), tx, ty - 9, 86, 18, true);
-      text(c, result?.value ?? "—", tx, ty + 11, 17, radarColors[selected ?? "best"], 650, "center", 86);
+      text(c, result?.value ?? "—", tx, ty + 11, 17, colors[selected ?? "best"], 650, "center", 86);
     }
   }
   if (showScores) drawLegend(c, [label("radarFirst"), shown === end ? label("radarLast") : timeline[shown].date, label(kind)]);
@@ -190,9 +202,9 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
 }
 
 function drawLegend(c: Context, legends: string[]) {
-  [start, finish, bestColor].forEach((color, i) => {
+  Object.values(radarColors(drawingTheme(c))).forEach((color, i) => {
     const size = 15;
-    c.font = `600 ${size}px ${fontFamily}`;
+    c.font = `600 ${size}px ${chartFont(c, size)}`;
     const x = 80 + 160 * i - (36 + Math.min(116, c.measureText(legends[i]).width)) / 2;
     c.setLineDash(i === 0 ? [5, 4] : []);
     c.strokeStyle = color; c.lineWidth = 2.5;

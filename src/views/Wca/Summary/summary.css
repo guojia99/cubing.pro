@@ -326,5 +326,5 @@ button.recap-stop:is(:hover,:focus)::after { background: #648972; box-shadow: 0 
 }
 @media (prefers-reduced-motion: reduce) {
   /* Keep Ant Design's offscreen position measurements instantaneous. */
-  .recap-select-popup, .recap-stop-tip, .recap-video-menu { transition: none !important; }
+  .recap-select-popup, .recap-stop-tip, .recap-video-menu, .recap-speed-menu { transition: none !important; }
 }

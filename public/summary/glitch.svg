@@ -1,0 +1,128 @@
+<svg width="704" height="544" viewBox="0 0 176 136" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" >
+<defs>
+<g id="cut1" color="#fff9ed">
+<g transform="matrix(1 -.48 1 .48 35 34)">
+<rect x="0" y="0" width="51" height="51" fill="#110e19" rx="0"/>
+<rect x="1.5" y="1.5" width="22.5" height="22.5" fill="#fff9ed" rx="1.7"/>
+<rect x="27" y="1.5" width="22.5" height="22.5" fill="#fff9ed" rx="1.7"/>
+<rect x="1.5" y="27" width="22.5" height="22.5" fill="#fff9ed" rx="1.7"/>
+<rect x="27" y="27" width="22.5" height="22.5" fill="#fff9ed" rx="1.7"/>
+</g>
+<g transform="matrix(1 .48 0 1 35 34)">
+<rect x="0" y="0" width="51" height="51" fill="#110e19" rx="0"/>
+<rect x="1.5" y="1.5" width="22.5" height="22.5" fill="#00f1ee" rx="1.7"/>
+<rect x="27" y="1.5" width="22.5" height="22.5" fill="#00f1ee" rx="1.7"/>
+<rect x="1.5" y="27" width="22.5" height="22.5" fill="#00f1ee" rx="1.7"/>
+<rect x="27" y="27" width="22.5" height="22.5" fill="#00f1ee" rx="1.7"/>
+</g>
+<g transform="matrix(1 -.48 0 1 86 58.48)">
+<rect x="0" y="0" width="51" height="51" fill="#110e19" rx="0"/>
+<rect x="1.5" y="1.5" width="22.5" height="22.5" fill="#ff334f" rx="1.7"/>
+<rect x="27" y="1.5" width="22.5" height="22.5" fill="#ff334f" rx="1.7"/>
+<rect x="1.5" y="27" width="22.5" height="22.5" fill="#ff334f" rx="1.7"/>
+<rect x="27" y="27" width="22.5" height="22.5" fill="#ff334f" rx="1.7"/>
+</g>
+<path d="M27 44C-13 115 157 109 149 55C194 147 -45 147 27 44Z" fill="#ff334f" stroke="none" stroke-width="0" transform="translate(-3,3)"/>
+<path d="M27 44C-13 115 157 109 149 55C194 147 -45 147 27 44Z" fill="#00f1ee" stroke="#110e19" stroke-width="1.7" />
+<g transform="translate(129 11) rotate(25)">
+<rect x="-5" y="-5" width="11" height="11" fill="#00f1ee" rx="0"/>
+</g>
+<g transform="translate(142 22) rotate(25)">
+<rect x="-5" y="-5" width="11" height="11" fill="#ffd436" rx="0"/>
+</g>
+<g transform="translate(155 33) rotate(25)">
+<rect x="-5" y="-5" width="11" height="11" fill="#ff334f" rx="0"/>
+</g>
+<g transform="matrix(1.3 0 -.25 1.23 65 91)">
+<path d="M16 2H6Q2 2 2 6V13Q2 17 6 17H16M21 19V2H30Q35 2 35 7Q35 12 30 12H21" fill="none" stroke="#110e19" stroke-width="9" />
+<path d="M16 2H6Q2 2 2 6V13Q2 17 6 17H16M21 19V2H30Q35 2 35 7Q35 12 30 12H21" fill="none" stroke="#fff9ed" stroke-width="5" />
+</g>
+</g>
+</defs>
+<rect x="12" y="6" width="10" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="35" y="55" width="27" height="1.5" fill="#ff334f" rx="0"/>
+<rect x="58" y="104" width="44" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="81" y="31" width="61" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="13" y="80" width="15" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="36" y="7" width="32" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="59" y="56" width="49" height="1.5" fill="#00f1ee" rx="0"/>
+<rect x="82" y="105" width="66" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="14" y="32" width="20" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="37" y="81" width="37" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="60" y="8" width="54" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="83" y="57" width="71" height="1.5" fill="#ff334f" rx="0"/>
+<rect x="15" y="106" width="25" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="38" y="33" width="42" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="61" y="82" width="59" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="84" y="9" width="13" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="16" y="58" width="30" height="1.5" fill="#00f1ee" rx="0"/>
+<rect x="39" y="107" width="47" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="62" y="34" width="64" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="85" y="83" width="18" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="17" y="10" width="35" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="40" y="59" width="52" height="1.5" fill="#ff334f" rx="0"/>
+<rect x="63" y="108" width="69" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="86" y="35" width="23" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="18" y="84" width="40" height="0.55" fill="#00f1ee" rx="0"/>
+<rect x="41" y="11" width="57" height="0.55" fill="#ff334f" rx="0"/>
+<rect x="64" y="60" width="11" height="1.5" fill="#00f1ee" rx="0"/>
+<rect x="87" y="109" width="28" height="0.55" fill="#ff334f" rx="0"/>
+<clipPath id="cut1-0">
+<rect x="0" y="0" width="176" height="34" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-0)">
+<use href="#cut1" x="1"/>
+</g>
+<clipPath id="cut1-1">
+<rect x="0" y="34" width="176" height="6" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-1)">
+<use href="#cut1" x="-11"/>
+</g>
+<clipPath id="cut1-2">
+<rect x="0" y="40" width="176" height="23" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-2)">
+<use href="#cut1" x="0"/>
+</g>
+<clipPath id="cut1-3">
+<rect x="0" y="63" width="176" height="5" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-3)">
+<use href="#cut1" x="12"/>
+</g>
+<clipPath id="cut1-4">
+<rect x="0" y="68" width="176" height="4" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-4)">
+<use href="#cut1" x="-7"/>
+</g>
+<clipPath id="cut1-5">
+<rect x="0" y="72" width="176" height="27" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-5)">
+<use href="#cut1" x="0"/>
+</g>
+<clipPath id="cut1-6">
+<rect x="0" y="99" width="176" height="7" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-6)">
+<use href="#cut1" x="-8"/>
+</g>
+<clipPath id="cut1-7">
+<rect x="0" y="106" width="176" height="18" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-7)">
+<use href="#cut1" x="0"/>
+</g>
+<clipPath id="cut1-8">
+<rect x="0" y="124" width="176" height="4" fill="white" rx="0"/>
+</clipPath>
+<g clip-path="url(#cut1-8)">
+<use href="#cut1" x="9"/>
+</g>
+<path d="M3 16V4h12M161 4h12v12M3 120v12h12M161 132h12v-12M2 75h10m-5 -5v10M164 55h10m-5 -5v10" fill="none" stroke="#fff9ed" stroke-width="0.85" />
+<rect x="56" y="56" width="102" height="1.55" fill="#110e19" rx="0"/>
+<rect x="39" y="39" width="68" height="1.2" fill="#ff334f" rx="0"/>
+<rect x="16" y="99" width="40" height="4" fill="#00f1ee" rx="0"/>
+</svg>

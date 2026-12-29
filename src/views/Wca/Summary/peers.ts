@@ -1,7 +1,7 @@
 import type { SummaryPeriod } from "@/services/cubing-pro/wca/summary";
 import { formatWcaPersonName } from "../utils/personName";
 import type { Story } from "./charts";
-import { clamp, dot, ease, ink, text, type Context } from "./draw";
+import { blocky, box, clamp, dot, drawingTheme, ease, palette, setTheme, text, type Context } from "./draw";
 import { drawPeerBackground, type BackgroundFade } from "./peerBackground";
 
 type Peers = SummaryPeriod["peers"];
@@ -69,32 +69,51 @@ function shortName(name: string) {
   return letters.slice(0, 5).join("") + "…";
 }
 
-function centre(c: Context, name: string) {
+function centre(c: Context, name: string, custom: boolean) {
   c.save(); c.translate(cx, cy - 12);
-  c.strokeStyle = "#829d92"; c.lineWidth = 1.45; c.lineJoin = "round";
+  c.strokeStyle = custom ? palette(c).primary : "#829d92"; c.lineWidth = 1.45; c.lineJoin = "round";
   c.beginPath(); c.moveTo(0, -9); c.lineTo(8, -4.5); c.lineTo(8, 4.5);
   c.lineTo(0, 9); c.lineTo(-8, 4.5); c.lineTo(-8, -4.5); c.closePath();
   c.moveTo(-8, -4.5); c.lineTo(0, 0); c.lineTo(8, -4.5); c.moveTo(0, 0); c.lineTo(0, 9);
   c.stroke(); c.restore();
-  text(c, shortName(name), cx, cy + 12, 18, "#36564b", 600, "center", 72);
+  text(c, shortName(name), cx, cy + 12, 18, custom ? palette(c).ink : "#36564b", 600, "center", 72);
 }
 
 function tracks(c: Context, progress: number, time: number, night: boolean) {
   c.save(); c.translate(cx, cy); c.transform(1, -slope, 0, 1, 0, 0);
-  const k = ease(progress * 1.55);
+  const k = ease(progress * 1.55), custom = drawingTheme(c) !== "plain", t = palette(c);
   c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, tau * k);
-  c.strokeStyle = night ? "#9fabbd" : "#c7d5ce"; c.lineWidth = 1.5; c.stroke();
+  c.strokeStyle = night ? "#9fabbd" : custom ? `${t.primary}99` : "#c7d5ce"; c.lineWidth = 1.5; c.stroke();
   c.beginPath(); c.ellipse(0, 0, 146, 60, 0, 0, tau * k);
-  c.strokeStyle = night ? "#8995a8" : "#e2e6df"; c.lineWidth = 1; c.setLineDash([2, 5]); c.stroke();
+  c.strokeStyle = night ? "#8995a8" : custom ? `${t.second}99` : "#e2e6df"; c.lineWidth = 1; c.setLineDash([2, 5]); c.stroke();
   for (const [angle, color, size] of [[0.5, "#d9b781", 3.5], [2.7, "#aac7b7", 4], [5.72, "#c8d6cc", 2.5]] as const) {
     const a = angle + time * 0.09;
-    dot(c, 146 * Math.cos(a), 60 * Math.sin(a), size * k, color);
+    dot(c, 146 * Math.cos(a), 60 * Math.sin(a), size * k, custom ? t.second : color);
   }
   c.restore();
 }
 
-export function drawPeers(c: Context, { p, name, drawOrbs, peerBackground: background = "cubes" }: Story, progress: number, time = progress * 2,
+// Keep the same orbit and hit targets as the shaded spheres in the classic view.
+function badge(c: Context, x: number, y: number, r: number, active = false) {
+  const key = drawingTheme(c), t = palette(c);
+  const fill = active ? t.primary : t.card;
+  c.save();
+  if (blocky(c) || key === "cyber" || key === "glitch") {
+    const d = r * 0.86;
+    if (key === "glitch" || key === "pixel") box(c, x - d + 3, y - d + 3, d * 2, d * 2, 0, t.second);
+    box(c, x - d, y - d, d * 2, d * 2, 9, fill);
+  } else {
+    dot(c, x, y, r, fill);
+    if (key === "doodle" || key === "ink") c.ellipse(x + 1, y - 1, r, r * 1.04, 0.36, 0, tau);
+  }
+  c.strokeStyle = active ? t.second : t.primary;
+  c.lineWidth = active ? 2.5 : key === "minimal" ? 0.7 : 1.3;
+  c.stroke(); c.restore();
+}
+
+export function drawPeers(c: Context, { p, name, theme, drawOrbs, peerBackground: background = "cubes" }: Story, progress: number, time = progress * 2,
   selected = 0, pulse = 1, turn = -Math.max(0, time - 2.5) / 96, fade?: BackgroundFade) {
+  setTheme(c, theme);
   const layout = peerLayout(p.peers, turn, progress, time);
   if (!layout.length) return layout;
   c.save(); c.beginPath(); c.rect(0, 0, 480, 268); c.clip();
@@ -106,19 +125,22 @@ export function drawPeers(c: Context, { p, name, drawOrbs, peerBackground: backg
     c.globalAlpha = opacity;
   }
   tracks(c, progress, time, (fade && fade.opacity > 0.5 ? fade.from : background) === "stars");
+  const custom = !drawOrbs && drawingTheme(c) !== "plain", t = palette(c);
   drawOrbs?.(c, layout, progress, time, selected, pulse);
   c.globalAlpha = opacity * ease(progress * 3);
-  if (!drawOrbs) {
+  if (custom) badge(c, cx, cy, 43);
+  else if (!drawOrbs) {
     dot(c, cx, cy, 43, "#e4efe9");
     c.strokeStyle = "#b7cec2"; c.lineWidth = 1; c.stroke();
   }
-  centre(c, name);
+  centre(c, name, custom);
   layout.forEach(({ x, y, size, color, opacity: k }, i) => {
     if (!size) return;
     const active = i === selected, peer = p.peers[i];
     c.globalAlpha = opacity * k;
     const press = active ? 1 - 0.07 * Math.sin(tau * pulse) * (1 - pulse) : 1;
-    if (!drawOrbs) {
+    if (custom) badge(c, x, y, size * press, active);
+    else if (!drawOrbs) {
       dot(c, x, y, size * press, active ? "#f2d6a8" : color);
       if (active) { c.strokeStyle = "#c99852"; c.lineWidth = 1.25; c.stroke(); }
       c.beginPath(); c.arc(x, y, size * 0.85 * press, 3.67, 4.2);
@@ -126,8 +148,9 @@ export function drawPeers(c: Context, { p, name, drawOrbs, peerBackground: backg
     }
     c.globalAlpha *= ease((k - 0.55) / 0.45);
     const label = shortName(formatWcaPersonName(peer.name || peer.wca_id));
-    text(c, peer.competitions, x, y - 7 * k, 20 * k * press, active ? "#684618" : ink, 700, "center", size * 1.54);
-    text(c, label, x, y + 11 * k, 15 * k * press, active ? "#684618" : "#49534f", 550, "center", size * 1.64);
+    const foreground = custom ? (active ? t.card : t.ink) : undefined;
+    text(c, peer.competitions, x, y - 7 * k, 20 * k * press, foreground ?? (active ? "#684618" : "#263332"), 700, "center", size * 1.54);
+    text(c, label, x, y + 11 * k, 15 * k * press, foreground ?? (active ? "#684618" : "#49534f"), 550, "center", size * 1.64);
   });
   c.restore();
   return layout;
