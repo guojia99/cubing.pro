@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
 import { formatRoundName } from "@/i18n/messages/domain";
 import { getRoundSet, searchCompetitions, type CompetitionOption } from "@/services/cubing-pro/wca/scrambles";
+import { reviewFormats } from "./measurements";
 import { scanMode, indexScrambles, recommendation, type Candidate, type Range } from "./recognition";
 import type { Translate } from "./stages";
 import type { Observation } from "./vision";
@@ -19,6 +20,7 @@ type Props = {
 };
 export function Competition({ tr, event, samples, range, confirm, reset, seek, selectInspection }: Props) {
   const { locale } = useI18n();
+  const { decimal, seconds } = reviewFormats(locale);
   const [query, setQuery] = useState(""),
     [competition, setCompetition] = useState(""),
     [round, setRound] = useState("");
@@ -208,7 +210,7 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek, s
                   >
                     <strong>{name(candidate)}</strong>
                     <small>
-                      {inspection.toFixed(2)} – {start.toFixed(2)} s
+                      {decimal(inspection)} – {seconds(start)}
                     </small>
                   </button>
                 ))}

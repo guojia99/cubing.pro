@@ -61,6 +61,10 @@ test("事件编号、兼容别名和路由均指向图库中的图标", () => {
 
 test("装饰、可访问名称和手动网格选项", () => {
   assert.match(render(PixelIcon, { name: "home" }), /aria-hidden="true"/);
+  const message = render(PixelIcon, { name: "message" });
+  assert.match(message, /aria-hidden="true"/);
+  assert.doesNotMatch(message, /我的评论/);
+  assert.match(render(PixelIcon, { name: "message", label: "Mes commentaires" }), /aria-label="Mes commentaires"/);
   assert.match(
     render(PixelIcon, { name: "home", label: "首页", compact: true }),
     /viewBox="0 0 16 16".*role="img" aria-label="首页"/,

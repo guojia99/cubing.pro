@@ -8,6 +8,7 @@ type Entry = readonly [param: string, en: Forms, fr: Forms, es: Forms];
 // Complete localized templates. `many` has the same wording as `other` here.
 // Keep this module independent of the runtime root catalogs (which call it).
 export const pluralMessages = {
+  "videoReview.stepRange": ["count", ["{tps} TPS · {count} turn · {duration}", "{tps} TPS · {count} turns · {duration}"], ["{tps} TPS · {count} mouvement · {duration}", "{tps} TPS · {count} mouvements · {duration}"], ["{tps} TPS · {count} movimiento · {duration}", "{tps} TPS · {count} movimientos · {duration}"]],
   "algs.practice.mean": ["count", ["Mean of latest {count}", "Mean of latest {count}"], ["Moyenne du dernier {count}", "Moyenne des derniers {count}"], ["Media del último {count}", "Media de los últimos {count}"]],
   "algs.practice.progress": ["total", ["{count} / {total} result", "{count} / {total} results"], ["Résultat {count} / {total}", "Résultats {count} / {total}"], ["Resultado {count} / {total}", "Resultados {count} / {total}"]],
   "algs.practice.page": ["total", ["Page {page} / {pages} · {total} record", "Page {page} / {pages} · {total} records"], ["Page {page} / {pages} · {total} enregistrement", "Page {page} / {pages} · {total} enregistrements"], ["Página {page} / {pages} · {total} registro", "Página {page} / {pages} · {total} registros"]],

@@ -1,4 +1,6 @@
 import { memo, useState } from "react";
+import { useI18n } from "@/contexts/I18nProvider";
+import { reviewFormats } from "./measurements";
 import { download } from "./media";
 import { stageLabel, type Translate } from "./stages";
 import { longGaps, selectSteps, share, statisticsCsv, type Analysis } from "./statistics";
@@ -10,14 +12,14 @@ type Props = {
   seek: (time: number) => void;
 };
 
-const seconds = (n: number) => `${n.toFixed(2)}s`;
-
 export const StatsPanel = memo(function StatsPanel({
   analysis,
   tr,
   seek,
   active,
 }: Props & { active?: Analysis["phases"][number] }) {
+  const { locale, t } = useI18n();
+  const { decimal, seconds, milliseconds, percent: formatPercent } = reviewFormats(locale);
   const { total, phases, complete, auto } = analysis;
   const { peak, longest } = total;
   const [threshold, setThreshold] = useState(0.5);
@@ -41,7 +43,7 @@ export const StatsPanel = memo(function StatsPanel({
             )
           }
         >
-          {tr("导出统计", "Export stats")} · CSV
+          {t("videoReview.exportStats")}
         </button>
       </div>
       <div className={s.statsBody} hidden={!expanded}>
@@ -54,7 +56,7 @@ export const StatsPanel = memo(function StatsPanel({
         <div className={s.metrics}>
           <div>
             <small>{complete ? tr("全程 TPS", "Overall TPS") : tr("片段 TPS", "Partial TPS")}</small>
-            <b>{total.tps?.toFixed(2) ?? "—"}</b>
+            <b>{total.tps == null ? "—" : decimal(total.tps)}</b>
             <small>
               {total.turns.length} {tr("步", "turns")} · {seconds(total.duration)}
             </small>
@@ -84,7 +86,7 @@ export const StatsPanel = memo(function StatsPanel({
         <div className={s.rhythm}>
           <small>
             {tr("平均步间隔", "Mean gap")}{" "}
-            <b>{total.meanGap == null ? "—" : `${Math.round(total.meanGap * 1000)} ms`}</b>
+            <b>{total.meanGap == null ? "—" : milliseconds(total.meanGap * 1000)}</b>
           </small>
           <small>
             {tr("记录转体", "Recorded rotations")} <b>{total.rotations ?? "—"}</b>
@@ -125,7 +127,7 @@ export const StatsPanel = memo(function StatsPanel({
                   </th>
                   <td>
                     {seconds(phase.duration)}
-                    <small>{percent != null && `${percent.toFixed(1)}%`}</small>
+                    <small>{percent != null && formatPercent(percent / 100)}</small>
                     <div className={s.share}>
                       <div style={{ width: `${percent ?? 0}%` }} />
                     </div>
@@ -135,7 +137,7 @@ export const StatsPanel = memo(function StatsPanel({
                     <small>{rotations(phase.rotations)}</small>
                   </td>
                   <td>
-                    <strong>{phase.tps?.toFixed(2) ?? "—"}</strong>
+                    <strong>{phase.tps == null ? "—" : decimal(phase.tps)}</strong>
                     <small>
                       {tr("峰值", "Peak")} {phase.peak?.count ?? "—"}
                     </small>
@@ -209,6 +211,8 @@ export const StatsPanel = memo(function StatsPanel({
 });
 
 function StepRange({ analysis, tr, seek, threshold }: Props & { threshold: number }) {
+  const { locale, tf } = useI18n();
+  const { decimal, seconds } = reviewFormats(locale);
   const count = analysis.total.turns.length;
   const [first, setFirst] = useState("1");
   const [last, setLast] = useState(String(Math.min(10, count)));
@@ -232,7 +236,11 @@ function StepRange({ analysis, tr, seek, threshold }: Props & { threshold: numbe
       {split ? (
         <div className={s.hint}>
           <strong>
-            {split.tps?.toFixed(2) ?? "—"} TPS · {split.turns.length} {tr("步", "turns")} · {seconds(split.duration)}
+            {tf("videoReview.stepRange", {
+              tps: split.tps == null ? "—" : decimal(split.tps),
+              count: split.turns.length,
+              duration: seconds(split.duration),
+            })}
           </strong>
           <small>
             {seconds(split.start)} – {seconds(split.end)} · {tr("峰值", "Peak")} {split.peak?.count ?? "—"} ·{" "}

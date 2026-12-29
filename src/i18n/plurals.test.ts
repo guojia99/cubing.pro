@@ -14,6 +14,7 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(matc
 // These are IDs/ordinals, names, ratios, formulas, percentages or fixed labels.
 // Keep an explicit inventory so newly added parameterized messages need review.
 const invariantKeys = `
+videoReview.sourceRate videoReview.trackingMinimum videoReview.lowRate videoReview.sufficientRate
 csp.practice.left csp.practice.right csp.practice.selected csp.practice.rated
 csp.trace.blacks csp.trace.inversions
 algs.practice.statistics two.main.result.families two.main.status.sampleGenerate

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
 import { CubesCn } from "@/components/CubeIcon/cube";
+import { reviewFormats } from "./measurements";
 import { Competition } from "./Competition";
 import { Timeline } from "./Timeline";
 import { StatePanel } from "./StatePanel";
@@ -43,7 +44,8 @@ const noTimes: number[] = [];
 const noMoves: TimedMove[] = [];
 const initial: Range = { inspection: 0, start: 0, end: 0 };
 export default function Studio() {
-  const { locale, t } = useI18n();
+  const { locale, t, tf } = useI18n();
+  const { decimal, timestamp, preciseSeconds } = reviewFormats(locale);
   const tr = useCallback<Translate>((cn, en) => (locale === "zh-CN" || locale === "yue-Hant-HK" ? cn : en), [locale]);
   const projectInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null),
@@ -632,12 +634,7 @@ export default function Studio() {
                   {tr("选择本地视频", "Choose local video")}
                 </button>
                 <small>MP4 · MOV · WebM</small>
-                <small>
-                  {tr(
-                    "自动识别转动需要原片达到 60 fps（二阶、三速、三盲）或 30 fps（三单、四至七阶，含盲拧）。",
-                    "Turn tracking requires 60 fps for 2×2, 3×3 and 3BLD, or 30 fps for OH and 4×4–7×7 including blindfolded solves.",
-                  )}
-                </small>
+                <small>{t("videoReview.rateRequirements")}</small>
               </div>
             ) : (
               <>
@@ -691,7 +688,7 @@ export default function Studio() {
                       +
                     </button>
                     <b>
-                      {time.toFixed(3)} / {source.duration.toFixed(3)}s
+                      {timestamp(time)} / {preciseSeconds(source.duration)}
                     </b>
                     <select
                       aria-label={tr("倍速", "Speed")}
@@ -719,10 +716,10 @@ export default function Studio() {
                 <small>
                   {source.width} × {source.height} ·{" "}
                   {fps
-                    ? `${tr("原片平均", "Source average")} ${fps.toFixed(2)} fps`
+                    ? tf("videoReview.sourceRate", { rate: decimal(fps) })
                     : sourceTimes
-                      ? tr("帧率未知", "Unknown fps")
-                      : tr("读取帧率中", "Reading frame rate")}
+                      ? t("videoReview.unknownRate")
+                      : t("videoReview.readingRate")}
                 </small>
               </div>
               <div className={s.row}>
@@ -786,19 +783,13 @@ export default function Studio() {
               )}
               {!!required && result && (
                 <div className={s.row} role="status">
-                  <small>
-                    {tr("自动转动识别", "Turn tracking")} · {tr("最低", "Minimum")} {required} fps
-                  </small>
-                  {rate.failure === "unknown-fps" ? (
-                    <b>{tr("无法核实原帧时间", "Unverified frame timestamps")}</b>
+                  <small>{tf("videoReview.trackingMinimum", { rate: required })}</small>
+                  {rate.fps == null ? (
+                    <b>{t("videoReview.unverifiedRate")}</b>
                   ) : rate.failure ? (
-                    <b>
-                      {tr("计时区间帧率不足", "Low frame rate during solve")} · {rate.fps?.toFixed(2)} fps
-                    </b>
+                    <b>{tf("videoReview.lowRate", { rate: decimal(rate.fps) })}</b>
                   ) : (
-                    <small>
-                      {tr("计时区间帧率达标", "Solve frame rate meets minimum")} · {rate.fps?.toFixed(2)} fps
-                    </small>
+                    <small>{tf("videoReview.sufficientRate", { rate: decimal(rate.fps) })}</small>
                   )}
                   {rate.failure && (
                     <small>
@@ -948,7 +939,7 @@ export default function Studio() {
                               seekStat(recognition.time!);
                             }}
                           >
-                            {tr("查看原片", "Check frame")} · {recognition.time.toFixed(3)}s
+                            {tr("查看原片", "Check frame")} · {preciseSeconds(recognition.time)}
                           </button>
                         )}
                       </div>
@@ -1054,9 +1045,7 @@ export default function Studio() {
               </select>
             </label>
             {!!required && !result && (
-              <small>
-                {tr("自动转动识别最低帧率", "Minimum capture rate for turn tracking")} · {required} fps
-              </small>
+              <small>{tf("videoReview.trackingMinimum", { rate: required })}</small>
             )}
             <Competition
               {...{ tr, event: selected, samples, range, confirm, reset, seek }}
@@ -1207,7 +1196,7 @@ export default function Studio() {
                   download(new Blob([srt(scene, source.duration)], { type: "text/plain;charset=utf-8" }), "review.srt")
                 }
               >
-                {tr("下载字幕", "Download captions")} · SRT
+                {t("videoReview.downloadCaptions")}
               </button>
               <small>
                 {tr(
