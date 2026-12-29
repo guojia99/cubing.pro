@@ -71,6 +71,7 @@ const routeNames = {
   "tool-fr": ["FR练习器", "FR trainer", "FR トレーナー", "FR 練習器", "FR 연습 도구", "Entraînement FR", "Entrenador FR"],
   "tool-csp-practice": ["CSP练习器", "CSP trainer", "CSP トレーナー", "CSP 練習器", "CSP 연습 도구", "Entraînement CSP", "Entrenador CSP"],
   "tool-pbl-practice": ["SQ1 PBL练习器", "SQ1 PBL trainer", "SQ1 PBL トレーナー", "SQ1 PBL 練習器", "SQ1 PBL 연습 도구", "Entraînement SQ1 PBL", "Entrenador SQ1 PBL"],
+  "tool-video-review": ["视频复盘", "Video review", "動画の振り返り", "影片復盤", "영상 복기", "Analyse vidéo", "Análisis de vídeo"],
   "tool-two-solver": ["二阶求解器", "2×2 solver", "2×2 ソルバー", "二階求解器", "2×2 솔버", "Solveur 2×2", "Solucionador 2×2"],
   "tool-two-one-look": ["二阶做底预判器", "2×2 One-Look Trainer", "2×2 先読み練習", "二階做底預判器", "2×2 원룩 연습기", "Entraînement One-Look 2×2", "Entrenador One-Look 2×2"],
   "tool-f2l-solver": ["三阶 F2L 求解器", "3×3 F2L solver", "3×3 F2L ソルバー", "三階 F2L 求解器", "3×3 F2L 솔버", "Solveur F2L 3×3", "Solucionador F2L 3×3"],
