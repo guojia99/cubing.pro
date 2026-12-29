@@ -42,7 +42,7 @@ export function RadarChart({ story, chapter, prefs }: { story: Story; chapter: "
       <div className="recap-figure">
         <div className="recap-radar-legend">
           {(["first", "last", "best"] as const).map((series) => <button key={series} type="button" aria-pressed={selected === series}
-            style={{ color: radarColors[series] }} onClick={() => { setSeek(cursor); setSelected(selected === series ? undefined : series); }}>
+            style={{ color: radarColors(story.theme)[series] }} onClick={() => { setSeek(cursor); setSelected(selected === series ? undefined : series); }}>
             <svg width="28" height="16" viewBox="0 0 28 16" aria-hidden>
               <path d="M0 8H28" stroke="currentColor" strokeWidth="2.5" strokeDasharray={series === "first" ? "5 4" : undefined} />
               {series === "best" ? <path d="M14 1 21 8 14 15 7 8Z" fill="currentColor" /> :
@@ -52,11 +52,11 @@ export function RadarChart({ story, chapter, prefs }: { story: Story; chapter: "
           </button>)}
         </div>
         <Animation key={`${kind}-${replay}`} replay={replay > 0} paint={paint} focus={seek} height={radarHeight} seconds={3.4} speed={speedFor(prefs.settings, chapter)} label={`${title} · ${selected ? legends[selected] : label(kind)}`} />
-        <div className="recap-dates" style={{ color: "#51635a", paddingInline: 8 }}>
+        <div className="recap-dates" style={{ color: "var(--sub, #51635a)", paddingInline: 8 }}>
           <span>{cursor + 1} / {timeline.length}</span>
           <Slider min={0} max={end} value={cursor} onChange={setSeek} ariaLabelForHandle={`${title} · ${label("meetResults")}`}
             ariaValueTextFormatterForHandle={meetTitle} tooltip={{ formatter: (i) => i === undefined ? null : meetTitle(i) }}
-            style={{ flex: 1, minWidth: 52 }} styles={{ track: { background: "#648b75" } }} />
+            style={{ flex: 1, minWidth: 52 }} styles={{ track: { background: "var(--accent, #648b75)" } }} />
           <time style={{ color: "inherit" }} title={meetTitle(cursor)}>{timeline[cursor].date}</time>
         </div>
       </div>

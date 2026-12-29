@@ -8,9 +8,11 @@ import { drawCalendar, drawConsistency, drawGains, drawHistory, drawHighlights, 
 import { gainBaseline, gainRows, nearRows, recordFor, resultKind, scores } from "./results";
 import { drawPeers, peerStats } from "./peers";
 import { drawRadar, hasRadar } from "./radar";
-import { blue, box, clamp, dot, ease, fontFamily, ink, muted, text, wash, type Context } from "./draw";
+import { blue, box, clamp, dot, ease, chartFont, palette, setTheme, ink, muted, text, wash, type Context } from "./draw";
 import { elapsedLabel, milestones } from "./milestones";
 import { chapterTime, modules, speedFor, type Chapter, type RecapModule, type Scene } from "./settings";
+import { drawIllustration, panel, wordmark } from "./illustration";
+import { drawQR } from "./qr";
 import { cityName, drawMap } from "./map";
 
 export type { Chapter } from "./settings";
@@ -136,6 +138,7 @@ export function chapterInfo(story: Story, chapter: Chapter) {
 }
 
 export function drawChapter(c: Context, story: Story, chapter: Chapter, progress: number, time: number) {
+  setTheme(c, story.theme);
   c.save();
   switch (chapter) {
     case "radar": drawRadar(c, story, progress, true); break;
@@ -164,11 +167,6 @@ export function drawChapter(c: Context, story: Story, chapter: Chapter, progress
   c.restore();
 }
 
-function brand(c: Context) {
-  c.save(); c.translate(31, 33);
-  for (let i = 0; i < 4; i++) box(c, i % 2 * 11, Math.floor(i / 2) * 11, 9, 9, 2, ["#507083", "#9eb2be", "#cf995a", "#567667"][i]);
-  text(c, "Cubing Pro", 29, 11, 18, ink, 750); c.restore();
-}
 function headline(c: Context, s: Story, y: number, width = 355) {
   text(c, s.range, 32, y, 64, ink, 800, "left", width);
   text(c, storyTitle(s), 33, y + 66, 40, ink, 750, "left", width);
@@ -176,7 +174,7 @@ function headline(c: Context, s: Story, y: number, width = 355) {
   text(c, s.report.wca_id, 34, y + 159, 16, muted, 550);
 }
 function statRow(c: Context, { p, label }: Story, y: number, k: number, { left, width, height } = { left: 20, width: 500, height: 110 }) {
-  box(c, left, y, width, height, 20, "#ffffffed");
+  panel(c, left, y, width, height);
   const cell = width / stats.length;
   stats.forEach((key, i) => {
     const x = Math.floor(left + (i + 0.5) * cell);
@@ -185,7 +183,7 @@ function statRow(c: Context, { p, label }: Story, y: number, k: number, { left, 
   });
 }
 function meetName(c: Context, name: string, x: number, y: number, align: CanvasTextAlign, width: number) {
-  c.font = `650 17px ${fontFamily}`;
+  c.font = `650 17px ${chartFont(c, 17)}`;
   const words = name.trim().split(/\s+/);
   const lines = [words[0]];
   for (const word of words.slice(1)) {
@@ -199,12 +197,13 @@ function meetName(c: Context, name: string, x: number, y: number, align: CanvasT
 function endpoints(c: Context, s: Story, y: number, progress = 1, canvasWidth = 540) {
   const inset = canvasWidth === 540 ? 20 : 32, width = canvasWidth - inset * 2;
   const left = inset + 25, right = canvasWidth - left, center = canvasWidth / 2;
+  const t = palette(c);
   const stops = milestones(s, width - 36), single = stops.length === 1;
   const track = y + 75, sweep = 1.3 * clamp(progress);
-  box(c, inset, y, width, 167, 20, "white");
+  panel(c, inset, y, width, 167);
   if (!single) {
     const stroke = c.createLinearGradient(left, 0, right, 0);
-    stroke.addColorStop(0, "#a9beb1"); stroke.addColorStop(0.5, "#dedfd7"); stroke.addColorStop(1, "#dfbe9d");
+    stroke.addColorStop(0, t.primary); stroke.addColorStop(0.5, `${t.muted}55`); stroke.addColorStop(1, t.second);
     box(c, left, track - 1, (right - left) * clamp(sweep), 2, 1, stroke);
     text(c, elapsedLabel(s), center, y + 23, 14, muted, 550, "center", 154);
   }
@@ -218,12 +217,12 @@ function endpoints(c: Context, s: Story, y: number, progress = 1, canvasWidth = 
       const align = single ? "center" : first ? "left" : "right", edge = single ? center : first ? left - 7 : right + 7;
       text(c, s.label(first ? "first" : "last"), edge, y + 23, 14, muted, 550, align, 148);
       text(c, meet.date, edge, y + 49, 17, ink, 700, align, 98);
-      dot(c, x, track, 9, first ? "#e2ebe4" : "#f5e7da"); dot(c, x, track, 6, "white");
-      dot(c, x, track, 5, first ? "#658c76" : "#c48951");
+      dot(c, x, track, 9, `${first ? t.primary : t.second}44`); dot(c, x, track, 6, "white");
+      dot(c, x, track, 5, first ? t.primary : t.second);
       meetName(c, meet.name, edge, y + 101, align, single ? width - 36 : width / 2 - 30);
     } else {
-      text(c, meet.date, x, y + 50, 13, "#959f99", 500, "center", 74);
-      dot(c, x, track, 4.5, "white"); dot(c, x, track, 3.5, "#a7b3ab");
+      text(c, meet.date, x, y + 50, 13, muted, 500, "center", 74);
+      dot(c, x, track, 4.5, "white"); dot(c, x, track, 3.5, t.muted);
     }
     c.restore();
   });
@@ -240,7 +239,9 @@ export function poster(s: Story) {
     return { chapter, line, height: line ? 356 : 330 };
   });
   const copy = openingCopy(s);
-  const top = copy ? 558 : 440;
+  const illustrated = s.theme && s.theme !== "plain" && s.art?.hero;
+  const banner = illustrated ? 180 : 0;
+  const top = (copy ? 558 : 440) + banner;
   const gap = 14, end = sections.reduce((y, { height }) => y + height + gap, top);
   const canvas = document.createElement("canvas");
   const timeline = !s.settings?.hidden.includes("timeline"), height = end + (timeline ? 235 : 62);
@@ -248,19 +249,28 @@ export function poster(s: Story) {
   const scale = canvas.width / 540;
   canvas.height = Math.floor(height * scale);
   const c = canvas.getContext("2d")!;
-  c.scale(scale, scale); wash(c, 540, height); brand(c);
+  setTheme(c, s.theme);
+  c.scale(scale, scale); wash(c, 540, height);
+  if (illustrated) drawIllustration(c, s, 0, 6, 540, banner);
+  c.save(); c.translate(0, banner);
+  wordmark(c, 31, 33);
   headline(c, s, 111, 249);
-  drawOpening(c, s.opening, 396, 178, s.opening?.frames ? 0.68 : 0.87, 0);
+  if (s.qr) {
+    drawQR(c, s, 299, 40, 215);
+    text(c, s.label("scan"), 406, 272, 14, blue, 600, "center", 212);
+    if (copy) drawOpening(c, s.opening, 448, 353, 0.34, 0);
+  } else drawOpening(c, s.opening, 396, 178, s.opening?.frames ? 0.68 : 0.87, 0);
   if (copy) {
-    text(c, `${s.label("single")}   ·   ${copy.result}`, 34, 318, 21, ink, 700, "left", 466);
-    text(c, `${copy.source.date}   ·   ${copy.source.name}`, 34, 351, 16, muted, 550, "left", 468);
-    text(c, `${copy.origin}   ·   ${copy.note}`, 34, 379, 15, muted, 550, "left", 468);
+    text(c, `${s.label("single")}   ·   ${copy.result}`, 34, 318, 21, ink, 700, "left", s.qr ? 338 : 466);
+    text(c, `${copy.source.date}   ·   ${copy.source.name}`, 34, 351, 16, muted, 550, "left", s.qr ? 338 : 468);
+    text(c, `${copy.origin}   ·   ${copy.note}`, 34, 379, 15, muted, 550, "left", s.qr ? 338 : 468);
   }
+  c.restore();
   statRow(c, s, top - 131, 1);
   let y = top;
   for (const { chapter, line, height } of sections) {
     c.save(); c.translate(0, y);
-    box(c, 20, 0, 500, height, 21, "white");
+    panel(c, 20, 0, 500, height);
     const { n, feature, detail } = chapterInfo(s, chapter);
     text(c, `${feature}   ${count(n, 1)}`, 39, 30, 21, ink, 700, "left", 221);
     text(c, detail, 499, 30, 14, muted, 550, "right", 225);
@@ -277,7 +287,7 @@ export function poster(s: Story) {
 // character boundaries, keeping dates and results intact.
 function caption(c: Context, value: string, x: number, y: number, width: number) {
   if (!value) return;
-  c.font = `600 18px ${fontFamily}`;
+  c.font = `600 18px ${chartFont(c, 18)}`;
   const measured = c.measureText(value).width;
   const parts = value.split(/\s+·\s+/);
   const splitAtDot = measured > width && parts.length === 2 && parts.every((part) => c.measureText(part).width <= width);
@@ -323,14 +333,17 @@ function openingScene(c: Context, s: Story, t: number, wide: boolean) {
 function closingScene(c: Context, s: Story, t: number, wide: boolean) {
   const id = `${s.report.wca_id}   ·   ${s.range}`, time = openingSeconds(s.opening) + t;
   const progress = (t - 0.32) / 1.78;
+  const illustrated = s.theme && s.theme !== "plain" && s.art?.hero;
   if (wide) {
-    drawOpening(c, s.opening, 736, 164, 0.76, time);
+    if (illustrated) drawIllustration(c, s, 561, 65, 367, 201);
+    else drawOpening(c, s.opening, 736, 164, 0.76, time);
     text(c, s.name, 32, 101, 39, ink, 750, "left", 512);
     text(c, id, 34, 146, 18, blue, 600);
     statRow(c, s, 177, 1, { left: 32, width: 516, height: 94 });
     endpoints(c, s, 287, progress, 960);
   } else {
-    drawOpening(c, s.opening, 270, 246, 1.05, time);
+    if (illustrated) drawIllustration(c, s, 0, 78, 540, 333);
+    else drawOpening(c, s.opening, 270, 246, 1.05, time);
     text(c, s.name, 270, 450, 39, ink, 750, "center", 458);
     text(c, id, 270, 499, 18, blue, 600, "center");
     statRow(c, s, 546, 1); endpoints(c, s, 676, progress);
@@ -343,18 +356,18 @@ function chapterScene(c: Context, s: Story, chapter: Chapter, index: number, t: 
   const progress = clamp((t - 0.36) / (chapter === "map" || chapter === "peers" ? 2.86 : 2.12));
   text(c, s.name, 32, wide ? 114 : 131, 24, ink, 700, "left", wide ? 214 : 320);
   text(c, s.report.wca_id, 33, wide ? 149 : 166, 16, muted, 550);
-  text(c, String(index).padStart(2, "0"), wide ? 330 : 505, wide ? 128 : 140, 67, "#dedad1", 700, "right");
+  text(c, String(index).padStart(2, "0"), wide ? 330 : 505, wide ? 128 : 140, 67, `${palette(c).muted}77`, 700, "right");
   if (wide) {
     text(c, number, 29, 250, 99, blue, 800, "left", 302);
     text(c, feature, 34, 330, 33, ink, 700, "left", 300);
     caption(c, line, 34, 381, 300);
-    box(c, 360, 78, 568, 376, 24, "#fffffffa");
+    panel(c, 360, 78, 568, 376);
     c.save(); c.translate(380, 94); c.scale(1.1, 1.1);
   } else {
     text(c, number, 29, 296, 99, blue, 800, "left", 465);
     text(c, feature, 34, 385, 35, ink, 700, "left", 470);
     text(c, line, 34, 433, 19, blue, 600, "left", 470);
-    box(c, 16, 465, 508, 345, 24, "#fffffffa");
+    panel(c, 16, 465, 508, 345);
     c.save(); c.translate(30, 481);
   }
   drawChapter(c, s, chapter, progress, t);
@@ -369,14 +382,15 @@ export function frame(c: Context, s: Story, seconds: number) {
   const wide = c.canvas.width > c.canvas.height;
   const width = wide ? 960 : 540, height = wide ? 540 : 960;
   const scale = c.canvas.width / width;
+  setTheme(c, s.theme);
   c.save(); c.scale(scale, scale);
-  wash(c, width, height); brand(c);
+  wash(c, width, height); wordmark(c, 31, 33);
   text(c, `${s.range}    /    WCA`, width - 32, 45, 16, muted, 650, "right");
   footer(c, s, wide ? 505 : 918, width);
   const step = (width - 64) / total, track = wide ? 474 : 872;
   for (let i = 0; i < total; i++) {
-    box(c, 32 + i * step, track, step - 4, 4, 2, "#deddd7");
-    if (i <= index) box(c, 32 + i * step, track, (step - 4) * (i === index ? clamp(t / length) : 1), 4, 2, blue);
+    box(c, 32 + i * step, track, step - 4, 4, 2, `${palette(c).muted}55`);
+    if (i <= index) box(c, 32 + i * step, track, (step - 4) * (i === index ? clamp(t / length) : 1), 4, 2, palette(c).primary);
   }
   const enter = index ? ease(t / 0.45) : 1;
   const exit = index === total - 1 ? 0 : clamp((t - length + 0.34) / 0.34) ** 2;

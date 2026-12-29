@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { unzipSync } from "fflate";
 import { chromium } from "playwright";
 
 const entry = process.env.WCA_SUMMARY_URL ?? "http://127.0.0.1:3000/wca/summary/";
@@ -779,3 +781,81 @@ for (const [width, initial, next] of [[1440, "横屏 16:9", "竖屏 9:16"], [390
     assert.deepEqual(requests, [other]);
   });
 }
+
+test("theme, QR visibility and matching music follow the report on a phone without refetching", async (t) => {
+  const { page, report, requests } = await setup(t, undefined, 390, recapPeriod());
+  await page.goto(`${entry}?id=${other}&year=2025&theme=ink&event=333&group=B`);
+  await report(other);
+  assert.equal(await page.locator(".recap-styles button").count(), 8);
+  const qr = page.locator(".recap-qr");
+  const link = async () => new URL(await qr.getAttribute("href"));
+  assert.deepEqual(Object.fromEntries((await link()).searchParams), {
+    id: other, year: "2025", span: "1", theme: "ink", event: "333", group: "B",
+  });
+  const picker = page.locator(".recap-music select");
+  assert.equal(await picker.inputValue(), "noMusic");
+  await picker.selectOption("themeMusic");
+  const play = page.locator(".recap-actions button.ant-btn-primary:enabled");
+  await play.waitFor();
+  const before = await picker.locator("option:checked").textContent();
+  const toggle = page.getByRole("switch", { name: "显示二维码" });
+  await toggle.click();
+  await qr.waitFor({ state: "detached" });
+  await page.locator('[data-style="arcade"]').click();
+  await page.locator('[data-theme="arcade"] .recap-illustration').waitFor();
+  await play.waitFor();
+  assert.equal(await picker.inputValue(), "themeMusic");
+  assert.notEqual(await picker.locator("option:checked").textContent(), before);
+  assert.ok(await page.locator(".recap-imprint").evaluate(el =>
+    el.getBoundingClientRect().right < document.querySelector(".recap-cover .recap-speed").getBoundingClientRect().left));
+  await page.getByText("近 3 年", { exact: true }).click();
+  await page.waitForURL(/span=3/);
+  assert.equal(new URL(page.url()).searchParams.get("theme"), "arcade");
+  assert.equal(new URL(page.url()).searchParams.get("qr"), "0");
+  assert.equal(await qr.count(), 0);
+  await toggle.click();
+  assert.equal((await link()).searchParams.get("span"), "3");
+  assert.equal((await link()).searchParams.get("theme"), "arcade");
+  assert.deepEqual(requests, [other]);
+});
+
+test("the share grid downloads nine ordered square PNGs, individually or together, and replaces the QR when hidden", async (t) => {
+  const { page, report } = await setup(t, undefined, 390, recapPeriod());
+  await page.goto(`${entry}?id=${other}&year=2025&theme=doodle`);
+  await report(other);
+  const images = page.locator(".recap-share-grid img");
+  const open = async () => {
+    await page.getByRole("button", { name: "朋友圈九宫格", exact: true }).click();
+    await images.nth(8).waitFor();
+    return images.evaluateAll(async elements => Promise.all(elements.map(async img => {
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 80;
+      canvas.getContext("2d").drawImage(img, 0, 0, 80, 80);
+      return { width: img.naturalWidth, height: img.naturalHeight, thumbnail: canvas.toDataURL() };
+    })));
+  };
+  const withCode = await open();
+  assert.equal(withCode.length, 9);
+  assert.ok(withCode.every(img => img.width === 1080 && img.height === 1080));
+  const download = async locator => (await Promise.all([page.waitForEvent("download"), locator.click()]))[0];
+  const single = await download(images.nth(4));
+  const archive = await download(page.getByRole("button", { name: "打包下载 ZIP" }));
+  const files = unzipSync(await readFile(await archive.path()));
+  const names = Object.keys(files);
+  assert.deepEqual(names, Array.from({ length: 9 }, (_, i) => `0${i + 1}-CubingPro-${other}-2025-doodle.png`));
+  assert.equal(single.suggestedFilename(), names[4]);
+  assert.ok((await readFile(await single.path())).equals(files[names[4]]));
+  const downloads = [];
+  page.on("download", file => downloads.push(file.suggestedFilename()));
+  const done = page.waitForEvent("download", () => downloads.length === 9);
+  await page.getByRole("button", { name: "保存 9 张图" }).click();
+  await done;
+  assert.deepEqual(downloads.sort(), names);
+  await page.locator(".recap-share .ant-modal-close").click();
+  await page.getByRole("switch", { name: "显示二维码" }).click();
+  await page.locator(".recap-qr").waitFor({ state: "detached" });
+  const withoutCode = await open();
+  assert.notEqual(withCode[4].thumbnail, withoutCode[4].thumbnail);
+  assert.deepEqual(withCode.filter((_, i) => i !== 4), withoutCode.filter((_, i) => i !== 4));
+});

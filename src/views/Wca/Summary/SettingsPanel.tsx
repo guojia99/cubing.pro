@@ -16,7 +16,7 @@ export function useSettings() {
 export type Preferences = ReturnType<typeof useSettings>;
 
 function SpeedMenu({ title, speed, change }: { title: string; speed: number; change: (speed: number) => void }) {
-  return <Dropdown trigger={["click"]} menu={{ selectable: true, selectedKeys: [String(speed)],
+  return <Dropdown trigger={["click"]} classNames={{ root: "recap-speed-menu" }} menu={{ selectable: true, selectedKeys: [String(speed)],
     items: speeds.map((value) => ({ key: String(value), label: `${value}×`, onClick: () => change(value) })),
   }}>
     <Button className="recap-speed" size="small" icon={<LuGauge />} aria-label={`${title} ${speed}×`} title={title}>{speed}×</Button>
