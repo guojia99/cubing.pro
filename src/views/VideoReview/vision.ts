@@ -4,6 +4,18 @@ import type { Contact } from "./motion";
 export type Pixels = Pick<ImageData, "width" | "height" | "data"> & { hsv?: Uint8Array };
 export type Point = { x: number; y: number };
 export type Box = Point & { w: number; h: number };
+export function validRegion(r: Box) {
+  return (
+    !!r &&
+    [r.x, r.y, r.w, r.h].every(Number.isFinite) &&
+    r.x >= 0 &&
+    r.y >= 0 &&
+    r.w >= 0.05 &&
+    r.h >= 0.05 &&
+    r.x + r.w <= 1 &&
+    r.y + r.h <= 1
+  );
+}
 export type Face = {
   cells: number[];
   corners: Point[];
@@ -36,7 +48,7 @@ function colour(r: number, g: number, b: number) {
   return -1;
 }
 
-function segment({ width: w, height: h, data, hsv }: Pixels) {
+function segment({ width: w, height: h, data, hsv }: Pixels, recoverShadows = false) {
   // Join saturated patches across sticker seams. White is a valid reading,
   // but including it here would connect the puzzle to a light table or wall.
   const step = Math.max(3, Math.round(Math.min(w, h) / 75));
@@ -56,10 +68,13 @@ function segment({ width: w, height: h, data, hsv }: Pixels) {
       const vivid = hsv
         ? hsv[3 * i + 2] >= 103 && hsv[3 * i + 1] >= (hsv[3 * i] >= 8 && hsv[3 * i] <= 24 ? 191 : 163)
         : Math.max(r, g, b) >= 103 && Math.min(r, g, b) < Math.max(r, g, b) * 0.36;
-      if (vivid && ((c >= 0 && c !== 1 && (c !== 3 || r > 215)) || (g < 0.42 * r && b < 0.65 * r)))
+      // The stickers on a face turned away from the light can be much
+      // darker than the top. Do not extend through skin, blue mats or white.
+      const shadow = recoverShadows && (c === 0 || c === 2 || c === 4 || (c === 3 && b < r * 0.18));
+      if (shadow || (vivid && ((c >= 0 && c !== 1 && (c !== 3 || r > 215)) || (g < 0.42 * r && b < 0.65 * r))))
         mask[Math.floor(y / step) * cols + Math.floor(x / step)]++;
     }
-  const threshold = step * step * 0.28;
+  const threshold = step * step * (recoverShadows ? 0.19 : 0.28);
   let best = 0,
     box: Box | undefined;
   for (let start = 0; start < mask.length; start++) {
@@ -225,7 +240,7 @@ function readFace(n: number, w: number, colours: Int8Array, corners: Point[], mi
 // satisfy uuᵀ + vvᵀ + ddᵀ = s² I. The two signs of d expose opposite edges.
 // Fit one common depth to both neighbours using actual sticker samples. Never
 // paint in a missing colour from the model or fit geometry to a candidate.
-function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[]): Face[] {
+function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[], box?: Box): Face[] {
   const anchor = readFace(n, w, colours, corners, 8);
   if (anchor.quality < 0.49) return [anchor];
   const [a, b, c, d] = corners;
@@ -241,6 +256,7 @@ function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[
   if (diff < (n * 3) ** 2) return [anchor];
   let best = 0,
     sides: Face[] = [];
+  const projections: { score: number; sides: Face[] }[] = [];
   for (const sign of [-1, 1])
     for (const scale of [0.8, 0.9, 1, 1.1])
       for (const bias of [-0.13, 0, 0.13]) {
@@ -260,12 +276,41 @@ function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[
           score += known.length + side.quality * n * n - n * n * (Math.abs(scale - 1) * 0.24 + Math.abs(bias) * 0.22);
           visible.push({ ...side, edge });
         }
+        if (n >= 4 && score > 0) projections.push({ score, sides: visible });
         if (score > best) {
           best = score;
           sides = visible;
         }
       }
-  return [anchor, ...sides];
+  if (n < 4 || !sides.length) return [anchor, ...sides];
+  // A small error in the tilt can move the far row of a narrow side by
+  // a whole sticker. Compare plausible projections before looking at the
+  // scramble. Omit unstable cells, including samples on the background.
+  const plausible = projections.filter((p) => p.score >= best * 0.72);
+  const stable: Face[] = [];
+  for (const side of sides) {
+    const peers = plausible.map((p) => p.sides.find((f) => f.edge === side.edge));
+    const [a, b, , d] = side.corners;
+    const cells = side.cells.map((label, k) => {
+      if (label < 0) return -1;
+      const u = ((k % n) + 0.5) / n,
+        v = (Math.floor(k / n) + 0.5) / n;
+      const x = a.x + (b.x - a.x) * u + (d.x - a.x) * v,
+        y = a.y + (b.y - a.y) * u + (d.y - a.y) * v;
+      if (box && (x < box.x - 4 || x > box.x + box.w + 4 || y < box.y - 4 || y > box.y + box.h + 4)) return -1;
+      let support = 0;
+      for (const peer of peers) {
+        const colour = peer?.cells[k] ?? -1;
+        if (colour >= 0 && colour !== label) return -1;
+        if (colour === label) support++;
+      }
+      return support >= peers.length * 0.5 ? label : -1;
+    });
+    const known = cells.filter((c) => c >= 0);
+    if (known.length >= Math.ceil(n * n * 0.12) && (new Set(known).size >= 2 || known.length >= n * n * 0.7))
+      stable.push({ ...side, cells });
+  }
+  return [anchor, ...stable];
 }
 
 export function readCorners(frame: Pixels, n: number, corners: Point[]) {
@@ -287,7 +332,7 @@ function extent([a, b, c, d]: Point[]) {
 
 // When a hand splits a face into smaller patches, use the last measured
 // scale to search for the full grid. Re-read every colour in this frame.
-function searchWindow(box: Box, time: number, prior?: Observation) {
+function searchWindow(box: Box, time: number, prior?: Observation, scale?: number) {
   const face = prior?.faces[0];
   if (
     !prior ||
@@ -299,17 +344,46 @@ function searchWindow(box: Box, time: number, prior?: Observation) {
   )
     return;
   const last = extent(face.corners);
+  if (scale) last.size = scale;
   if (
-    Math.max(box.w, box.h) >= last.size * 1.18 ||
+    Math.max(box.w, box.h) >= last.size * (scale ? 2 : 1.18) ||
     Math.hypot(box.x + box.w / 2 - last.x, box.y + box.h / 2 - last.y) >= last.size * 0.92
   )
     return;
+  if (scale && Math.max(box.w, box.h) >= last.size * 1.18) return { last, window: box };
   const r = Math.ceil(last.size * 0.79);
   return { last, window: { x: Math.round(last.x - r), y: Math.round(last.y - r), w: 2 * r, h: 2 * r } };
 }
 
-export function detect(frame: Pixels, n: number, time: number, prior?: Observation): Observation {
-  return detectGrid(frame, n, time, segment(frame), prior);
+export function detect(frame: Pixels, n: number, time: number, prior?: Observation, scale?: number): Observation {
+  return detectGrid(frame, n, time, segment(frame, n >= 4), prior, scale);
+}
+
+// Measure scale over several frames. Otherwise each newly clipped view can
+// shrink the next search until a few adjacent stickers look like a cube.
+// Keep no pixels or sticker labels in the history. Cuts reset the estimate.
+export function gridTracker(n: number) {
+  let prior: Observation | undefined;
+  const history: { time: number; size: number }[] = [];
+  return (frame: Pixels, time: number) => {
+    while (history.length && time - history[0].time > 0.55) history.shift();
+    const sizes = history.map((s) => s.size).sort((a, b) => a - b);
+    const scale = sizes.length >= 3 ? sizes[Math.floor(sizes.length / 2)] : undefined;
+    const sample = detect(frame, n, time, prior, scale);
+    const face = sample.faces[0];
+    if (face?.quality >= 0.56) {
+      const current = extent(face.corners);
+      if (prior) {
+        const last = extent(prior.faces[0].corners);
+        if (time - prior.time > 0.25 || Math.hypot(current.x - last.x, current.y - last.y) > last.size * 1.3)
+          history.length = 0;
+      }
+      if (n >= 4 && face.quality >= 0.68 && face.cells.filter((c) => c >= 0).length >= n * n * 0.56)
+        history.push({ time, size: current.size });
+      prior = sample;
+    }
+    return sample;
+  };
 }
 
 function detectGrid(
@@ -318,10 +392,11 @@ function detectGrid(
   time: number,
   { box, colours }: ReturnType<typeof segment>,
   prior?: Observation,
+  scale?: number,
 ): Observation {
   const faces: Face[] = [];
   if (!box || !n) return { time, box, faces };
-  const tracking = searchWindow(box, time, prior);
+  const tracking = searchWindow(box, time, prior, scale);
   const search = tracking?.window ?? box;
   const lines = gridLines(frame, search, n);
   const grids: { corners: Point[]; score: number; gridQuality: number }[] = [];
@@ -333,7 +408,14 @@ function detectGrid(
       if (Math.abs(det) < 0.56 || Math.max(a.pitch / b.pitch, b.pitch / a.pitch) > 2.4) continue;
       if (det < 0) [a, b] = [b, a];
       const center = intersect(a, b, n / 2, n / 2);
-      if (center.x < box.x || center.x > box.x + box.w || center.y < box.y || center.y > box.y + box.h) continue;
+      const margin = tracking && scale ? scale * 0.3 : 0;
+      if (
+        center.x < box.x - margin ||
+        center.x > box.x + box.w + margin ||
+        center.y < box.y - margin ||
+        center.y > box.y + box.h + margin
+      )
+        continue;
       const corners = [intersect(a, b, 0, 0), intersect(a, b, n, 0), intersect(a, b, n, n), intersect(a, b, 0, n)];
       if (
         corners.some(
@@ -351,8 +433,13 @@ function detectGrid(
           { last } = tracking;
         const sizeRatio = current.size / last.size,
           areaRatio = current.area / last.area;
-        if (sizeRatio < 0.85 || sizeRatio > 1.28 || areaRatio < 0.81) continue;
-        drift = 0.38 * Math.abs(Math.log(sizeRatio)) + 0.3 * Math.abs(Math.log(areaRatio));
+        if (
+          sizeRatio < 0.85 ||
+          sizeRatio > 1.28 ||
+          (scale ? current.area < current.size ** 2 * 0.49 : areaRatio < 0.81)
+        )
+          continue;
+        drift = 0.38 * Math.abs(Math.log(sizeRatio)) + (scale ? 0.09 : 0.3) * Math.abs(Math.log(areaRatio));
       }
       const face = readFace(n, frame.width, colours, corners);
       if (face.quality < 0.39) continue;
@@ -376,7 +463,7 @@ function detectGrid(
     selected: Face[] = [];
   for (const { corners, score, gridQuality } of grids.slice(0, 4)) {
     if (score < grids[0].score - 0.045) break;
-    const group = neighbourhood(n, frame.width, colours, corners);
+    const group = neighbourhood(n, frame.width, colours, corners, box);
     const support = group
       .slice(1)
       .reduce((sum, f) => sum + Math.min(0.4, f.cells.filter((c) => c >= 0).length / (n * n)), 0);

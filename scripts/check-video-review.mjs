@@ -12,7 +12,14 @@ if (!manifest) throw Error("Usage: npm run test:video-review:footage -- /path/to
 const cases = JSON.parse(await readFile(manifest, "utf8"));
 assert.ok(Array.isArray(cases) && cases.length, "Expected an array of local videos");
 const rounds = new Map();
-async function loadRound({ competition, event, round }) {
+async function loadRound({ competition, event, round, candidates }) {
+  if (candidates !== undefined) {
+    assert.ok(Array.isArray(candidates) && candidates.length, "Expected local scrambles");
+    return candidates.map((moves, i) => {
+      assert.ok(typeof moves === "string" && moves.trim(), "Expected a scramble string");
+      return { group: "A", number: i + 1, extra: false, moves };
+    });
+  }
   for (const id of [competition, event, round])
     assert.ok(typeof id === "string" && /^[a-z0-9]+$/i.test(id), "Invalid competition, event or round ID");
   const url = `https://cubing.pro/v3/cube-api/wca/competitions/${competition}/scrambles?event=${event}&round=${round}`;
@@ -69,7 +76,7 @@ try {
     const candidates = await loadRound(item);
     await page.locator("input").setInputFiles(resolve(dirname(manifest), file));
     const results = await page.evaluate(
-      async ({ event, candidates, starts }) => {
+      async ({ event, candidates, starts, region }) => {
         const file = document.querySelector("input").files[0];
         const url = URL.createObjectURL(file);
         const video = document.createElement("video");
@@ -90,6 +97,7 @@ try {
             mode,
             signal,
             () => {},
+            { region },
           );
           const sourceFps = review.averageFps(sourceTimes.length ? sourceTimes : frameTimes);
           if (!window.cv || !(await window.cv).cvtColor) throw Error("OpenCV did not load");
@@ -132,7 +140,7 @@ try {
           URL.revokeObjectURL(url);
         }
       },
-      { event, candidates, starts },
+      { event, candidates, starts, region: item.region },
     );
     for (const [i, row] of results.entries()) {
       const { expected, solution, rateFailure } = attempts[i];

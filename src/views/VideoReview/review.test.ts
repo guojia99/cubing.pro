@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareCube } from "../Wca/Summary/cube";
-import { detect, consensusSize, estimateFrameSize, readCorners, type Observation, type Pixels } from "./vision";
+import {
+  gridTracker,
+  detect,
+  consensusSize,
+  estimateFrameSize,
+  readCorners,
+  type Observation,
+  type Pixels,
+} from "./vision";
 import {
   verifySolution,
   facelets,
@@ -18,7 +26,9 @@ import { clockViews, detectClock, readableClock, repeatedClock } from "./clockVi
 import { handDirection, handMotion } from "./motion";
 import { cubeStage, prepareModel, modelMarkers } from "./stages";
 import { readProject, turnCount, parseMoves, type Project } from "./project";
-import { atTime, panelPosition, srt, type Scene } from "./overlay";
+import { sourceBox } from "./media";
+import { compareReference, stateRecord } from "./reference";
+import { atTime, panelPosition, scanFrame, srt, type Scene } from "./overlay";
 import { analyzeSolve, longGaps, phaseAt, selectSteps, share, statisticsCsv } from "./statistics";
 import { adjacentFrame, averageFps, checkFrameRate, frameIndex, minimumFps, type RateCheck } from "./frameRate";
 
@@ -946,4 +956,174 @@ test("real model markers yield adjacent 3x3, reduction and Square-1 splits", () 
       analysis.total.duration,
     );
   }
+});
+
+test("inner slices and blocks use two cuts, support reverse checks and have one canonical observation", () => {
+  for (const [n, token, expansion, canonical] of [
+    [4, "2R", "Rw R'", "2R"],
+    [5, "3R", "3Rw Rw'", "3R"],
+    [5, "2-3Lw'", "3Lw' L", "3-4Rw"],
+    [5, "2-4Fw2'", "4Fw2 F2", "2-4Fw2"],
+    [6, "3-4Dw", "4Dw Dw'", "3-4Uw'"],
+    [7, "4B'", "4Bw' 3Bw", "4F"],
+  ] as const) {
+    const first = prepareCube(n, scramble);
+    const alg = scramble + " " + token;
+    assert.deepEqual(facelets(prepareCube(n, alg)), facelets(prepareCube(n, scramble + " " + expansion)), token);
+    assert.deepEqual(resumeMoves(first, [sample(n, 0, scramble), sample(n, 0.1, alg)], windowRange, 0), [
+      { time: 0.1, move: canonical },
+    ]);
+    const undo = token.endsWith("'") ? token.slice(0, -1) : token + "'";
+    assert.ok(verifySolution(prepareCube(n, token + " " + undo), [{ time: 0.1, move: undo }]));
+  }
+  for (const token of ["1U", "5D", "3-2Rw", "2-2Uw", "2-5Fw", "2-3L", "1-2Dw", "3-4xw"])
+    assert.throws(() => prepareCube(5, token));
+});
+
+test("retain both turn directions through an occlusion, never merge distinct histories reaching the same state", () => {
+  const initial = prepareCube(3, base),
+    before = sample(3, 0, base),
+    partial = sample(3, 0.08, base + " R"),
+    other = sample(3, 0.08, base + " R'");
+  for (const [i, f] of partial.faces.entries())
+    f.cells = f.cells.map((c, j) => (c === other.faces[i].cells[j] ? c : -1));
+  const frames = [before, partial];
+  assert.deepEqual(resumeMoves(initial, frames, windowRange, 0), []);
+  assert.deepEqual(resumeMoves(initial, [...frames, sample(3, 0.17, base + " R F")], windowRange, 0), [
+    { time: 0.08, move: "R" },
+    { time: 0.17, move: "F" },
+  ]);
+  // Both R then no change and R' R2 lead to R, even after another turn.
+  const same = [...frames, sample(3, 0.17, base + " R"), sample(3, 0.21, base + " R F")];
+  assert.equal(recognize(3, base, same, { ...windowRange, end: 0.24 }, passingRate).failure, "ambiguous");
+  assert.deepEqual(resumeMoves(initial, same, windowRange, 0), []);
+  assert.deepEqual(
+    resumeMoves(initial, [...frames, sample(3, 0.19, base + " R"), sample(3, 0.34, base + " R F")], windowRange, 0),
+    [],
+  );
+});
+
+test("inspection can resume after pickup occlusion, but isolated matches and other solves cannot delay start", () => {
+  const start = [sample(5, 0.1, scramble), sample(5, 0.4, scramble, 6)];
+  const estimate = (...times: number[]) =>
+    suggestRange([...start, ...times.map((t) => sample(5, t, scramble, 3))], 12, 5, scramble).start;
+  assert.equal(estimate(3.7, 3.75, 4.6), 4.6);
+  assert.equal(estimate(3.7, 3.75), 0.4);
+  assert.equal(estimate(3.7), 0.4);
+  assert.equal(estimate(5.5, 5.8), 0.4);
+});
+
+test("compare an entered timeline with the measured faces without treating rotations, holds or ambiguity as new steps", () => {
+  const moves = [
+    { time: 0.2, move: "R" },
+    { time: 0.25, move: "x" },
+    { time: 0.4, move: "F" },
+  ];
+  const model = prepareCube(5, scramble + " R x F");
+  const first = sample(5, 0.19, scramble + " R"),
+    next = sample(5, 0.26, scramble + " R x", 12);
+  first.faces.length = 1;
+  const frames = [
+    sample(5, 0, scramble),
+    first,
+    next,
+    sample(5, 0.38, scramble + " R x F"),
+    sample(5, 1.4, scramble + " R x F"),
+  ];
+  assert.deepEqual(
+    [...compareReference(model, moves, frames, windowRange).values()],
+    [
+      { index: 1, time: 0.26, faces: 3, stickers: 75 },
+      { index: 3, time: 0.38, faces: 3, stickers: 75 },
+    ],
+  );
+  const same = prepareCube(5, scramble + " R R' R");
+  assert.equal(
+    compareReference(
+      same,
+      [
+        { time: 0.15, move: "R" },
+        { time: 0.2, move: "R'" },
+        { time: 0.25, move: "R" },
+      ],
+      [first],
+      windowRange,
+    ).size,
+    0,
+  );
+  assert.equal(compareReference(model, moves, [sample(5, 0.15, scramble + " F")], windowRange).size, 0);
+});
+
+test("follow a Yau base across regrips and keep the last cross edge distinct from the last eight", () => {
+  const initial = "Rw U R U' Rw' U Rw U2 Rw' D";
+  const moves = "D' Rw U2 Rw' y x x' y' U' Rw U R' U' Rw'".split(" ");
+  assert.deepEqual(phases("555", initial, moves), ["yau3", "centers", "yau4", "edges8", "finish"]);
+});
+
+test("the analysis rectangle round-trips, maps to full preview and rejects invalid crops", () => {
+  const region = { x: 0.125, y: 0.25, w: 0.75, h: 0.625 };
+  const view = { ...project.view, region };
+  const source = { width: 1920, height: 1080 };
+  assert.deepEqual(sourceBox(source, region), { x: 240, y: 270, w: 1440, h: 675 });
+  assert.deepEqual(sourceBox(source), { x: 0, y: 0, w: 1920, h: 1080 });
+  assert.deepEqual(readProject(JSON.stringify({ ...project, view }), 5).view, view);
+  const scene = {
+    ...view,
+    ratio: 16 / 9,
+    width: 1280,
+    height: 960,
+    scan: { region, width: 640, height: 300, size: 5, samples: [] },
+    range: project.range,
+    tr: (_, en) => en,
+    markers: [],
+    moves: [],
+    notes: [],
+    auto: true,
+    complete: false,
+  } satisfies Scene;
+  assert.deepEqual(scanFrame(scene), { x: 160, y: 300, w: 960, h: 450 });
+  assert.deepEqual(scanFrame({ ...scene, zoom: 2 }), { x: -320, y: 120, w: 1920, h: 900 });
+  for (const bad of [
+    null,
+    {},
+    { ...region, x: -0.1 },
+    { ...region, h: 1 },
+    { ...region, w: 0.001 },
+    { ...region, y: "0.1" },
+  ]) {
+    assert.throws(() => readProject(JSON.stringify({ ...project, view: { ...view, region: bad } }), 5));
+  }
+  assert.throws(() => sourceBox(source, { ...region, x: NaN }));
+});
+
+test("a high-order grid track forgets scale after a cut and reads fresh colours on every frame", () => {
+  const cells = observations[0].faces[0].cells,
+    tracker = gridTracker(5);
+  const image = syntheticGrid(5, cells, 24);
+  for (let i = 0; i < 6; i++) assert.ok(tracker(image, i * 0.04).faces[0]);
+  const other = syntheticGrid(5, observations[1].faces[0].cells, 16);
+  assert.deepEqual(tracker(other, 1.2), detect(other, 5, 1.2));
+  assert.deepEqual(tracker({ ...other, data: new Uint8ClampedArray(other.data.length) }, 1.25).faces, []);
+});
+
+test("all face states, including inner slices and rotations, keep the actual timeline source", () => {
+  const initial = "3R 2-3Uw'";
+  const moves = ["2-3Uw", "3R'", "z"].map((move, i) => ({ time: i + 1, move }));
+  const model = prepareCube(5, initial + " 2-3Uw 3R' z");
+  const matches = new Map([[1, { index: 1, time: 1.03, faces: 2, stickers: 23 }]]);
+  const manual = stateRecord(model, moves, 0.5, false, matches);
+  assert.equal(manual.source, "manual");
+  assert.equal(manual.reverseVerified, true);
+  assert.equal(manual.states.length, 4);
+  assert.equal(manual.states[0].time, 0.5);
+  assert.deepEqual(manual.states[1].referenceMatch, matches.get(1));
+  assert.ok(Object.values(manual.states[3].faces).every((f) => f.length === 25 && new Set(f).size === 1));
+  assert.notDeepEqual(manual.states[2].faces, manual.states[3].faces);
+  const automatic = stateRecord(model, moves, 0.5, true, matches);
+  assert.equal(automatic.source, "video");
+  assert.equal(automatic.states[1].referenceMatch, undefined);
+  const partial = prepareCube(5, initial + " 2-3Uw");
+  assert.throws(() => stateRecord(partial, moves.slice(0, 1), 0, true));
+  assert.equal(stateRecord(partial, moves.slice(0, 1), 0, false).reverseVerified, false);
+  assert.equal(stateRecord(prepareCube(5, initial), [], 0, true).source, "scramble");
 });

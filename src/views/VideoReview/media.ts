@@ -1,4 +1,12 @@
-import { detect, consensusSize, estimateFrameSize, type Observation, type Pixels } from "./vision";
+import {
+  validRegion,
+  gridTracker,
+  consensusSize,
+  estimateFrameSize,
+  type Box,
+  type Observation,
+  type Pixels,
+} from "./vision";
 import { createConverter } from "./opencv";
 import { detectClock, readableClock, repeatedClock } from "./clockVision";
 import { handMotion } from "./motion";
@@ -10,12 +18,32 @@ export type Scan = {
   samples: Observation[];
   size: number;
   clock?: boolean;
+  region?: Box;
   // Kept separate from editable observations. An empty list means that
   // native presentation timestamps could not be verified.
   frameTimes?: number[];
 };
 export type Source = { file: File; url: string; duration: number; width: number; height: number };
 type Progress = (value: number) => void;
+export type ScanOptions = { region?: Box; from?: number; to?: number };
+
+// The user marks corners relative to the displayed source, independent of
+// preview zoom or output framing. Both decoders use the same pixel edges.
+export function sourceBox(source: Pick<Source, "width" | "height">, region?: Box): Box {
+  const { width, height } = source;
+  if (region === undefined) return { x: 0, y: 0, w: width, h: height };
+  if (!validRegion(region)) throw Error("Invalid detection region");
+  const x = Math.min(width - 1, Math.round(region.x * width)),
+    y = Math.min(height - 1, Math.round(region.y * height));
+  return {
+    x,
+    y,
+    w: Math.max(1, Math.round((region.x + region.w) * width) - x),
+    h: Math.max(1, Math.round((region.y + region.h) * height) - y),
+  };
+}
+
+type DecodeWindow = { from: number; to: number; width: number; height: number; crop: Box };
 
 // Read only packet headers for playback controls and the early source-rate
 // display. B-frames may be stored out of presentation order. Automatic review
@@ -41,7 +69,12 @@ export async function sourceFrameTimes(file: File, signal: AbortSignal) {
 
 // Fallback for browsers that can play the source in a video element but lack
 // WebCodecs support for its container or codec. Never upload the file.
-async function* seekFrames(source: Source, times: number[], width: number, height: number, signal: AbortSignal) {
+async function* seekFrames(
+  source: Source,
+  times: number[],
+  { width, height, crop }: DecodeWindow,
+  signal: AbortSignal,
+) {
   const v = document.createElement("video");
   v.muted = true;
   v.playsInline = true;
@@ -83,7 +116,7 @@ async function* seekFrames(source: Source, times: number[], width: number, heigh
         v.currentTime = time;
         await seek;
       }
-      ctx.drawImage(v, 0, 0, width, height);
+      ctx.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, width, height);
       yield { time, pixels: ctx.getImageData(0, 0, width, height), native: false };
     }
   } finally {
@@ -92,18 +125,27 @@ async function* seekFrames(source: Source, times: number[], width: number, heigh
   }
 }
 
-async function* frames(source: Source, times: number[] | null, width: number, height: number, signal: AbortSignal) {
+async function* frames(source: Source, times: number[] | null, window: DecodeWindow, signal: AbortSignal) {
+  const { width, height, from, to, crop } = window;
   const { Input, BlobSource, ALL_FORMATS, CanvasSink } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(source.file), formats: ALL_FORMATS });
   let count = 0;
   try {
     const track = await input.getPrimaryVideoTrack();
     if (track && (await track.canDecode())) {
-      const sink = new CanvasSink(track, { width, height, fit: "fill", poolSize: 2 });
+      const sink = new CanvasSink(track, {
+        width,
+        height,
+        fit: "fill",
+        poolSize: 2,
+        crop: { left: crop.x, top: crop.y, width: crop.w, height: crop.h },
+      });
       const first = await track.getFirstTimestamp();
       // Sequential decode preserves fast turns, including in long compilations.
       // Sparse requests are used only for puzzle detection and Clock readings.
-      const decoded = times ? sink.canvasesAtTimestamps(times.map((t) => first + t)) : sink.canvases();
+      const decoded = times
+        ? sink.canvasesAtTimestamps(times.map((t) => first + t))
+        : sink.canvases(first + from, first + to);
       let last = -Infinity;
       for await (const frame of decoded) {
         signal.throwIfAborted();
@@ -124,10 +166,10 @@ async function* frames(source: Source, times: number[] | null, width: number, he
   // Seeking cannot prove the requested timestamps were distinct decoded
   // frames. Keep this path for scramble matching and manual review only.
   if (!times) {
-    const count = Math.min(3600, Math.ceil(source.duration * 30));
-    times = Array.from({ length: count }, (_, i) => (i * source.duration) / count);
+    const count = Math.min(3600, Math.ceil((to - from) * 30));
+    times = Array.from({ length: count }, (_, i) => from + (i * (to - from)) / count);
   }
-  yield* seekFrames(source, times, width, height, signal);
+  yield* seekFrames(source, times, window, signal);
 }
 
 export async function scan(
@@ -135,12 +177,17 @@ export async function scan(
   size: number | "clock" | null,
   signal: AbortSignal,
   progress: Progress,
+  { region, from = 0, to = source.duration }: ScanOptions = {},
 ): Promise<Scan> {
-  const scale = Math.min(1, 640 / Math.max(source.width, source.height));
-  const width = Math.max(1, Math.round(source.width * scale)),
-    height = Math.max(1, Math.round(source.height * scale));
+  if (!(from >= 0 && to > from && to <= source.duration + 0.001)) throw Error("Invalid scan interval");
+  const crop = sourceBox(source, region);
+  const scale = Math.min(1, 640 / Math.max(crop.w, crop.h));
+  const width = Math.max(1, Math.round(crop.w * scale)),
+    height = Math.max(1, Math.round(crop.h * scale));
+  const window = { width, height, crop, from, to };
+  const duration = to - from;
   const samples: Observation[] = [];
-  if (size === 0) return { size, width, height, samples };
+  if (size === 0) return { size, width, height, samples, region };
   const converter = await createConverter(width, height).catch(() => undefined);
   try {
     signal.throwIfAborted();
@@ -155,10 +202,10 @@ export async function scan(
     if (size === null) {
       // Keep only votes, then decode from the beginning with the chosen order.
       // A title or empty mat must not discard early inspection evidence.
-      const times = Array.from({ length: Math.ceil(Math.min(source.duration, 15) * 5) }, (_, i) => i / 5);
+      const times = Array.from({ length: Math.ceil(Math.min(duration, 15) * 5) }, (_, i) => from + i / 5);
       const votes: number[] = [],
         readings: number[][] = [];
-      for await (const { pixels, time } of frames(source, times, width, height, signal)) {
+      for await (const { pixels, time } of frames(source, times, window, signal)) {
         const hsv = converter?.hsv(pixels);
         votes.push(estimateFrameSize({ width, height, data: pixels.data, hsv }));
         if (hsv) {
@@ -171,32 +218,32 @@ export async function scan(
       const order = consensusSize(votes);
       const isClock = repeatedClock(readings);
       size = isClock ? (order ? 0 : "clock") : order;
-      if (!size) return { width, height, samples, size };
+      if (!size) return { width, height, samples, size, region };
     }
     const n = size === "clock" ? 0 : size;
     if (!n && !converter) throw new ClockVisionUnavailable();
-    const count = Math.min(3600, Math.ceil(source.duration * 10));
-    const times = n ? null : Array.from({ length: count }, (_, i) => (i * source.duration) / count);
+    const count = Math.min(3600, Math.ceil(duration * 10));
+    const times = n ? null : Array.from({ length: count }, (_, i) => from + (i * duration) / count);
     const frameTimes: number[] = [];
-    let previous: Pixels | undefined, prior: Observation | undefined;
-    for await (const { pixels, time, native } of frames(source, times, width, height, signal)) {
+    let previous: Pixels | undefined;
+    const trackGrid = gridTracker(n);
+    for await (const { pixels, time, native } of frames(source, times, window, signal)) {
       if (n && native) frameTimes.push(time);
       const hsv = converter?.hsv(pixels);
       const sample = n
-        ? detect({ width, height, data: pixels.data, hsv }, n, time, prior)
+        ? trackGrid({ width, height, data: pixels.data, hsv }, time)
         : detectClock(hsv!, width, height, time);
       const before = samples.at(-1);
       if (previous && before && n) {
         before.contacts = handMotion(previous, before, pixels, sample, n);
         before.contactTime = time;
       }
-      if (sample.faces[0]?.quality >= 0.56) prior = sample;
       previous = pixels;
       samples.push(sample);
-      await report((probing ? 10 : 0) + Math.min(1, time / source.duration) * (probing ? 90 : 100));
+      await report((probing ? 10 : 0) + Math.min(1, (time - from) / duration) * (probing ? 90 : 100));
     }
     if (!samples.length) throw Error("No readable frames");
-    return { width, height, samples, frameTimes, size: n, clock: size === "clock" };
+    return { width, height, samples, frameTimes, size: n, clock: size === "clock", region };
   } finally {
     converter?.dispose();
   }

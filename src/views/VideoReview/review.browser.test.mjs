@@ -235,6 +235,31 @@ try {
   await button("载入当前记录").click();
   assert.deepEqual((await bulk.inputValue()).split("\n"), original);
   assert.match(await text(), /检查时间轴/);
+  assert.match(await text(), /录入解法与多面画面吻合的步骤 · 10 \/ 10/);
+  const enteredStates = page.waitForEvent("download");
+  await button("下载六面状态 · JSON").click();
+  const entered = JSON.parse(await readFile(await (await enteredStates).path(), "utf8"));
+  assert.equal(entered.source, "manual");
+  assert.equal(entered.states[1].referenceMatch.faces, 3);
+  await button("框选识别区域").click();
+  const preview = page.getByLabel("复盘画面");
+  const bounds = await preview.boundingBox();
+  for (const edge of [0.05, 0.95])
+    await preview.click({ position: { x: bounds.width * edge, y: bounds.height * edge } });
+  await button("恢复全画面").waitFor();
+  await button("重新分析").waitFor();
+  assert.match(await text(), /已确认 · B 组/);
+  assert.match(await stats.innerText(), /10 步 ·/);
+  const saved = page.waitForEvent("download");
+  await button("保存复盘").click();
+  const cropped = JSON.parse(await readFile(await (await saved).path(), "utf8"));
+  assert.equal(cropped.moves.length, 10);
+  assert.ok(Math.abs(cropped.view.region.w - 0.9) < 0.01);
+  assert.ok(Math.abs(cropped.view.region.h - 0.9) < 0.01);
+  await button("恢复全画面").click();
+  await page.getByText(/录入解法与多面画面吻合的步骤 · 10 \/ 10/).waitFor();
+  await button("重新分析").waitFor();
+  assert.match(await text(), /已确认 · B 组/);
   await round.selectOption("f");
   await page.getByText("全轮打乱 · 1", { exact: true }).waitFor();
   assert.doesNotMatch(await text(), /已确认 · B 组/);
@@ -267,6 +292,11 @@ try {
     buffer: Buffer.from(JSON.stringify(project)),
   });
   await stats.getByText("全程 TPS").waitFor();
+  const intervalOnly = page.getByLabel("仅分析选定片段");
+  await intervalOnly.check();
+  await page.getByText(/可读帧 \d+ \/ 21[56]/).waitFor();
+  await intervalOnly.uncheck();
+  await page.getByText(/可读帧 \d+ \/ 256/).waitFor();
   await button("速拧统计").click();
   assert.equal(await stats.locator("table").isVisible(), false);
   await button("速拧统计").click();

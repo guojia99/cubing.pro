@@ -39,6 +39,15 @@ export function framing(scene: Scene) {
   return { x: (width - w) / 2, y: (height - h) / 2, w, h };
 }
 
+// Guide coordinates are relative to the analysis crop. The preview and
+// exported film always retain the original video framing.
+export function scanFrame(scene: Scene) {
+  const full = framing(scene),
+    region = scene.scan?.region;
+  if (!region) return full;
+  return { x: full.x + region.x * full.w, y: full.y + region.y * full.h, w: full.w * region.w, h: full.h * region.h };
+}
+
 // Keep a single position throughout playback and export. Score all four
 // corners in output coordinates so reframing and portrait crops also work.
 export function panelPosition(scene: Scene) {
@@ -54,7 +63,7 @@ export function panelPosition(scene: Scene) {
     { x: right, y: 98 },
   ];
   if (!scan || !scene.showPanel) return positions[0];
-  const { x, y, w, h } = framing(scene);
+  const { x, y, w, h } = scanFrame(scene);
   const overlap = positions.map(() => 0);
   for (const { faces } of scan.samples) {
     if (!(faces[0]?.quality >= 0.56)) continue;
@@ -255,7 +264,7 @@ export function paint(
 
 export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: number, points: Point[] | null) {
   if (!scene.scan) return;
-  const { x, y, w, h } = framing(scene),
+  const { x, y, w, h } = scanFrame(scene),
     { width, height, samples } = scene.scan;
   const sample = nearest(samples, time);
   const faces = points
@@ -266,6 +275,13 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: numbe
   c.save();
   c.strokeStyle = c.fillStyle = "#4debd5";
   c.lineWidth = 3;
+  if (scene.scan.region) {
+    c.save();
+    c.setLineDash([8, 6]);
+    c.lineWidth = 2;
+    c.strokeRect(x, y, w, h);
+    c.restore();
+  }
   if (!faces.length && sample?.box) {
     const b = sample.box;
     c.strokeRect(x + (b.x * w) / width, y + (b.y * h) / height, (b.w * w) / width, (b.h * h) / height);

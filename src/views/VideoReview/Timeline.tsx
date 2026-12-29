@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { stageLabel, stages, type Stage, type Marker, type Note, type Translate } from "./stages";
-import type { Range, TimedMove } from "./recognition";
+import { cubeSize, type Range, type TimedMove } from "./recognition";
 import { byTime, parseMoves } from "./project";
 import s from "./studio.module.css";
 
@@ -184,6 +184,14 @@ export function Timeline({
               "One timestamp in seconds and one move per line. Applying replaces moves and keeps captions.",
             )}
           </small>
+          {cubeSize(event) >= 4 && (
+            <small>
+              {tr(
+                "内层示例 · 2R 单转第二层，2-3Rw 同转第二、三层。",
+                "Inner slices · 2R turns layer 2, 2-3Rw turns layers 2 and 3 together.",
+              )}
+            </small>
+          )}
           <textarea
             value={bulk}
             rows={5}

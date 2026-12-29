@@ -2,7 +2,10 @@ import { useMemo } from "react";
 import type { Cube } from "../Wca/Summary/cube";
 import { download } from "./media";
 import { unfolded, palette } from "./pose";
-import type { TimedMove } from "./recognition";
+import { compareReference, stateRecord } from "./reference";
+import { turnCount } from "./project";
+import type { Observation } from "./vision";
+import type { Range, TimedMove } from "./recognition";
 import type { Translate } from "./stages";
 import s from "./studio.module.css";
 
@@ -14,7 +17,8 @@ export function StatePanel({
   auto,
   verified,
   tr,
-  inspection,
+  range,
+  samples,
 }: {
   model: Cube;
   moves: TimedMove[];
@@ -23,8 +27,16 @@ export function StatePanel({
   auto: boolean;
   verified: boolean;
   tr: Translate;
-  inspection: number;
+  range: Range;
+  samples: Observation[];
 }) {
+  const { inspection } = range;
+  const reference = useMemo(() => {
+    if (auto || !moves.length || !samples.length) return;
+    const matches = compareReference(model, moves, samples, range);
+    const multiple = Array.from(matches.values()).filter((m) => m.faces > 1).length;
+    return { matches, multiple, count: turnCount(moves) };
+  }, [auto, moves, samples, model, range]);
   const index = moves.filter((m) => m.time <= time).length;
   const offset = model.turns.length - moves.length;
   const faces = useMemo(() => unfolded(model, offset + index), [model, offset, index]);
@@ -32,34 +44,10 @@ export function StatePanel({
   const stateLabel = index
     ? `${index}/${moves.length} · ${moves[index - 1].move} · ${moves[index - 1].time.toFixed(3)}s`
     : tr("初始打乱", "Initial scramble");
+  const match = reference?.matches.get(index);
   function save() {
-    const states = Array.from({ length: moves.length + 1 }, (_, i) => ({
-      index: i,
-      time: i ? moves[i - 1].time : inspection,
-      move: i ? moves[i - 1].move : null,
-      faces: Object.fromEntries(
-        unfolded(model, offset + i).map((f) => [f.label, f.cells.map((c) => "RWGOYB"[c]).join("")]),
-      ),
-    }));
-    download(
-      new Blob(
-        [
-          JSON.stringify(
-            {
-              size: model.size,
-              source: !moves.length ? "scramble" : auto ? "video" : "manual",
-              reverseVerified: verified,
-              colors: { R: "red", W: "white", G: "green", O: "orange", Y: "yellow", B: "blue" },
-              states,
-            },
-            null,
-            2,
-          ),
-        ],
-        { type: "application/json" },
-      ),
-      "cube-states.json",
-    );
+    const record = stateRecord(model, moves, inspection, auto, reference?.matches);
+    download(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }), "cube-states.json");
   }
   return (
     <details className={s.states}>
@@ -98,6 +86,24 @@ export function StatePanel({
           ? `${label} · ${verified ? tr("已从还原终态逐步反推至打乱，六面一致。", "Every reverse step agrees back to the scramble.") : tr("仅演算已录入的动作。", "Computed from the entered moves only.")}`
           : tr("仅显示打乱生成的初始状态。", "Only the initial scramble is shown.")}
       </small>
+      {reference && !!reference.count && (
+        <>
+          <small>
+            {tr("录入解法与多面画面吻合的步骤", "Entered steps matching multiple faces")} · {reference.multiple} /{" "}
+            {reference.count}
+            {tr(
+              "。仅对照前后 0.15 秒内的状态，不代表自动识别通过。",
+              ". Local check within ±0.15 s only. This does not verify automatic recognition.",
+            )}
+          </small>
+          {match && (
+            <button onClick={() => seek(match.time)}>
+              {tr("查看对应画面", "View matching frame")} · {match.time.toFixed(3)}s · {match.faces} {tr("面", "faces")}{" "}
+              · {match.stickers} {tr("格", "stickers")}
+            </button>
+          )}
+        </>
+      )}
     </details>
   );
 }

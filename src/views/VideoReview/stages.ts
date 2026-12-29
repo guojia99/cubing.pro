@@ -9,6 +9,7 @@ import { prepareCube, type Cube } from "../Wca/Summary/cube";
 import { prepareSkewb } from "../Wca/Summary/skewb";
 import { preparePolyhedron, prepareSquare1, normalizeTurns, prepareClock } from "../Wca/Summary/specialPuzzles";
 import type { Puzzle } from "../Wca/Summary/puzzleModel";
+import { orientations } from "./pose";
 import { polyhedronStages } from "./polyhedra";
 import { cubeSize, facelets, type TimedMove } from "./recognition";
 
@@ -19,6 +20,8 @@ export const stageNames = {
   centers2: ["前两中心", "First two centers"],
   yau3: ["Yau 前三棱", "First 3 cross edges"],
   centers: ["其余中心", "Last centers"],
+  yau4: ["Yau 最后一条十字棱", "Last cross edge"],
+  edges8: ["剩余八棱", "Last 8 edges"],
   edges: ["合棱", "Edge pairing"],
   cross: ["十字", "Cross"],
   f2l: ["F2L", "F2L"],
@@ -49,7 +52,7 @@ export function stages(event: string): Stage[] {
   if (n === 2) return ["layer", "last", "finish"];
   if (n >= 3)
     return [
-      ...(n >= 4 ? (["centers2", "yau3", "centers", "edges"] as const) : []),
+      ...(n >= 4 ? (["centers2", "yau3", "centers", "yau4", "edges8", "edges"] as const) : []),
       "cross",
       "f2l",
       "oll",
@@ -122,9 +125,33 @@ export function prepareModel(event: string, scramble: string, moves: TimedMove[]
   }
 }
 
+// Keep the base colour across regrips. On even cubes the unfinished side
+// centres give no reference at all. The relative order of the cross edges
+// still has to belong to one of the four rotations of that base colour.
+function pairedCross(n: number, state: number[], base: number, colour: number) {
+  const views = orientations(n),
+    { grids } = views[4 * base];
+  const [top, bottom, left, right] = strips(n, grids[0]);
+  const sides = [top, right, bottom, left].map((row, i) => {
+    if (row.some((k) => state[k] !== colour)) return -1;
+    const other = grids[i + 1].slice(1, n - 1);
+    const c = state[other[0]];
+    return other.every((k) => state[k] === c) ? c : -1;
+  });
+  let best = 0;
+  for (let rotation = 0; rotation < 4; rotation++) {
+    const reference = views[4 * colour + rotation].grids;
+    const match = sides.filter((c, k) => c === Math.floor(reference[k + 1][0] / (n * n)));
+    best = Math.max(best, match.length);
+  }
+  return best;
+}
+
+type Reduction = { bases?: number[]; centersDone?: boolean; crossDone?: boolean };
+
 // The color scheme can change with regrips. Check the stickers on both
 // sides of each cross edge against the current centers, for every possible base.
-export function cubeStage(cube: Cube, index: number): Stage {
+export function cubeStage(cube: Cube, index: number, reduction: Reduction = {}): Stage {
   const n = cube.size,
     state = facelets(cube, index),
     positions = cube.states[0];
@@ -137,37 +164,26 @@ export function cubeStage(cube: Cube, index: number): Stage {
       uniform(row.filter((_, k) => k >= n && k < n * (n - 1) && k % n !== 0 && k % n !== n - 1)),
     );
     const count = complete.filter(Boolean).length;
-    if (count < 2) return "centers2";
-    if (count < 6) {
-      // With two opposite centers complete, three paired edges on the same
-      // base before the last centers distinguish Yau from ordinary reduction.
-      const hasThree = complete.some((done, base) => {
-        if (!done || !complete[(base + 3) % 6]) return false;
-        const axis = base % 3,
-          sign = base < 3 ? 1 : -1;
-        let paired = 0;
-        for (let side = 0; side < 6; side++) {
-          const other = side % 3,
-            sideSign = side < 3 ? 1 : -1;
-          if (other === axis) continue;
-          const across = 3 - axis - other;
-          let colour = n % 2 || complete[side] ? centers[side] : undefined;
-          if (
-            positions.every(({ center, home }, k) => {
-              if (center[axis] * sign < n - 1 || center[other] * sideSign < n - 1 || Math.abs(center[across]) >= n - 1)
-                return true;
-              if (home === base) return state[k] === centers[base];
-              colour ??= state[k];
-              return state[k] === colour;
-            })
-          )
-            paired++;
-        }
-        return paired >= 3;
-      });
-      return hasThree ? "centers" : "yau3";
+    if (count < 2 && !reduction.centersDone) return "centers2";
+    const bases = complete.flatMap((done, base) => {
+      const opposite = (base + 3) % 6;
+      if (!done || !complete[opposite] || centers[opposite] !== (centers[base] + 3) % 6) return [];
+      return [{ colour: centers[base], pairs: pairedCross(n, state, base, centers[base]) }];
+    });
+    if (count < 6 && !reduction.centersDone) {
+      const three = bases.filter((b) => b.pairs >= 3).map((b) => b.colour);
+      if (three.length) reduction.bases ??= three;
+      return reduction.bases ? "centers" : "yau3";
     }
-    for (const row of rows) for (const edge of strips(n, row)) if (!uniform(edge)) return "edges";
+    reduction.centersDone = true;
+    // The last edge can be inserted during a slice which temporarily
+    // splits the other centres. Follow the same base, even through that cut.
+    if (reduction.bases && bases.some((b) => b.pairs === 4 && reduction.bases!.includes(b.colour)))
+      reduction.crossDone = true;
+    if (count < 6 || rows.some((row) => strips(n, row).some((edge) => !uniform(edge)))) {
+      if (!reduction.bases) return "edges";
+      return reduction.crossDone ? "edges8" : "yau4";
+    }
   }
   let progress = 0;
   for (let base = 0; base < 6; base++) {
@@ -228,10 +244,11 @@ export function modelMarkers(event: string, scramble: string, model: Model, move
   let sq = event === "sq1" ? applySq1Scramble(tokens(event, scramble).join(" ")) : null;
   const poly = model.kind === "minx" || model.kind === "pyram" ? polyhedronStages(model) : null;
   const order = stages(event);
+  const reduction: Reduction = {};
   for (let i = 0; i <= moves.length; i++) {
     const index = model.kind === "fto" ? i : model.turns.length - moves.length + i;
     let stage: Stage = poly?.[index] ?? order[0];
-    if (model.kind === "cube") stage = cubeStage(model, index);
+    if (model.kind === "cube") stage = cubeStage(model, index, reduction);
     if (model.kind === "sq1" && sq) {
       if (i) sq = applySq1Move(sq, parseSq1Tokens(moves[i - 1].move)[0]);
       stage = isSq1Solved(sq) ? "finish" : isSquareShape(sq.pieces) ? "solve" : "shape";

@@ -136,23 +136,35 @@ export function recommendation(matches: Match[]) {
 type Turn = { move: string; turn: Cube["turns"][number]; map: number[] };
 // Pre-compute exact sticker permutations for legal turns via the same engine
 // used for rendering. No inverse-scramble animation stands in for the solve.
+const turnTables = new Map<number, Turn[]>();
 function turnTable(n: number) {
+  const cached = turnTables.get(n);
+  if (cached) return cached;
   const table: Turn[] = [];
+  function add(token: string) {
+    for (const suffix of ["", "'", "2"]) {
+      const move = token + suffix;
+      const {
+        states,
+        turns: [turn],
+      } = prepareCube(n, move);
+      const byPosition = new Map(states[1].map((t, i) => [t.center.join(), i]));
+      table.push({ move, turn, map: states[0].map((t) => byPosition.get(t.center.join())!) });
+    }
+  }
   for (let w = 1; w <= Math.floor(n / 2); w++)
-    for (const side of "RUFLDB")
-      for (const suffix of ["", "'", "2"]) {
-        // Opposite half-cube turns differ only by an unobservable regrip.
-        // Use a single representative to avoid a permanent tie on 2×2 and
-        // on 4×4/6×6 wide turns. Moves are in the starting cube's frame.
-        if (w * 2 === n && "LDB".includes(side)) continue;
-        const move = (w > 2 ? w : "") + side + (w > 1 ? "w" : "") + suffix;
-        const {
-          states,
-          turns: [turn],
-        } = prepareCube(n, move);
-        const byPosition = new Map(states[1].map((t, i) => [t.center.join(), i]));
-        table.push({ move, turn, map: states[0].map((t) => byPosition.get(t.center.join())!) });
-      }
+    for (const side of "RUFLDB") {
+      // Opposite half-cube turns differ only by an unobservable regrip.
+      if (w * 2 === n && "LDB".includes(side)) continue;
+      add((w > 2 ? w : "") + side + (w > 1 ? "w" : ""));
+    }
+  // Number each internal interval once, counting from R, U or F. For
+  // example, 2L' and 4R describe the very same slice on a 5×5.
+  if (n >= 4)
+    for (const side of "RUF")
+      for (let first = 2; first < n; first++)
+        for (let last = first; last < n; last++) add(first === last ? `${first}${side}` : `${first}-${last}${side}w`);
+  turnTables.set(n, table);
   return table;
 }
 
@@ -210,15 +222,52 @@ export function resumeMoves(model: Cube, samples: Observation[], range: Range, l
 }
 
 const maxGap = 0.25;
+const pathLimit = 12;
+type Path = { state: number[]; pose: Pose; pending: TimedMove[] };
+type Choice = { state: number[]; pose: Pose; turn?: Turn };
+
+// Enumerate the *whole* set, including no turn. An overflow means we cannot
+// decide. Never drop the least likely option and declare the rest unique.
+function choices(path: Path, sample: Observation, turns: Turn[], views: Pose[]) {
+  const options: Choice[] = [];
+  for (const pose of views) if (agrees(path.state, sample.faces, pose)) options.push({ state: path.state, pose });
+  for (const turn of turns) {
+    const state = turn.map.map((i) => path.state[i]);
+    for (const pose of views) {
+      if (!agrees(state, sample.faces, pose)) continue;
+      options.push({ state, pose, turn });
+      if (options.length > pathLimit) return options;
+    }
+  }
+  return options;
+}
+
+function oppositeWindings(a: Choice, b: Choice) {
+  const x = a.turn?.turn,
+    y = b.turn?.turn;
+  return (
+    x &&
+    y &&
+    a.pose === b.pose &&
+    x.axis === y.axis &&
+    x.side === y.side &&
+    x.width === y.width &&
+    x.skip === y.skip &&
+    Math.abs(x.quarter) === 1 &&
+    x.quarter === -y.quarter
+  );
+}
+
 function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?: number): Recognition {
   const n = initial.size,
     moves: TimedMove[] = [],
     start = Math.max(range.start, resumeFrom ?? range.start);
   const fail = (failure: Failure, time: number): Recognition => ({ moves, failure, time });
-  let state = facelets(initial);
-  let previous: Observation | undefined, pose: Pose | undefined;
-  const turns = turnTable(n),
+  const state = facelets(initial),
+    turns = turnTable(n),
     views = orientations(n);
+  let previous: Observation | undefined, uncertainSince: number | undefined;
+  let paths: Path[] = [];
   for (const [i, sample] of samples.entries()) {
     const { time, faces } = sample;
     if (
@@ -229,62 +278,56 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
     if (!usable(n, faces)) continue;
     if (!previous || time <= start) {
       if (time > start + 0.05) return fail("initial", start);
-      const aligned = calibrate(n, state, faces);
-      if (aligned) {
+      const pose = calibrate(n, state, faces);
+      if (pose) {
         previous = sample;
-        pose = aligned;
+        paths = [{ state, pose, pending: [] }];
       } else if (previous && time >= start) return fail("conflict", time);
       continue;
     }
     if (time - previous.time > maxGap + 1e-6) return fail("gap", previous.time);
-    const still = views.filter((v) => agrees(state, faces, v));
-    // Unchanged visible stickers need not mean the cube stood still.
-    // Count a stationary pose and all legal motions in the same search.
-    if (still.length > 1) return fail("ambiguous", time);
-    if (!pose || initial.turns.length + moves.length >= 1500) return fail("gap", time);
-    const options: { turn: Turn; next: number[]; view: Pose }[] = [];
-    for (const turn of turns) {
-      const next = turn.map.map((i) => state[i]);
-      for (const view of views) {
-        if (!agrees(next, faces, view)) continue;
-        options.push({ turn, next, view });
-        if (still.length || options.length > 2) return fail("ambiguous", time);
+    if (uncertainSince !== undefined && time - uncertainSince > maxGap + 1e-6) return fail("ambiguous", uncertainSince);
+    const next: Path[] = [];
+    for (const path of paths) {
+      let options = choices(path, sample, turns, views);
+      if (options.length > pathLimit) return fail("ambiguous", uncertainSince ?? time);
+      if (faces.length < 2 && (paths.length !== 1 || options.length > 1 || options[0]?.turn))
+        return fail("ambiguous", time);
+      // Hand evidence is valid only between consecutive decoded frames from
+      // one known pose. It cannot select the layer or resolve a regrip.
+      const first = options[0],
+        second = options[1];
+      if (
+        paths.length === 1 &&
+        first?.turn &&
+        previous === samples[i - 1] &&
+        previous.contactTime === time &&
+        (!second || (options.length === 2 && oppositeWindings(first, second)))
+      ) {
+        const direction = handDirection(previous, path.pose, initial, first.turn.turn);
+        if (!second && direction < 0) return fail("conflict", time);
+        if (second && direction) options = [direction < 0 ? second : first];
+      }
+      for (const { state, pose, turn } of options) {
+        if (next.length >= pathLimit) return fail("ambiguous", uncertainSince ?? time);
+        const pending = turn ? [...path.pending, { time, move: turn.move }] : path.pending;
+        if (initial.turns.length + moves.length + pending.length > 1500) return fail("gap", time);
+        next.push({ state, pose, pending });
       }
     }
-    if (still.length) {
-      pose = still[0];
-      previous = sample;
-      continue;
-    }
-    if (!options.length) return fail("conflict", time);
-    if (faces.length < 2) return fail("ambiguous", time);
-    // Resolve only opposite windings of the same layer in the same pose.
-    // A gesture cannot select a layer, change pose or rule out standing still.
-    const [first, second] = options;
-    const a = first.turn.turn,
-      b = second?.turn.turn;
-    if (
-      second &&
-      (first.view !== second.view ||
-        a.axis !== b.axis ||
-        a.side !== b.side ||
-        a.width !== b.width ||
-        Math.abs(a.quarter) !== 1 ||
-        a.quarter !== -b.quarter)
-    )
-      return fail("ambiguous", time);
-    // Skipped or manually inserted frames must not inherit stale motion.
-    const direction =
-      previous === samples[i - 1] && previous.contactTime === time ? handDirection(previous, pose, initial, a) : 0;
-    if (second && !direction) return fail("ambiguous", time);
-    if (!second && direction < 0) return fail("conflict", time);
-    const only = direction < 0 ? second : first;
-    moves.push({ time, move: only.turn.move });
-    state = only.next;
-    pose = only.view;
+    if (!next.length) return fail("conflict", time);
+    // Retain different histories even if they reach the same cube. Only
+    // further observations may eliminate a path, never the solved-state test.
+    if (next.length === 1) {
+      moves.push(...next[0].pending);
+      next[0].pending = [];
+      uncertainSince = undefined;
+    } else uncertainSince ??= time;
+    paths = next;
     previous = sample;
   }
   if (!previous) return fail("initial", start);
+  if (uncertainSince !== undefined) return fail("ambiguous", uncertainSince);
   if (range.end - previous.time > maxGap + 1e-6) return fail("gap", previous.time);
   if (previous.faces.length < 2) return fail("unfinished", previous.time);
   return { moves };
@@ -332,8 +375,17 @@ export function suggestRange(samples: Observation[], duration: number, n: number
     const matched = clear.filter((s) => s.time < range.end && calibrate(n, state, s.faces));
     let last = matched[0]?.time;
     if (last != null) {
+      let reacquired: number | undefined;
       for (const s of matched) {
-        if (s.time - last > 1.5) break;
+        if (s.time - last > 5) break;
+        if (s.time - last > 1.5) {
+          // A hand may cover the cube before pickup. Re-anchor only after
+          // sustained evidence of the same scramble within this inspection.
+          if (!evidenceCount(n, s)) continue;
+          if (reacquired === undefined || s.time - reacquired > 1.5) reacquired = s.time;
+          if (s.time - reacquired < 0.12) continue;
+        }
+        reacquired = undefined;
         last = s.time;
       }
       if (last < range.end - 0.25 && last > matched[0].time) range.start = last;

@@ -1,3 +1,4 @@
+import { validRegion, type Box } from "./vision";
 import { cubeSize, type Range, type TimedMove } from "./recognition";
 import { prepareModel, stages, tokens, type Marker, type Note } from "./stages";
 
@@ -48,7 +49,7 @@ export type Project = {
   moves: TimedMove[] | null;
   markers: Marker[] | null;
   notes: Note[];
-  view: { shape: string; zoom: number; fill: boolean; showModel: boolean; showPanel: boolean };
+  view: { region?: Box; shape: string; zoom: number; fill: boolean; showModel: boolean; showPanel: boolean };
 };
 export function readProject(text: string, duration: number): Project {
   const data: Project = JSON.parse(text);
@@ -73,6 +74,7 @@ export function readProject(text: string, duration: number): Project {
     ![view.fill, view.showPanel, view.showModel].every((v) => typeof v === "boolean")
   )
     throw Error("Invalid framing");
+  if (view.region !== undefined && !validRegion(view.region)) throw Error("Invalid detection region");
   const moves = data.moves === null ? null : parseMoves(event, data.moves, range);
   if (scramble) prepareModel(event, scramble, moves ?? []);
   else if (moves?.length) throw Error("Missing scramble");

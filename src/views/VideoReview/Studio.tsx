@@ -10,7 +10,16 @@ import { StatsPanel } from "./StatsPanel";
 import { analyzeSolve, phaseAt } from "./statistics";
 import { byTime, events, readProject, turnCount, fitsRange, type Project } from "./project";
 import { adjacentFrame, averageFps, checkFrameRate, frameIndex } from "./frameRate";
-import { sourceFrameTimes, scan, ClockVisionUnavailable, download, exportVideo, type Scan, type Source } from "./media";
+import {
+  sourceBox,
+  sourceFrameTimes,
+  scan,
+  ClockVisionUnavailable,
+  download,
+  exportVideo,
+  type Scan,
+  type Source,
+} from "./media";
 import {
   recognize,
   nearest,
@@ -24,9 +33,9 @@ import {
   type Range,
 } from "./recognition";
 import { stageLabel, modelMarkers, prepareModel, type Translate, type Marker, type Note } from "./stages";
-import { drawGuide, framing, paint, panelPosition, srt, type Scene, type Renderer } from "./overlay";
+import { drawGuide, scanFrame, framing, paint, panelPosition, srt, type Scene, type Renderer } from "./overlay";
 import { readableClock } from "./clockVision";
-import { readCorners, type Point, type Observation } from "./vision";
+import { readCorners, type Box, type Point, type Observation } from "./vision";
 import s from "./studio.module.css";
 
 const empty: Observation[] = [];
@@ -43,6 +52,7 @@ export default function Studio() {
   const [source, setSource] = useState<Source>(),
     [sourceTimes, setSourceTimes] = useState<number[]>(),
     [event, setEvent] = useState(""),
+    [detected, setDetected] = useState(""),
     [result, setResult] = useState<Scan>();
   const [time, setTime] = useState(0),
     [playing, setPlaying] = useState(false),
@@ -54,7 +64,7 @@ export default function Studio() {
     exporter = useRef<AbortController | null>(null);
   const [restart, setRestart] = useState(0),
     [renderer, setRenderer] = useState<Renderer>();
-  const [confirmed, setConfirmed] = useState<{ moves: string; name: string }>(),
+  const [confirmed, setConfirmed] = useState<{ moves: string; name: string; event: string }>(),
     [manual, setManual] = useState("");
   const [customRange, setRange] = useState<Range | null>(null),
     [customMoves, setMoves] = useState<TimedMove[] | null>(null),
@@ -65,10 +75,15 @@ export default function Studio() {
     [fill, setFill] = useState(false),
     [guide, setGuide] = useState(false),
     [points, setPoints] = useState<Point[] | null>(null);
+  const [region, setRegion] = useState<Box>(),
+    [regionStart, setRegionStart] = useState<Point | null | false>(false);
+  const [limited, setLimited] = useState(false);
+  const scanFrom = limited && customRange ? Math.max(0, customRange.inspection - 0.1) : 0;
+  const scanTo = limited && customRange && source ? Math.min(source.duration, customRange.end + 0.1) : source?.duration;
   const [keepAudio, setKeepAudio] = useState(true);
   const [showModel, setShowModel] = useState(true),
     [showPanel, setShowPanel] = useState(true);
-  const selected = event || (result?.clock ? "clock" : result?.size ? String(result.size).repeat(3) : ""),
+  const selected = event || confirmed?.event || detected,
     size = cubeSize(selected),
     mode = scanMode(selected);
   const samples = result?.samples ?? empty,
@@ -229,15 +244,35 @@ export default function Studio() {
       });
     return () => controller.abort();
   }, [source]);
+  // Confirming an auto-detected event need not decode the same video again.
+  // A later crop or interval change must keep the scramble on that puzzle.
+  const confirmedMode = useRef<ReturnType<typeof scanMode> | null>(null);
+  useEffect(() => {
+    confirmedMode.current = confirmed ? scanMode(confirmed.event) : null;
+  }, [confirmed]);
   useEffect(() => {
     if (!source) return;
     const controller = new AbortController();
     scanning.current = controller;
     setProgress(0);
     setError("");
-    scan(source, event ? scanMode(event) : null, controller.signal, setProgress)
+    setResult(undefined);
+    scan(source, event ? scanMode(event) : confirmedMode.current, controller.signal, setProgress, {
+      region,
+      from: scanFrom,
+      to: scanTo,
+    })
       .then((data) => {
-        if (!controller.signal.aborted) setResult(data);
+        if (controller.signal.aborted) return;
+        // Keep the current event and round while the same file is rescanned.
+        // A different detection takes effect only with its own observations.
+        const next = data.clock ? "clock" : data.size ? String(data.size).repeat(3) : "";
+        if (!event && confirmedMode.current !== null && scanMode(next) !== confirmedMode.current) {
+          setRestart((v) => v + 1);
+          return;
+        }
+        setDetected(next);
+        setResult(data);
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(err instanceof ClockVisionUnavailable ? "opencv" : "scan");
@@ -246,16 +281,28 @@ export default function Studio() {
         if (!controller.signal.aborted) setProgress(null);
       });
     return () => controller.abort();
-  }, [source, event, restart]);
+  }, [source, event, restart, region, scanFrom, scanTo]);
   const render = useCallback(() => {
     const v = video.current,
       c = canvas.current?.getContext("2d");
     if (!v || !c || v.seeking || v.readyState < 2) return;
-    paint(c, points ? { ...scene, showPanel: false } : scene, v.currentTime, renderer, (x, y, w, h) =>
-      c.drawImage(v, x, y, w, h),
+    paint(
+      c,
+      points || regionStart !== false ? { ...scene, showPanel: false } : scene,
+      v.currentTime,
+      renderer,
+      (x, y, w, h) => c.drawImage(v, x, y, w, h),
     );
-    if (guide || points) drawGuide(c, scene, v.currentTime, points);
-  }, [scene, guide, points, renderer]);
+    if (regionStart) {
+      const f = framing(scene);
+      c.save();
+      c.fillStyle = "#4debd5";
+      c.beginPath();
+      c.arc(f.x + regionStart.x * f.w, f.y + regionStart.y * f.h, 7, 0, 2 * Math.PI);
+      c.fill();
+      c.restore();
+    } else if (regionStart === false && (guide || points)) drawGuide(c, scene, v.currentTime, points);
+  }, [scene, guide, points, regionStart, renderer]);
   useEffect(() => {
     let id = 0;
     function frame() {
@@ -307,10 +354,14 @@ export default function Studio() {
     setProgress(null);
     setSource(undefined);
     setSourceTimes(undefined);
+    setDetected("");
     setTime(0);
     setPlaying(false);
     setResult(undefined);
     setRange(null);
+    setRegionStart(false);
+    setRegion(undefined);
+    setLimited(false);
     setPoints(null);
     setNotes([]);
     setMoves(null);
@@ -341,15 +392,29 @@ export default function Studio() {
       const cleaned = moves.replace(/[’′]/g, "'").trim();
       prepareModel(selected, cleaned, []);
       reset();
-      setConfirmed({ moves: cleaned, name });
+      setConfirmed({ moves: cleaned, name, event: selected });
     } catch {
       setError("scramble");
     }
   }
-  function markCorner(clientX: number, clientY: number) {
-    if (!points || !canvas.current || !result || !video.current) return;
+  function markRegion(clientX: number, clientY: number) {
+    if (regionStart === false || !canvas.current) return;
     const rect = canvas.current.getBoundingClientRect(),
-      { x, y, w, h } = framing(scene);
+      f = framing(scene);
+    const x = Math.min(1, Math.max(0, (((clientX - rect.left) * scene.width) / rect.width - f.x) / f.w));
+    const y = Math.min(1, Math.max(0, (((clientY - rect.top) * scene.height) / rect.height - f.y) / f.h));
+    if (!regionStart) return setRegionStart({ x, y });
+    const w = Math.abs(x - regionStart.x),
+      h = Math.abs(y - regionStart.y);
+    if (w < 0.05 || h < 0.05) return;
+    setRegion({ x: Math.min(x, regionStart.x), y: Math.min(y, regionStart.y), w, h });
+    setRegionStart(false);
+    setGuide(true);
+  }
+  function markCorner(clientX: number, clientY: number) {
+    if (!points || !canvas.current || !result || !video.current || !source) return;
+    const rect = canvas.current.getBoundingClientRect(),
+      { x, y, w, h } = scanFrame(scene);
     const p = {
       x: ((((clientX - rect.left) * scene.width) / rect.width - x) * result.width) / w,
       y: ((((clientY - rect.top) * scene.height) / rect.height - y) * result.height) / h,
@@ -364,7 +429,8 @@ export default function Studio() {
     frame.width = result.width;
     frame.height = result.height;
     const c = frame.getContext("2d")!;
-    c.drawImage(video.current, 0, 0, frame.width, frame.height);
+    const crop = sourceBox(source, result.region);
+    c.drawImage(video.current, crop.x, crop.y, crop.w, crop.h, 0, 0, frame.width, frame.height);
     const faces = readCorners(c.getImageData(0, 0, frame.width, frame.height), size, next);
     setPoints(null);
     setGuide(true);
@@ -400,6 +466,7 @@ export default function Studio() {
     }
     setError("");
     setRange(next);
+    if (!next) setLimited(false);
   }
   function saveProject() {
     const project: Project = {
@@ -410,7 +477,7 @@ export default function Studio() {
       moves: customMoves,
       markers: customMarkers ? markers : null,
       notes,
-      view: { shape, zoom, fill, showModel, showPanel },
+      view: { region, shape, zoom, fill, showModel, showPanel },
     };
     download(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), "review.json");
   }
@@ -424,11 +491,18 @@ export default function Studio() {
       if (project.event !== event) setResult(undefined);
       setEvent(project.event);
       setRange(project.range);
+      setRegionStart(false);
+      setRegion(view.region);
+      setLimited(project.range.end - project.range.inspection < source.duration - 5);
       setMoves(project.moves);
       setMarkers(project.markers);
       setNotes(project.notes);
       setManual(project.scramble);
-      setConfirmed(project.scramble ? { moves: project.scramble, name: tr("复盘文件", "Saved review") } : undefined);
+      setConfirmed(
+        project.scramble
+          ? { event: project.event, moves: project.scramble, name: tr("复盘文件", "Saved review") }
+          : undefined,
+      );
       setZoom(view.zoom);
       setFill(view.fill);
       setShowModel(view.showModel);
@@ -571,9 +645,15 @@ export default function Studio() {
                   ref={canvas}
                   width={scene.width}
                   height={scene.height}
-                  style={{ cursor: points ? "crosshair" : "pointer" }}
+                  style={{ cursor: points || regionStart !== false ? "crosshair" : "pointer" }}
                   aria-label={tr("复盘画面", "Review preview")}
-                  onClick={(e) => (points ? markCorner(e.clientX, e.clientY) : toggle())}
+                  onClick={(e) =>
+                    regionStart !== false
+                      ? markRegion(e.clientX, e.clientY)
+                      : points
+                        ? markCorner(e.clientX, e.clientY)
+                        : toggle()
+                  }
                 />
                 <div className={s.controls}>
                   <div className={s.track}>
@@ -645,6 +725,65 @@ export default function Studio() {
                       : tr("读取帧率中", "Reading frame rate")}
                 </small>
               </div>
+              <div className={s.row}>
+                <button
+                  onClick={() => {
+                    video.current?.pause();
+                    setPoints(null);
+                    setRegionStart(regionStart === false ? null : false);
+                  }}
+                >
+                  {regionStart !== false
+                    ? tr("取消框选", "Cancel selection")
+                    : region
+                      ? tr("重新框选", "Change detection area")
+                      : tr("框选识别区域", "Set detection area")}
+                </button>
+                {region && (
+                  <button
+                    onClick={() => {
+                      setRegion(undefined);
+                      setRegionStart(false);
+                      setPoints(null);
+                    }}
+                  >
+                    {tr("恢复全画面", "Use full frame")}
+                  </button>
+                )}
+                <label className={s.toggle}>
+                  <input
+                    type="checkbox"
+                    checked={limited}
+                    onChange={(e) => {
+                      if (e.target.checked && !customRange) setRange(range);
+                      setLimited(e.target.checked);
+                      setPoints(null);
+                    }}
+                  />
+                  {tr("仅分析选定片段", "Scan selected interval only")}
+                </label>
+              </div>
+              {regionStart !== false && (
+                <small>
+                  {regionStart
+                    ? tr(
+                        "点选对角，宽高各至少占画面的 5%。",
+                        "Pick the opposite corner. Minimum width and height are 5%.",
+                      )
+                    : tr(
+                        "点选矩形区域的第一个角，保留全程手部和魔方，避开模型和字幕。",
+                        "Pick the first corner. Include the hands and cube throughout the solve, excluding overlays.",
+                      )}
+                </small>
+              )}
+              {(region || limited) && (
+                <small>
+                  {tr(
+                    "识别范围只影响分析。预览和导出保留原画面及时间轴。",
+                    "Detection limits affect analysis only. Preview and export retain the full frame and timeline.",
+                  )}
+                </small>
+              )}
               {!!required && result && (
                 <div className={s.row} role="status">
                   <small>
@@ -704,7 +843,7 @@ export default function Studio() {
                   <button
                     onClick={() => {
                       setResult(undefined);
-                      if (!event) reset();
+                      setPoints(null);
                       setRestart(restart + 1);
                     }}
                   >
@@ -722,6 +861,7 @@ export default function Studio() {
                     <button
                       onClick={() => {
                         video.current?.pause();
+                        setRegionStart(false);
                         setPoints(points ? null : []);
                       }}
                     >
@@ -844,7 +984,8 @@ export default function Studio() {
                     auto,
                     verified: complete,
                     tr,
-                    inspection: range.inspection,
+                    range,
+                    samples,
                   }}
                 />
               )}
@@ -896,6 +1037,7 @@ export default function Studio() {
                   reset();
                   setManual("");
                   setResult(undefined);
+                  setDetected("");
                   setEvent(e.target.value);
                   setPoints(null);
                 }}
