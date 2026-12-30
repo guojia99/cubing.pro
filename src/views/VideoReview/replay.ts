@@ -1,5 +1,6 @@
 import type { Quaternion } from "three";
 import { drawCube, type Cube } from "../Wca/Summary/cube";
+import { cameraAxes } from "./inspectionView";
 import { isRotation, type ReplayPosition } from "./project";
 import type { atTime, Renderer, Scene } from "./overlay";
 import type { Box } from "./vision";
@@ -118,7 +119,7 @@ export function paintCube(
     const ctx = pose.canvas.getContext("2d")!;
     ctx.clearRect(0, 0, 512, 512);
     if (!renderer?.draw(ctx, model, 256, 262, 512 / 304, progress, 0, view)) {
-      drawCube(ctx, model, 256, 262, 512 / 304, progress, 0, "right");
+      drawCube(ctx, model, 256, 262, 512 / 304, progress, 0, "right", view && cameraAxes(view));
     }
     pose.progress = progress;
     pose.view = view;

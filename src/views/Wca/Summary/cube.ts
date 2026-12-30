@@ -1,5 +1,5 @@
 import type { Context } from "./draw";
-import { camera, drawPanels, faces, turnAt, type Panel, type Vec } from "./puzzle3d";
+import { camera, drawPanels, faces, turnAt, type Panel, type Vec, type ViewAxes } from "./puzzle3d";
 
 // Axes point right, up, towards the viewer. Integer facelet coordinates keep
 // even layers and half-turns exact, including when seeking backwards in a film.
@@ -71,11 +71,11 @@ const signs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 // A perspective camera and a two-part depth sort. The exposed cross-section
 // covers the far slice while the near slice rotates, even on wide turns.
 export function drawCube(c: Context, cube: Cube, x: number, y: number, scale: number, progress: number, time: number,
-  cameraSide: "left" | "right" = "left") {
+  cameraSide: "left" | "right" = "left", axes?: ViewAxes) {
   const { size, turns, states } = cube;
   const { index, fraction } = turnAt(progress, turns.length);
   const move = turns[index], angle = move ? move.quarter * Math.PI / 2 * fraction : 0;
-  const { eye, project, visible, light } = camera(size, time, cameraSide);
+  const { eye, project, visible, light } = camera(size, time, cameraSide, axes);
   const position = (p: Vec, moving: boolean) => project(moving ? rotate(p, move.axis, angle) : p);
   const panels: Panel[] = [];
   const cutting = move && !!angle && move.width < size;

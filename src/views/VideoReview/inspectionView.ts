@@ -2,6 +2,7 @@ import { Matrix4 } from "three/src/math/Matrix4.js";
 import { Quaternion } from "three/src/math/Quaternion.js";
 import { Vector3 } from "three/src/math/Vector3.js";
 import type { Cube } from "../Wca/Summary/cube";
+import type { ViewAxes } from "../Wca/Summary/puzzle3d";
 import { frameIndex } from "./frameRate";
 import { calibrate, facelets, type Pose } from "./pose";
 import type { Range } from "./recognition";
@@ -9,6 +10,13 @@ import type { Face, Observation } from "./vision";
 
 export type InspectionView = (time: number) => Quaternion;
 type Key = { time: number; view: Quaternion };
+
+// Keep the same view if WebGL is unavailable or its context is lost.
+export function cameraAxes(view: Quaternion): ViewAxes {
+  const matrix = new Matrix4().makeRotationFromQuaternion(view);
+  const row = (i: number) => new Vector3().setFromMatrixRow(matrix, i).toArray();
+  return [row(0), row(1), row(2)];
+}
 
 // The anchor's columns and rows project two perpendicular cube axes. A
 // neighbour's rows run away from their common edge, along -normal. Fit a

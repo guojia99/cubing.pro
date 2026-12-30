@@ -107,7 +107,7 @@ export function atTime(scene: Scene, time: number) {
   let fraction = 0;
   if (next) {
     const rotation = isRotation(next.move);
-    const duration = rotation ? 0.24 : next.move.endsWith("2") || next.move.endsWith("2'") ? 0.2 : 0.14;
+    const duration = rotation ? 0.24 : /2'?$/.test(next.move) ? 0.2 : 0.14;
     const from = Math.max(last, rotation ? range.inspection : range.start, next.time - duration);
     if (time > from) fraction = (time - from) / (next.time - from);
   }
@@ -224,8 +224,10 @@ export function paint(
         paintCube(c, model, renderer, px, py, 204, progress, scene.inspectionView?.(time));
         // Calibration can confirm the state, but never replace the mesh with
         // measured polygons or snap a partly rotated layer back into place.
-        const observed = !fraction && !gap && scan?.size && time >= scene.range.inspection && nearest(scan.samples, time)?.faces;
-        if (observed && observed.length && calibrate(model.size, facelets(model, model.turns.length - moves.length + index), observed))
+        const observed = !fraction && !gap && scan?.size && time >= scene.range.inspection
+          ? nearest(scan.samples, time)?.faces
+          : undefined;
+        if (observed?.length && calibrate(model.size, facelets(model, model.turns.length - moves.length + index), observed))
           caption = !index
             ? tr("初态已校准", "Calibrated")
             : scene.auto
