@@ -1,4 +1,5 @@
-import type { Observation, Pixels } from "./vision";
+import { fingertips } from "./hands";
+import type { Box, Observation, Pixels } from "./vision";
 
 // Keep only two measurements per frame. Geometry may disappear entirely
 // under the hands when a puzzle is picked up or put down on the timer.
@@ -164,4 +165,126 @@ export function placement(samples: Observation[], n: number, start: number, end:
     }
   }
   return end;
+}
+
+const cx = (b: Box) => b.x + b.w / 2;
+const cy = (b: Box) => b.y + b.h / 2;
+
+function nearCube(s: Observation, b: Box) {
+  return s.hands?.some((h) =>
+    fingertips.some((k) => {
+      const p = h.points[k];
+      return Math.hypot(p.x - cx(b), p.y - cy(b)) < Math.max(b.w, b.h) * 0.9;
+    }),
+  );
+}
+
+// Inspection may start with a pickup too. Another sustained rest and
+// departure at the timer before the drop makes this cue ambiguous.
+function settledAgain(samples: Observation[], start: number, until: number) {
+  let since = Infinity,
+    rested = -Infinity,
+    previous = -Infinity;
+  for (const { time, activity } of samples) {
+    if (time < start + 0.6) continue;
+    if (time >= until) break;
+    if (time - previous > 0.06) {
+      since = Infinity;
+      rested = -Infinity;
+    }
+    previous = time;
+    if (activity && Math.max(activity.lower, activity.upper) < 0.025) since = Math.min(time, since);
+    else {
+      if (time - since >= 0.3) rested = time;
+      if (time - rested <= 0.16 && activity && activity.lower >= 0.025) return true;
+      since = Infinity;
+    }
+  }
+  return false;
+}
+
+// Independent timer cue for a fixed shot: parked puzzle, hands coming
+// into contact, then sustained lift. A time cue is not a verified turn.
+export function videoPickup(frames: Observation[], n: number, from: number, to: number) {
+  if (!Number.isInteger(n) || n < 2 || n > 7 || !Number.isFinite(to - from) || to <= from) return;
+  // motionBounds measures the tail of a clip relative to zero. Keep
+  // microsecond PTS precision across edits to the absolute clip offset.
+  const local = (t: number) => Math.round((t - from) * 1e6) / 1e6;
+  const samples = frames.filter((s) => s.time >= from && s.time < to).map((s) => ({ ...s, time: local(s.time) }));
+  const end = local(to);
+  const limit = Math.min(end - 0.5, (n >= 6 ? 20 : 15) + 3);
+  let best: { anchor: Observation; start: number; score: number } | undefined;
+  for (let i = 1; i < samples.length; i++) {
+    const s = samples[i];
+    if (s.time > limit) break;
+    if (s.time < 0.28 || !s.activity || s.activity.lower < 0.02) continue;
+    const anchor = samples[i - 1],
+      box = anchor.box;
+    if (!box || Math.min(box.w, box.h) < 12) continue;
+    const size = Math.max(box.w, box.h);
+    let first = i - 1,
+      last = i;
+    while (first > 0 && samples[first - 1].time >= s.time - 0.36) first--;
+    while (last + 1 < samples.length && samples[last + 1].time <= s.time + 0.5) last++;
+    if (i - first < 5 || s.time - samples[first].time < 0.26 || samples[last].time - s.time < 0.4) continue;
+    let parked = 0,
+      quiet = 0,
+      raised = 0,
+      near = 0,
+      burst = 0,
+      cut = false,
+      grids = 0,
+      palms = 0,
+      still = 0;
+    for (let j = first; j <= last; j++) {
+      const { activity, box: b, time, hands, faces } = samples[j];
+      if (
+        (j > first && (time <= samples[j - 1].time || time - samples[j - 1].time > 0.06)) ||
+        (activity && activity.upper > 0.65)
+      ) {
+        cut = true;
+        break;
+      }
+      if (j < i) {
+        if (b && Math.hypot(cx(b) - cx(box), cy(b) - cy(box)) < size * 0.24) {
+          parked++;
+          const face = faces[0];
+          if (face?.quality >= 0.56 && face.corners.length === 4 && new Set(face.cells.filter((c) => c >= 0)).size >= 3)
+            grids++;
+        }
+        if (activity && activity.lower < 0.025) quiet++;
+        if (hands?.length === 2) palms++;
+        // In tight crops the hands can fill most of the lower third. Use
+        // measured palm stability as an alternative to background stillness.
+        if (
+          hands?.length &&
+          hands.every((h) => {
+            const ref = samples[first].hands?.find((other) => other.id === h.id);
+            return ref && Math.hypot(ref.points[9].x - h.points[9].x, ref.points[9].y - h.points[9].y) < 0.15 * h.span;
+          })
+        )
+          still++;
+        continue;
+      }
+      if (time <= s.time + 0.2) burst += activity?.lower ?? 0;
+      if (!b || Math.abs(cx(b) - cx(box)) > size * 2.5 || cy(box) - cy(b) > size * 4) continue;
+      if (time > s.time + 0.15 && cy(box) - cy(b) > size * 0.6) raised++;
+      if (nearCube(samples[j], b)) near++;
+    }
+    const before = i - first,
+      after = last - i + 1,
+      steady = Math.max(quiet, still);
+    if (cut || grids < 2 || parked < before * 0.72 || steady < before * 0.7 || raised < after * 0.2 || near < after * 0.2)
+      continue;
+    const score =
+      (parked + steady + palms + grids) / before + (raised + near) / after + Math.min(0.6, (burst * 8) / after);
+    if (!best || score > best.score || (s.time > best.start + 1 && settledAgain(samples, best.start, s.time + 0.1)))
+      best = { anchor, start: s.time, score };
+  }
+  if (!best) return;
+  const { anchor, start } = best;
+  const stop = motionBounds(samples, start, end, n, start)?.end ?? end;
+  const placed = placement(samples, n, start, stop, anchor);
+  if (settledAgain(samples, start, Math.min(limit, placed))) return;
+  return { start: from + start, end: placed < end ? from + placed : undefined };
 }

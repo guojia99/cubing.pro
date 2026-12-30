@@ -1,16 +1,6 @@
-import {
-  applySq1Move,
-  applySq1Scramble,
-  isSq1Solved,
-  parseSq1Tokens,
-} from "@/vendor/puzzle-drawing/shared/src/sq1_notation";
-import { parseFtoEifAlgorithm, isFtoEifSolved } from "@/vendor/puzzle-drawing/shared/src/fto_notation";
 import { prepareCube, type Cube } from "../Wca/Summary/cube";
-import { prepareSkewb } from "../Wca/Summary/skewb";
-import { preparePolyhedron, prepareSquare1, normalizeTurns, prepareClock } from "../Wca/Summary/specialPuzzles";
-import type { Puzzle } from "../Wca/Summary/puzzleModel";
+import { normalizeTurns } from "../Wca/Summary/specialPuzzles";
 import { orientations } from "./pose";
-import { polyhedronStages } from "./polyhedra";
 import { cubeSize, facelets, type TimedMove } from "./recognition";
 
 export type Translate = (cn: string, en: string) => string;
@@ -29,20 +19,12 @@ export const stageNames = {
   pll: ["PLL", "PLL"],
   layer: ["第一层", "First layer"],
   last: ["最后一层", "Last layer"],
-  shape: ["复形", "Cube shape"],
   finish: ["完成", "Finish"],
-  base: ["底面", "Base"],
-  tips: ["小角", "Tips"],
-  blocks: ["造块", "Blocks"],
-  stars: ["星形", "Star"],
-  firstSide: ["正面", "First side"],
-  secondSide: ["背面", "Second side"],
 } as const;
 export type Stage = keyof typeof stageNames;
 export type Marker = { time: number; stage: Stage; estimated?: boolean };
 export type Note = { time: number; text: string };
-export type Fto = { kind: "fto"; algorithms: string[] };
-export type Model = Puzzle | Fto;
+export type Model = Cube;
 export function stageLabel(stage: Stage, tr: Translate) {
   const [cn, en] = stageNames[stage];
   return tr(cn, en);
@@ -59,38 +41,14 @@ export function stages(event: string): Stage[] {
       "pll",
       "finish",
     ];
-  switch (event) {
-    case "sq1":
-      return ["shape", "solve", "finish"];
-    case "skewb":
-      return ["layer", "last", "finish"];
-    case "pyram":
-      return ["base", "last", "tips", "finish"];
-    case "minx":
-      return ["stars", "f2l", "last", "finish"];
-    case "fto":
-      return ["blocks", "centers", "last", "finish"];
-    case "clock":
-      return ["firstSide", "secondSide", "finish"];
-    default:
-      return ["solve", "finish"];
-  }
+  return ["solve", "finish"];
 }
 
 export function tokens(event: string, input: string) {
+  if (!cubeSize(event)) throw Error("Unsupported cube event");
   const text = normalizeTurns(input).trim();
   if (!text) return [];
   if (text.length > 12000) throw Error("Notation too long");
-  if (event === "fto") {
-    const parsed = parseFtoEifAlgorithm(text);
-    if (parsed.invalid.length || !parsed.tokens.length) throw Error("Invalid FTO turn");
-    return parsed.tokens;
-  }
-  if (event === "sq1") {
-    const units = text.replace(/\s/g, "").match(/\(-?[0-6],-?[0-6]\)|\//g);
-    if (!units || units.join("") !== text.replace(/\s/g, "")) throw Error("Invalid pair");
-    return units;
-  }
   return text.split(/\s+/);
 }
 
@@ -98,31 +56,7 @@ export function prepareModel(event: string, scramble: string, moves: TimedMove[]
   const initial = tokens(event, scramble);
   if (!initial.length || initial.length + moves.length > 1500) throw Error("Invalid length");
   const turns = [...initial, ...moves.map((m) => m.move)];
-  const all = turns.join(" ");
-  switch (event) {
-    case "sq1":
-      return prepareSquare1(all);
-    case "skewb":
-      return prepareSkewb(all);
-    case "pyram":
-    case "minx":
-      return preparePolyhedron(event, all);
-    case "clock": {
-      const start = prepareClock(initial.join(" "));
-      if (!moves.length) return start;
-      // Pins at the end of an older WCA scramble do not denote timed turns.
-      const pin = /^[UD][LR]$/;
-      if (moves.some((m) => pin.test(m.move))) throw Error("Expected a dial turn");
-      return prepareClock(turns.filter((t) => !pin.test(t)).join(" "));
-    }
-    case "fto":
-      return {
-        kind: "fto",
-        algorithms: Array.from({ length: moves.length + 1 }, (_, i) => turns.slice(0, initial.length + i).join(" ")),
-      };
-    default:
-      return prepareCube(cubeSize(event), all);
-  }
+  return prepareCube(cubeSize(event), turns.join(" "));
 }
 
 // Keep the base colour across regrips. On even cubes the unfinished side
@@ -228,44 +162,12 @@ function strips(n: number, cells: number[]) {
   ];
 }
 
-export function isSquareShape(pieces: number[]) {
-  // Four double-width corners spaced at 90 degrees on each ring.
-  return [0, 12].every((off) =>
-    [0, 1, 2].some((phase) =>
-      Array.from({ length: 12 }, (_, i) => i).every(
-        (i) => (pieces[off + i] === pieces[off + ((i + 1) % 12)]) === (i % 3 === phase),
-      ),
-    ),
-  );
-}
-
-export function modelMarkers(event: string, scramble: string, model: Model, moves: TimedMove[], start: number) {
+export function modelMarkers(event: string, _scramble: string, model: Model, moves: TimedMove[], start: number) {
   const markers: Marker[] = [];
-  let sq = event === "sq1" ? applySq1Scramble(tokens(event, scramble).join(" ")) : null;
-  const poly = model.kind === "minx" || model.kind === "pyram" ? polyhedronStages(model) : null;
   const order = stages(event);
   const reduction: Reduction = {};
   for (let i = 0; i <= moves.length; i++) {
-    const index = model.kind === "fto" ? i : model.turns.length - moves.length + i;
-    let stage: Stage = poly?.[index] ?? order[0];
-    if (model.kind === "cube") stage = cubeStage(model, index, reduction);
-    if (model.kind === "sq1" && sq) {
-      if (i) sq = applySq1Move(sq, parseSq1Tokens(moves[i - 1].move)[0]);
-      stage = isSq1Solved(sq) ? "finish" : isSquareShape(sq.pieces) ? "solve" : "shape";
-    }
-    if (model.kind === "fto" && i === moves.length && isFtoEifSolved(model.algorithms[i])) stage = "finish";
-    if (model.kind === "skewb") {
-      const s = model.states[index];
-      const faces = Array.from({ length: 6 }, (_, k) => s.slice(k * 5, k * 5 + 5));
-      const solved = faces.filter((face) => face.every((v) => v === face[0])).length;
-      stage = solved === 6 ? "finish" : solved ? "last" : "layer";
-    }
-    if (model.kind === "clock")
-      stage = model.states[index].hours.every((v) => v % 12 === 0)
-        ? "finish"
-        : model.states[index].flipped
-          ? "secondSide"
-          : "firstSide";
+    const stage = cubeStage(model, model.turns.length - moves.length + i, reduction);
     if (stage === "finish" && i !== moves.length) continue;
     // A later algorithm can temporarily break a completed layer.
     if (!markers.length || order.indexOf(stage) > order.indexOf(markers.at(-1)!.stage))

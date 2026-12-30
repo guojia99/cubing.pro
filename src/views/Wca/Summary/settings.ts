@@ -1,7 +1,7 @@
 export const chapterKeys = [
   "radar", "averageRadar", "gains", "averageGains", "history", "averageHistory",
   "singlePB", "averagePB", "singleRecord", "averageRecord", "singleNearPB", "averageNearPB",
-  "consistency", "placements", "podiums", "rate", "favorites", "calendar", "highlights", "map", "peers",
+  "consistency", "placements", "podiums", "bestRanks", "rate", "favorites", "calendar", "highlights", "map", "peers",
 ] as const;
 export type Chapter = (typeof chapterKeys)[number];
 export const modules = [...chapterKeys, "timeline"] as const;

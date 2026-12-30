@@ -128,6 +128,8 @@
 .recap-table :is(td, th) { border-top: var(--recap-edge); padding: 8px 5px; text-align: right; }
 .recap-table :is(td, th):first-child { text-align: left; }
 .recap-card p.recap-highlight { margin-top: 14px; color: var(--recap-accent, #486477); font-size: 14px; line-height: 1.55; font-weight: 600; }
+.recap-bestRanks .recap-figure { margin-block: auto; padding-top: 20px; }
+.recap-bestRanks p.recap-highlight { text-align: center; text-wrap: balance; font-size: 13px; font-weight: 500; color: var(--muted-foreground); }
 .recap-highlight .recap-event-name + .recap-event-name { margin-left: 10px; }
 .recap-calendar-stats:not(:empty) { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; }
 .recap-radar { container-type: inline-size; }

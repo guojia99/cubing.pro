@@ -45,10 +45,9 @@ export function orientations(n: number) {
   return views;
 }
 
-export function usable(n: number, faces: Face[]) {
-  if (!faces.length || faces[0].quality < 0.56 || faces[0].edge != null || faces.length > 3) return false;
+export function validGrids(n: number, faces: Face[]) {
+  if (!faces.length || faces[0].edge != null || faces.length > 3) return false;
   const edges = new Set<number>();
-  let seen = 0;
   for (const [i, f] of faces.entries()) {
     if (f.cells.length !== n * n) return false;
     if (i) {
@@ -56,8 +55,14 @@ export function usable(n: number, faces: Face[]) {
         return false;
       edges.add(f.edge % 2);
     }
-    for (const c of f.cells) if (c >= 0) seen++;
   }
+  return true;
+}
+
+export function usable(n: number, faces: Face[]) {
+  if (!validGrids(n, faces) || faces[0].quality < 0.56) return false;
+  let seen = 0;
+  for (const f of faces) for (const c of f.cells) if (c >= 0) seen++;
   return seen >= Math.ceil(n * n * 0.65);
 }
 
@@ -103,8 +108,10 @@ const net = [
   { label: "D", side: 4, col: 2, row: 3, up: 3 },
 ];
 export function unfolded(model: Cube, index: number) {
-  const n = model.size,
-    state = facelets(model, index);
+  return unfoldState(model.size, facelets(model, index));
+}
+
+export function unfoldState(n: number, state: number[]) {
   return net.map((face) => {
     const view = orientations(n).find(
       (p) => Math.floor(p.grids[0][0] / (n * n)) === face.side && p.down[Math.abs(face.up) - 1] === -Math.sign(face.up),

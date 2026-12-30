@@ -1,4 +1,4 @@
-import { DirectionalLight, HemisphereLight, PerspectiveCamera, PointLight, Scene, WebGLRenderer } from "three";
+import { DirectionalLight, HemisphereLight, PerspectiveCamera, PointLight, type Quaternion, Scene, WebGLRenderer } from "three";
 import type { Context } from "./draw";
 import { puzzleModel, type Puzzle } from "./puzzleModel";
 import { drawShadow } from "./puzzle3d";
@@ -28,7 +28,7 @@ export function createPuzzleRenderer(onAvailability?: (available: boolean) => vo
   strip.position.set(1, -2.55, 4.25);
   scene.add(new HemisphereLight(0xfffcfa, 0xf5f2f0, 1.09), key, fill, rim, strip);
   let active: Puzzle | undefined, model: ReturnType<typeof puzzleModel> | undefined;
-  function draw(c: Context, puzzle: Puzzle, x: number, y: number, scale: number, progress: number, seconds: number) {
+  function draw(c: Context, puzzle: Puzzle, x: number, y: number, scale: number, progress: number, seconds: number, cubeView?: Quaternion) {
     if (renderer.getContext().isContextLost()) return false;
     if (!model || puzzle !== active) {
       if (model) { scene.remove(model.group); model.dispose(); }
@@ -41,7 +41,8 @@ export function createPuzzleRenderer(onAvailability?: (available: boolean) => vo
     // the wall clock, so reflected highlights move with the exported puzzle.
     const orbit = Math.sin(seconds * Math.PI / 3);
     const view = model.group;
-    if (puzzle.kind === "cube" && cubeRotation) view.rotation.set(...cubeRotation, "ZXY");
+    if (puzzle.kind === "cube" && cubeView) view.quaternion.copy(cubeView);
+    else if (puzzle.kind === "cube" && cubeRotation) view.rotation.set(...cubeRotation, "ZXY");
     else if (puzzle.kind === "clock") view.rotation.set(0.17 + 0.04 * orbit, -0.27 + 0.15 * orbit, -0.115 + 0.04 * orbit, "ZXY");
     else if (puzzle.kind === "pyram") {
       view.rotation.set(0.22 + 0.04 * orbit, -0.90 + 0.135 * orbit, -0.075 + 0.025 * orbit, "ZXY");

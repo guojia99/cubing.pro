@@ -66,7 +66,7 @@ function measure(
     longest,
     meanGap: gaps.length ? gaps.reduce((sum, gap) => sum + gap.duration, 0) / gaps.length : undefined,
     peak,
-    rotations: auto ? null : entries.length - turns.length,
+    rotations: auto && entries.length === turns.length ? null : entries.length - turns.length,
     tps: duration > epsilon && turns.length ? turns.length / duration : null,
   };
 }

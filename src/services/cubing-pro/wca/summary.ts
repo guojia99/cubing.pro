@@ -12,6 +12,9 @@ type SummaryBucket = {
   pbs: number; single_pbs: number; average_pbs: number;
 };
 export type SummaryGain = { event_id: string; from_first: boolean; before: number; best: number; percent: number };
+export type SummaryRank = {
+  scope: string; rank: number; event_id: string; kind: "single" | "average"; best: number; month: string;
+};
 type SummaryRecord = { event_id: string; before: number; best: number; start: string; end: string; days: number };
 type SummaryPoint = { meet_id: string; date: string; best: number };
 export type SummaryEvent = {
@@ -42,6 +45,7 @@ export type SummaryPeriod = {
   near_pbs: { event_id: string; kind: "single" | "average"; meet_id: string; before: number; best: number; gap: number }[];
   consistency: { event_id: string; rounds: number; near_best: number; best: number; median: number; percent: number }[];
   placements: { event_id: string; meet_id: string; place: number; finals: number; podiums: number }[]; top_ten: number;
+  best_ranks?: SummaryRank[];
   most_pbs: Meet; most_solved: Meet; most_events: Meet;
   repeat_peers: number; peer_count: number; new_peers: number; returning_peers: number;
   peers: { wca_id: string; name: string; competitions: number; meet_ids: string[] }[];
@@ -72,6 +76,12 @@ export async function getPlayerSummary(id: string, year: number, signal: AbortSi
   }
   report.periods = report.periods.filter(validPeriod);
   for (const period of report.periods) {
+    // Older reports and snapshots without monthly rankings still have a usable recap.
+    period.best_ranks = Array.isArray(period.best_ranks) ? period.best_ranks.filter((r) =>
+      Number.isInteger(r?.rank) && r.rank > 0 && Number.isInteger(r.best) && r.best > 0 &&
+      typeof r.scope === "string" && r.scope && typeof r.event_id === "string" && r.event_id &&
+      (r.kind === "single" || r.kind === "average") && typeof r.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(r.month) &&
+      +r.month.slice(0, 4) >= period.start_year && +r.month.slice(0, 4) <= year).slice(0, 3) : [];
     if (period.peers?.length) period.peers = period.peers.filter((peer) => !isRestrictedPlayer(peer.wca_id));
   }
   return report;

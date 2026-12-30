@@ -4,7 +4,7 @@ import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { formatRankingResult } from "../CustomRanking/ranking";
 import type { Story } from "./charts";
 import { palettes, type Theme } from "./themes";
-import { clamp, dot, ease, eventText, drawingTheme, chartFont, setTheme, palette, muted, text, type Context } from "./draw";
+import { clamp, compactEventLabel, dot, ease, eventText, drawingTheme, chartFont, setTheme, palette, muted, text, type Context } from "./draw";
 import { isMulti } from "./opening";
 import { scores, type ResultKind } from "./results";
 
@@ -70,16 +70,6 @@ function marker(c: Context, x: number, y: number, color: string) {
   } else {
     dot(c, x, y, 3.8, palette(c).card); dot(c, x, y, 3, finish);
   }
-}
-
-const shortNames: Record<string, string> = {
-  "333oh": "OH", "333fm": "FMC", "333bf": "3BLD", "444bf": "4BLD", "555bf": "5BLD", "333ft": "Feet",
-};
-
-function axisName(c: Context, { id, name }: ReturnType<typeof radarAxes>[number], width: number) {
-  c.font = `650 16px ${chartFont(c, 16)}`;
-  if (c.measureText(name).width <= width) return name;
-  return /^([2-7])\1\1$/.test(id) ? `${id[0]}×${id[0]}` : shortNames[id] ?? name;
 }
 
 export function drawRadar(c: Context, story: Story, progress: number, showScores = false, kind: ResultKind = "single", seek = -1, selected?: RadarSeries) {
@@ -187,12 +177,12 @@ export function drawRadar(c: Context, story: Story, progress: number, showScores
     if (showScores) {
       const left = side < 0 ? 4 : 350, dense = n > 16;
       const size = dense ? 12 : n > 12 ? 14 : 16;
-      eventText(c, v.id, axisName(c, v, 42), left, ty - (dense ? 6 : 7), 59, size);
+      eventText(c, v.id, compactEventLabel(c, v.id, v.name, 42), left, ty - (dense ? 6 : 7), 59, size);
       text(c, best.value, left + 126, ty - (dense ? 6 : 7), size, bestColor, 700, "right", 64);
       text(c, `${first.value} → ${frames[shown]?.value ?? "—"}`, left, ty + (dense ? 6 : 8), size - (dense ? 2 : 3), muted, 550, "left", 126);
     } else {
       const result = selected === "first" ? first : selected === "last" ? frames[shown] : best;
-      eventText(c, v.id, axisName(c, v, 63), tx, ty - 9, 86, 18, true);
+      eventText(c, v.id, compactEventLabel(c, v.id, v.name, 63), tx, ty - 9, 86, 18, true);
       text(c, result?.value ?? "—", tx, ty + 11, 17, colors[selected ?? "best"], 650, "center", 86);
     }
   }

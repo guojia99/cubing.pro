@@ -5,11 +5,25 @@ import { barMark, blocky, box, centeredMark, dot, drawingTheme, eventIcon, palet
 import { drawIllustration, panel, wordmark } from "./illustration";
 import { cityName, drawMap } from "./map";
 import { drawQR } from "./qr";
+import { drawBestRanks, rankDescription } from "./ranks";
 import { storyTitle } from "./story";
 
+export type Achievement = "podiums" | "bestRanks" | "rate";
+
+export function achievementOptions({ p, settings }: Story) {
+  const options: Achievement[] = [];
+  if (p.podiums > 0) options.push("podiums");
+  if (p.best_ranks?.length && !settings?.hidden.includes("bestRanks")) options.push("bestRanks");
+  if (p.attempts || !options.length) options.push("rate");
+  return options;
+}
+
 // Each tile must still read on its own after a social app crops the edges.
-export function gridStats({ p, label, locale }: Story) {
-  const achievement = p.podiums > 0 ? ["podiums", p.podiums] as const
+export function gridStats(story: Story, choice?: Achievement) {
+  const { p, label, locale } = story, options = achievementOptions(story);
+  const key = choice && options.includes(choice) ? choice : options[0];
+  const achievement = key === "podiums" ? [key, p.podiums] as const
+    : key === "bestRanks" ? [key, rankDescription(story)] as const
     : ["rate", p.attempts ? `${p.success_rate.toFixed(1)}%` : "—"] as const;
   const entries = [
     ["competitions", p.competitions], ["events", p.event_count], ["pbs", p.pbs],
@@ -162,15 +176,21 @@ function miniature(c: Context, s: Story, key: Metric) {
   }
 }
 
-export function gridTile(s: Story, index: number, canvas: HTMLCanvasElement) {
+export function gridTile(s: Story, index: number, canvas: HTMLCanvasElement, choice?: Achievement) {
   canvas.width = canvas.height = 1080;
   const c = canvas.getContext("2d", { alpha: false })!;
   c.scale(2.5, 2.5); setTheme(c, s.theme);
-  const t = palette(c), stat = gridStats(s)[index];
+  const t = palette(c), stat = gridStats(s, choice)[index];
   wash(c, 432, 432); panel(c, 16, 16, 400, 400);
   if (stat) {
     wordmark(c, 37, 38);
     text(c, `${s.range}   /   0${index + 1}`, 392, 49, 15, t.muted, 600, "right", 178);
+    text(c, `${s.name}   ·   ${s.report.wca_id}`, 216, 382, 16, t.muted, 550, "center", 336);
+    if (stat.key === "bestRanks") {
+      text(c, stat.name, 216, 97, 35, t.ink, 650, "center", 326);
+      c.save(); c.translate(30, 137); c.scale(0.775, 0.775); drawBestRanks(c, s, 1); c.restore();
+      return;
+    }
     const ring = stat.key === "events" && s.p.events.length > 4;
     const map = stat.key === "cities" && s.map.points.length > 0;
     const sticker = s.theme === "doodle" && index % 2 === 0 && s.art?.stickers;
@@ -183,7 +203,6 @@ export function gridTile(s: Story, index: number, canvas: HTMLCanvasElement) {
       index % 2 ? t.primary : t.ink, ring ? 136 : sticker ? 204 : 324);
     text(c, stat.name, 216, ring ? 246 : map ? 155 : 182, map ? 31 : 35, t.ink, 650, "center", ring ? 169 : 316);
     miniature(c, s, stat.key);
-    text(c, `${s.name}   ·   ${s.report.wca_id}`, 216, 382, 16, t.muted, 550, "center", 336);
   } else {
     text(c, `${s.range}   ${storyTitle(s)}`, 216, 59, 27, t.primary, 700, "center", 341);
     text(c, s.name, 216, 115, 50, t.ink, 700, "center", 329);

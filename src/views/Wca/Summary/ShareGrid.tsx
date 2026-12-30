@@ -1,9 +1,9 @@
-import { Alert, Button, Modal, Spin } from "antd";
-import { useEffect, useState } from "react";
+import { Alert, Button, Modal, Select, Spin } from "antd";
+import { useEffect, useRef, useState } from "react";
 import { LuGrid3X3 } from "react-icons/lu";
 import type { Story } from "./charts";
 import { save } from "./export";
-import { gridTile } from "./grid";
+import { achievementOptions, gridStats, gridTile, type Achievement } from "./grid";
 
 export function ShareGrid({ story, disabled }: { story: Story; disabled: boolean }) {
   const [open, setOpen] = useState(false);
@@ -17,9 +17,21 @@ type Tile = { blob: Blob; url: string; name: string };
 function GridDialog({ story, close }: { story: Story; close: () => void }) {
   const { label, p, report, theme, range } = story;
   const filename = `CubingPro-${report.wca_id}-${p.career ? "career-" : ""}${range.replace("–", "-")}-${theme}`;
+  const options = achievementOptions(story);
+  const [selection, setSelection] = useState<Achievement>(options[0]);
+  const choice = options.includes(selection) ? selection : options[0];
+  const stats = gridStats(story, choice);
+  const cache = useRef(new Map<number | Achievement, Tile>());
   const [tiles, setTiles] = useState<Tile[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false), [packing, setPacking] = useState(false);
+  useEffect(() => {
+    const images = cache.current;
+    return () => {
+      images.forEach(({ url }) => URL.revokeObjectURL(url));
+      images.clear();
+    };
+  }, [story, filename]);
   useEffect(() => {
     let active = true;
     const images: Tile[] = [];
@@ -29,18 +41,23 @@ function GridDialog({ story, close }: { story: Story; close: () => void }) {
       // Encode sequentially to limit peak memory on phones. The thumbnails and
       // both download methods use the exact same PNGs in row-major order.
       for (let i = 0; i < 9; i++) {
-        gridTile(story, i, canvas);
+        const key = i === 7 ? choice : i;
+        const cached = cache.current.get(key);
+        if (cached) { images.push(cached); continue; }
+        gridTile(story, i, canvas, choice);
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
         if (!active) return;
         if (!blob) throw new Error("PNG encoding failed");
-        images.push({ blob, url: URL.createObjectURL(blob), name: `0${i + 1}-${filename}.png` });
+        const tile = { blob, url: URL.createObjectURL(blob), name: `0${i + 1}-${filename}.png` };
+        cache.current.set(key, tile);
+        images.push(tile);
       }
       canvas.width = canvas.height = 0;
       setTiles(images);
     };
     void render().catch(() => { if (active) setError(true); });
-    return () => { active = false; images.forEach(({ url }) => URL.revokeObjectURL(url)); };
-  }, [story, filename]);
+    return () => { active = false; };
+  }, [story, filename, choice]);
   const saveAll = async () => {
     // Chromium can drop the last files in a burst after another download.
     setSaving(true);
@@ -64,13 +81,20 @@ function GridDialog({ story, close }: { story: Story; close: () => void }) {
     <Button disabled={!tiles.length || saving} loading={packing} onClick={zip}>{label("gridZip")}</Button>
     <Button type="primary" disabled={!tiles.length || packing} loading={saving} onClick={saveAll}>{label("gridSave")}</Button>
   </>}>
+    {options.length > 1 && <div className="recap-share-choice">
+      <span>{label("gridEighth")}</span>
+      <Select aria-label={label("gridEighth")} value={choice} onChange={setSelection} disabled={saving || packing}
+        options={options.map(value => ({ value, label: label(value) }))} />
+    </div>}
     {error && <Alert type="error" title={label("exportError")} />}
-    {!tiles.length && !error && <Spin />}
-    <div className="recap-share-grid">{tiles.map(({ url, name }, i) => <a key={name} href={url} download={name}>
-      {/* Native blob URLs support long-press saving in mobile browsers. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={`${label("grid")} 0${i + 1}`} width={1080} height={1080} />
-    </a>)}</div>
+    <div className="recap-share-grid">
+      {!tiles.length && !error && <Spin />}
+      {tiles.map(({ url, name }, i) => <a key={name} href={url} download={name}>
+        {/* Native blob URLs support long-press saving in mobile browsers. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={`${label("grid")} 0${i + 1} · ${stats[i] ? `${stats[i].name} ${stats[i].value}` : story.name}`} width={1080} height={1080} />
+      </a>)}
+    </div>
     <p>{label("gridNote")}</p>
   </Modal>;
 }

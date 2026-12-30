@@ -871,6 +871,66 @@ test("the share grid draws the trend, event glyphs, map, medals and three most f
   assert.doesNotMatch(tiles[8].join(" "), /Hidden Player|Fourth/);
 });
 
+test("best ranks appear in the recap and tile 8, can switch to rate for export, and respect recap settings", async (t) => {
+  const { page, report } = await setup(t, undefined, 390, { ...recapPeriod(), best_ranks: [
+    { scope: "NR", rank: 0, event_id: "333", kind: "single", best: 1000, month: "2025-01" },
+    { scope: "NR", rank: 24, event_id: "333", kind: "single", best: 1000, month: "2025-01" },
+    { scope: "ASR", rank: 63, event_id: "333fm", kind: "average", best: 2500, month: "2025-02" },
+    { scope: "WR", rank: 123456, event_id: "333mbf", kind: "single", best: 960162501, month: "2025-05" },
+  ] });
+  await page.goto(`${entry}?id=${other}&year=2025`);
+  await report(other);
+  const card = page.locator(".recap-bestRanks");
+  assert.equal(await card.locator(".recap-feature").count(), 0);
+  assert.match(await card.locator("canvas").getAttribute("aria-label"),
+    /NR #24.*单次 10.00.*2025-01.*ASR #63.*平均 25.00.*2025-02.*WR #123,456.*多盲 单次 4\/5 27:05.*2025-05/);
+  await page.evaluate(() => {
+    window.tileText = [];
+    window.rankMarks = {};
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
+      if (this.canvas.width === 1080 && this.canvas.height === 1080) {
+        window.tileText.push(value);
+        if (["NR", "ASR", "WR", "#24", "#63", "#123,456"].includes(value)) {
+          const m = this.measureText(value), transform = this.getTransform();
+          const { x, y } = transform.transformPoint({ x: args[0], y: args[1] + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2 });
+          window.rankMarks[value] = { x, y, half: m.width * transform.a / 2 };
+        }
+      }
+      return draw.call(this, value, ...args);
+    };
+  });
+  const open = page.getByRole("button", { name: "朋友圈九宫格", exact: true });
+  await open.click();
+  const grid = page.locator(".recap-share"), images = grid.locator("img");
+  await images.nth(8).waitFor();
+  assert.match(await page.evaluate(() => window.tileText.join(" ")), /最佳排名.*NR #24.*ASR #63.*WR #123,456.*多盲 · 单次 4\/5 27:05/);
+  const marks = await page.evaluate(() => window.rankMarks);
+  const places = [marks["#24"], marks["#63"], marks["#123,456"]];
+  assert.deepEqual(places.map(p => p.x), [marks.NR.x, marks.ASR.x, marks.WR.x]);
+  assert.ok(places.every((p, i) => Math.abs(p.y - places[0].y) < 1 && (!i || places[i - 1].x + places[i - 1].half < p.x - p.half)));
+  const urls = () => images.evaluateAll(nodes => nodes.map(img => img.src));
+  const ranked = await urls();
+  await grid.getByRole("combobox", { name: "第 8 张" }).click();
+  await page.locator(".ant-select-item-option-content").getByText("复原成功率", { exact: true }).click();
+  await grid.getByRole("img", { name: /08 · 复原成功率 100.0%/ }).waitFor();
+  const rate = await urls();
+  assert.deepEqual(rate.map((url, i) => url !== ranked[i] ? i : null).filter(i => i !== null), [7]);
+  assert.match(await page.evaluate(() => window.tileText.join(" ")), /100.0% 复原成功率/);
+  const [archive] = await Promise.all([page.waitForEvent("download"), grid.getByRole("button", { name: "打包下载 ZIP" }).click()]);
+  const files = unzipSync(await readFile(await archive.path()));
+  const [single] = await Promise.all([page.waitForEvent("download"), images.nth(7).click()]);
+  assert.ok((await readFile(await single.path())).equals(files[single.suggestedFilename()]));
+  await grid.locator(".ant-modal-close").click();
+  await page.getByRole("button", { name: "总结设置" }).click();
+  await page.getByRole("checkbox", { name: "最佳排名" }).uncheck();
+  await page.getByRole("button", { name: /应\s*用/ }).click();
+  await card.waitFor({ state: "detached" });
+  await open.click();
+  await grid.getByRole("img", { name: /08 · 复原成功率/ }).waitFor();
+  assert.equal(await grid.getByRole("combobox").count(), 0);
+});
+
 test("the share grid downloads nine ordered square PNGs, individually or together, and replaces the QR when hidden", async (t) => {
   const { page, report } = await setup(t, undefined, 390, recapPeriod());
   await page.goto(`${entry}?id=${other}&year=2025&theme=doodle`);

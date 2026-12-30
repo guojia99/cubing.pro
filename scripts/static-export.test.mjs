@@ -97,6 +97,20 @@ test("prepare removes stale manifest, preserves backup, and restore recovers the
   assertRestored(root);
 });
 
+test("post excludes private hand weights without touching the runtime or the local model", (t) => {
+  const root = fixture(t);
+  writeManifest(root);
+  for (const route of routes) writeRoute(root, route);
+  const base = "vendor/mediapipe/1.5.0/";
+  write(root, `public/${base}hand_landmarker.task`, "local");
+  write(root, `dist/${base}hand_landmarker.task`, "local");
+  write(root, `dist/${base}vision_bundle.js`, "runtime");
+  assertSuccess(run(root, "post-static-export.mjs"));
+  assert.equal(existsSync(path.join(root, `dist/${base}hand_landmarker.task`)), false);
+  assert.equal(existsSync(path.join(root, `public/${base}hand_landmarker.task`)), true);
+  assert.equal(existsSync(path.join(root, `dist/${base}vision_bundle.js`)), true);
+});
+
 test("post verifies every manifest route including LS1 before writing nginx fallback rules", (t) => {
   const root = fixture(t);
   writeManifest(root);

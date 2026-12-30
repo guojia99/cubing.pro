@@ -8,6 +8,7 @@ import { drawCalendar, drawConsistency, drawGains, drawHistory, drawHighlights, 
 import { gainBaseline, gainRows, nearRows, recordFor, resultKind, scores } from "./results";
 import { drawPeers, peerStats } from "./peers";
 import { drawRadar, hasRadar } from "./radar";
+import { drawBestRanks } from "./ranks";
 import { blue, box, clamp, dot, ease, chartFont, palette, setTheme, ink, muted, text, wash, type Context } from "./draw";
 import { elapsedLabel, milestones } from "./milestones";
 import { chapterTime, modules, speedFor, type Chapter, type RecapModule, type Scene } from "./settings";
@@ -35,7 +36,7 @@ export function availableModules({ p, radar, averageRadar, history, averageHisto
     singleRecord: !!p.longest_single, averageRecord: !!p.longest_average,
     singleNearPB: p.near_pbs.some((v) => v.kind === "single"), averageNearPB: p.near_pbs.some((v) => v.kind === "average"),
     consistency: !!p.consistency.length, placements: !!p.placements.length, podiums: !!p.podiums,
-    rate: !!p.attempts, favorites: !!p.events?.length, calendar: true,
+    bestRanks: !!p.best_ranks?.length, rate: !!p.attempts, favorites: !!p.events?.length, calendar: true,
     highlights: p.competitions > 1 && !!(p.most_solved && p.most_events && p.most_pbs),
     map: !!p.city_count, peers: !!p.peers?.length, timeline: true,
   };
@@ -89,6 +90,7 @@ export function highlight(story: Story, chapter: Chapter) {
     return gainBaseline(gains) === "mixedFirst" ? label("firstNote") : "";
   }
   if (chapter === "consistency") return label("consistencyNote");
+  if (chapter === "bestRanks") return label("ranksNote");
   if (chapter === "singleNearPB" || chapter === "averageNearPB") return label("nearNote");
   if ((chapter === "singlePB" || (!p.single_pbs && chapter === "averagePB")) && p.pb_streak) {
     return `${label("pbRun", p.pb_streak)}  ·  ${p.pb_streak_start}${p.pb_streak_end !== p.pb_streak_start ? ` – ${p.pb_streak_end}` : ""}`;
@@ -106,7 +108,7 @@ export function highlight(story: Story, chapter: Chapter) {
   return "";
 }
 
-export function chapterInfo(story: Story, chapter: Chapter) {
+export function chapterInfo(story: Story, chapter: Chapter): { feature: string; n: number; detail: string; fixed?: string } {
   const { p, label } = story;
   const unit = label(p.years === 1 ? "monthly" : "yearly");
   const info = (feature: SummaryLabel, n: number, detail: string) => ({ feature: label(feature), n, detail });
@@ -131,6 +133,10 @@ export function chapterInfo(story: Story, chapter: Chapter) {
     case "consistency": return info("eligibleEvents", p.consistency.length, label("consistency"));
     case "singleNearPB": case "averageNearPB": return info(chapter, nearRows(p, chapter).length, "");
     case "placements": return info("placedEvents", p.placements.length, `${label("finals")} ${p.finals}${p.top_ten ? `  ·  TOP 10 × ${p.top_ten}` : ""}`);
+    case "bestRanks": {
+      const { scope, rank } = p.best_ranks![0];
+      return { feature: scope, n: rank, detail: label(chapter), fixed: `#${rank.toLocaleString(story.locale)}` };
+    }
     case "singleRecord": case "averageRecord": return info(chapter, recordFor(p, chapter).days, label("days"));
     case "highlights": return info("meetSolved", p.most_solved.solved, label("highlights"));
     case "podiums": return info("podiums", p.podiums, `${label("finals")} ${p.finals}`);
@@ -159,6 +165,7 @@ export function drawChapter(c: Context, story: Story, chapter: Chapter, progress
     case "consistency": drawConsistency(c, story, progress); break;
     case "singleNearPB": case "averageNearPB": drawNearPBs(c, story, progress, chapter); break;
     case "placements": drawPlacements(c, story, progress); break;
+    case "bestRanks": drawBestRanks(c, story, progress); break;
     case "singleRecord": case "averageRecord": drawRecords(c, story, progress, chapter); break;
     case "highlights": drawHighlights(c, story, progress); break;
     case "peers": drawPeers(c, story, progress, time); break;
@@ -272,8 +279,11 @@ export function poster(s: Story) {
     c.save(); c.translate(0, y);
     panel(c, 20, 0, 500, height);
     const { n, feature, detail } = chapterInfo(s, chapter);
-    text(c, `${feature}   ${count(n, 1)}`, 39, 30, 21, ink, 700, "left", 221);
-    text(c, detail, 499, 30, 14, muted, 550, "right", 225);
+    if (chapter === "bestRanks") text(c, detail, 270, 30, 22, ink, 700, "center", 452);
+    else {
+      text(c, `${feature}   ${count(n, 1)}`, 39, 30, 21, ink, 700, "left", 221);
+      text(c, detail, 499, 30, 14, muted, 550, "right", 225);
+    }
     if (line) text(c, line, 270, 334, 16, blue, 600, "center", 456);
     c.translate(30, 51); drawChapter(c, s, chapter, 1, 2.5); c.restore();
     y += height + gap;
@@ -351,8 +361,8 @@ function closingScene(c: Context, s: Story, t: number, wide: boolean) {
 }
 
 function chapterScene(c: Context, s: Story, chapter: Chapter, index: number, t: number, wide: boolean) {
-  const { n, feature, detail } = chapterInfo(s, chapter);
-  const number = count(n, (t - 0.24) / 1.8), line = highlight(s, chapter);
+  const { n, feature, detail, fixed } = chapterInfo(s, chapter);
+  const number = fixed ?? count(n, (t - 0.24) / 1.8), line = highlight(s, chapter);
   const progress = clamp((t - 0.36) / (chapter === "map" || chapter === "peers" ? 2.86 : 2.12));
   text(c, s.name, 32, wide ? 114 : 131, 24, ink, 700, "left", wide ? 214 : 320);
   text(c, s.report.wca_id, 33, wide ? 149 : 166, 16, muted, 550);

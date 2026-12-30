@@ -67,6 +67,19 @@ export function eventIcon(c: Context, id: string, x: number, y: number, size: nu
   else text(c, id, x, y, size * 0.55, color, 650, "center", size);
 }
 
+const shortNames: Record<string, string> = {
+  "333oh": "OH", "333fm": "FMC", "333bf": "3BLD", "444bf": "4BLD", "555bf": "5BLD", "333ft": "Feet",
+  "333mbf": "MBLD", "333mbo": "MBLD (old)",
+};
+
+// Keep the localized event name unless it would shrink the label below 16px.
+export function compactEventLabel(c: Context, id: string, name: string, width: number, suffix = "") {
+  c.font = `650 16px ${chartFont(c, 16)}`;
+  if (c.measureText(name + suffix).width <= width) return name + suffix;
+  const short = /^([2-7])\1\1$/.test(id) ? `${id[0]}×${id[0]}` : shortNames[id] ?? name;
+  return short + suffix;
+}
+
 export function eventText(c: Context, id: string, name: string, x: number, y: number, width: number, size = 16, center = false) {
   const glyph = eventGlyphs.get(id);
   const gap = 5, iconWidth = glyph ? size + gap : 0, limit = width - iconWidth;

@@ -29,7 +29,7 @@ function searchAsset(file: string) {
   return new URL(`${basePath}/two-solver/scrambler/${file}`, window.location.origin).href;
 }
 
-function loadSearch() {
+export function loadSearch() {
   if (!searchModule) {
     const url = searchAsset("search.js");
     searchModule = (import(/* webpackIgnore: true */ url) as Promise<SearchModule>).then((search) => {

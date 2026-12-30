@@ -11,6 +11,9 @@
 # testing
 /coverage
 
+# Optional local video analysis model, installed separately from the JS runtime.
+/public/vendor/mediapipe/*/hand_landmarker.task
+
 # next.js
 /.next/
 /.static-export-algs.json

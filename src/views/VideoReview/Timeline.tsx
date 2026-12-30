@@ -11,9 +11,10 @@ type Props = {
   tr: Translate;
   time: number;
   range: Range;
+  pendingStart: boolean;
   duration: number;
   seek: (t: number) => void;
-  setRange: (range: Range) => void;
+  setRange: (range: Range, key: keyof Range) => void;
   resetRange: () => void;
   markers: Marker[];
   setMarkers: (markers: Marker[] | null) => void;
@@ -30,6 +31,7 @@ export function Timeline({
   tr,
   time,
   range,
+  pendingStart,
   duration,
   seek,
   setRange,
@@ -54,7 +56,8 @@ export function Timeline({
     const next = { ...range, [key]: Math.min(duration, Math.max(0, value)) };
     if (key === "inspection") next.start = Math.max(next.start, next.inspection);
     if (key === "start") next.inspection = Math.min(next.inspection, next.start);
-    if (next.start < next.end) setRange(next);
+    if (key === "end" && pendingStart && next.end <= next.start) next.start = next.inspection;
+    if (next.start < next.end) setRange(next, key);
   };
   function record(batch: boolean) {
     try {
@@ -84,37 +87,44 @@ export function Timeline({
         <button onClick={resetRange}>{tr("重估区间", "Estimate timing")}</button>
       </div>
       <div className={s.times}>
-        {(["inspection", "start", "end"] as const).map((key, i) => (
-          <div key={key}>
-            <label>
-              {[tr("观察起点", "Inspection"), tr("计时开始", "Start"), tr("计时结束", "Stop")][i]}
-              <input
-                type="number"
-                step="0.01"
-                min={0}
-                max={duration}
-                key={range[key]}
-                defaultValue={range[key].toFixed(3)}
-                onBlur={(e) => {
-                  const v = e.target.valueAsNumber;
-                  if (Number.isFinite(v)) pin(key, v);
-                  e.target.value = range[key].toFixed(3);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-              />
-            </label>
-            <button onClick={() => pin(key, time)} disabled={key === "end" ? time <= range.start : time >= range.end}>
-              {tr("取当前帧", "Set here")}
-            </button>
-          </div>
-        ))}
+        {(["inspection", "start", "end"] as const).map((key, i) => {
+          const value = key === "start" && pendingStart ? "" : range[key].toFixed(3);
+          return (
+            <div key={key}>
+              <label>
+                {[tr("观察起点", "Inspection"), tr("计时开始", "Start"), tr("计时结束", "Stop")][i]}
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  max={duration}
+                  key={value}
+                  defaultValue={value}
+                  placeholder={!value ? tr("待确认", "Unconfirmed") : undefined}
+                  onBlur={(e) => {
+                    const v = e.target.valueAsNumber;
+                    if (Number.isFinite(v)) pin(key, v);
+                    e.target.value = value;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                />
+              </label>
+              <button
+                onClick={() => pin(key, time)}
+                disabled={key === "end" ? time <= (pendingStart ? range.inspection : range.start) : time >= range.end}
+              >
+                {tr("取当前帧", "Set here")}
+              </button>
+            </div>
+          );
+        })}
       </div>
       <small>
         {tr(
-          "单位为秒。观察起点到计时开始用于比对打乱。两者相同时取其后最多 15 秒。",
-          "Times in seconds. Matching uses inspection through start, or up to 15 seconds when equal.",
+          "单位为秒。观察起点到计时开始用于比对打乱。两者相同时最多取 15 秒，六、七阶取 20 秒。",
+          "Times in seconds. Matching uses inspection through start. When equal, it uses up to 15 seconds (20 for 6×6 and 7×7).",
         )}
       </small>
       <div className={s.row}>
@@ -170,7 +180,7 @@ export function Timeline({
           onChange={(e) => setMove(e.target.value)}
           placeholder={
             confirmed
-              ? tr("单步转动", "One move") + ` · ${event === "sq1" ? "(1,0)" : event === "minx" ? "R++" : "R'"}`
+              ? tr("单步转动", "One move") + " · R'"
               : tr("确认打乱后可录入转动", "Confirm a scramble to record moves")
           }
         />

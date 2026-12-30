@@ -1,8 +1,11 @@
 import { prepareCube, type Cube } from "../Wca/Summary/cube";
 import { agrees, calibrate, facelets, orientations, usable, type Pose } from "./pose";
-import { clockViews, readableClock } from "./clockVision";
+import { firstLayerTurn } from "./turnStart";
 import { motionBounds, placement } from "./solveMotion";
+import { absoluteTurn, corroborateTurn, turnTable, type Turn } from "./turnEvidence";
+export { turnTable } from "./turnEvidence";
 import { handDirection } from "./motion";
+import { cubeLayout } from "./cubeLayout";
 export { facelets } from "./pose";
 import { normalizeTurns } from "../Wca/Summary/specialPuzzles";
 import type { Observation } from "./vision";
@@ -10,39 +13,38 @@ import type { RateCheck } from "./frameRate";
 
 import type { Candidate } from "@/services/cubing-pro/wca/scrambles";
 export type { Candidate };
-export type Match = { candidate: Candidate; consistent: boolean; frames: number; bestTime?: number; partial?: boolean };
+export type Match = { candidate: Candidate; consistent: boolean; frames: number; bestTime?: number; partial?: boolean; exact?: boolean; confidence?: number };
 type Inspection = Match & { inspection: number; start: number; next?: number };
 export type TimedMove = { time: number; move: string };
 export type Range = { inspection: number; start: number; end: number };
-export const cubeSize = (event: string) => (/^([2-7])\1\1/.test(event) ? Number(event[0]) : 0);
+export const events = ["222", "333", "444", "555", "666", "777", "333oh", "333bf", "444bf", "555bf"];
+export const cubeSize = (event: string) => events.includes(event) ? Number(event[0]) : 0;
+export const scanMode = cubeSize;
 
-export const scanMode = (event: string) => (event === "clock" ? "clock" : cubeSize(event));
-
-const inspectionWindow = (n: number | "clock") => (n !== "clock" && n >= 6 ? 20 : 15);
-export function inspectionEnd(n: number | "clock", range: Range) {
+const inspectionWindow = (n: number) => (n >= 6 ? 20 : 15);
+export function inspectionEnd(n: number, range: Range) {
   if (range.start > range.inspection) return range.start;
   // Include setting the puzzle down after a long introduction/inspection.
   return Math.min(range.inspection + inspectionWindow(n), range.end);
 }
 
-function matchDials(moves: string) {
-  const views = clockViews(moves);
-  return (sample: Observation) =>
-    views.filter((view) => sample.dials!.every((v, k) => v === -1 || v === view[k])).length;
-}
 type Reading = { time: number; known: number; fits: Map<number, number>; partial?: boolean; weak?: boolean };
 
 // A projected side face can extend into the hand. In the absence of a full
 // match, compare just the measured grid against *all* poses and competitors.
 // This evidence is for suggesting a scramble only. It cannot calibrate a
 // pose or supply a single sticker to the turn tracker.
-function primaryReading(n: number, sample: Observation, states: (number[] | undefined)[]): Reading | undefined {
+function primaryView(n: number, sample: Observation) {
   const face = sample.faces[0];
   if (n < 3 || !face?.gridQuality || face.quality < 0.56) return;
-  const cells = face.cells;
-  const visible = cells.filter((c) => c >= 0);
+  const visible = face.cells.filter((c) => c >= 0);
   const minimum = Math.max(7, Math.ceil(n * n * 0.35));
   if (visible.length < minimum || new Set(visible).size < 3) return;
+  return { face, known: visible.length, minimum };
+}
+
+function primaryReading(n: number, time: number, view: NonNullable<ReturnType<typeof primaryView>>, states: (number[] | undefined)[]): Reading | undefined {
+  const { face: { cells }, known, minimum } = view;
   // A mismatch costs three votes in addition to the missing match. For
   // a 3x3 this requires exact agreement. Include ties within a single cube.
   let winner = -1,
@@ -51,7 +53,7 @@ function primaryReading(n: number, sample: Observation, states: (number[] | unde
   for (const [index, state] of states.entries()) {
     if (!state) continue;
     for (const { grids } of orientations(n)) {
-      let score = visible.length;
+      let score = known;
       for (let k = 0; k < cells.length; k++) {
         if (cells[k] >= 0 && cells[k] !== state[grids[0][k]]) score -= 4;
         if (score < minimum - 1) break;
@@ -64,7 +66,7 @@ function primaryReading(n: number, sample: Observation, states: (number[] | unde
     }
   }
   if (winner >= 0 && best - runnerUp >= 2)
-    return { time: sample.time, known: best, fits: new Map([[winner, 1]]), partial: true };
+    return { time, known: best, fits: new Map([[winner, 1]]), partial: true };
 }
 
 // Count exact calibrations. Symmetric views cannot calibrate a pose, but
@@ -136,8 +138,7 @@ function rankReadings(candidates: Candidate[], readings: Reading[]): Match[] {
   ];
 }
 
-function evidenceCount(n: number | "clock", sample: Observation) {
-  if (n === "clock") return readableClock(sample.dials) ? sample.dials.filter((v) => v >= 0).length : 0;
+function evidenceCount(n: number, sample: Observation) {
   if (!n || !usable(n, sample.faces)) return 0;
   // A partial single face can be a local patch. Check the number of visible
   // cells before comparing any of their colours to published scrambles.
@@ -146,14 +147,58 @@ function evidenceCount(n: number | "clock", sample: Observation) {
   return known.length >= Math.max(5, Math.ceil(n * n * 0.75)) && new Set(known).size >= 3 ? known.length : 0;
 }
 
+// Display-only comparison, independent of the strict voting used for confirmation.
+// Pick the clearest grid in each time bin: a burst at 120 fps should not have
+// more influence than the same view at 30 fps. Each frame can have a new pose.
+type View = { sample: Observation; known: number };
+function visualScores(n: number, views: View[], from: number, to: number, states: (number[] | undefined)[]) {
+  const bins = new Map<number, View>();
+  const span = Math.max(0.15, (to - from) / 80);
+  for (const view of views) {
+    const { sample, known } = view;
+    if (sample.time < from || sample.time > to) continue;
+    const bin = Math.floor((sample.time - from) / span), prev = bins.get(bin);
+    if (!prev || known * sample.faces[0].quality > prev.known * prev.sample.faces[0].quality) bins.set(bin, view);
+  }
+  if (!bins.size) return [];
+  const scores = states.map(() => 0);
+  let total = 0;
+  for (const { sample, known } of bins.values()) {
+    const cells = sample.faces.flatMap((face) => face.cells.flatMap((color, k) =>
+      color < 0 ? [] : [{ grid: (face.edge ?? -1) + 1, k, color }]));
+    const poses = orientations(n).map(({ grids }) => cells.map(({ grid, k }) => grids[grid][k]));
+    const weight = known * sample.faces[0].quality;
+    total += weight;
+    for (const [id, state] of states.entries()) {
+      if (!state) continue;
+      let errors = known;
+      for (const pose of poses) {
+        let wrong = 0;
+        for (let k = 0; k < known && wrong < errors; k++) if (state[pose[k]] !== cells[k].color) wrong++;
+        errors = Math.min(errors, wrong);
+        if (!errors) break;
+      }
+      // Penalize mismatches: even an unrelated state can match several cells
+      // when taking its best of 24 orientations.
+      scores[id] += weight * Math.max(0, 1 - 1.5 * errors / known);
+    }
+  }
+  return scores.map((sum) => sum / total * Math.min(1, bins.size / 3));
+}
+
+function unmasked(sample: Observation): Observation {
+  if (!sample.faces.some((f) => f.occluded?.length)) return sample;
+  return { ...sample, faces: sample.faces.map((f) => f.occluded?.length
+    ? { ...f, cells: f.cells.map((c, k) => f.occluded!.includes(k) ? -1 : c) } : f) };
+}
+
 // Compute the expensive pose comparisons once per video and round. Updating
 // the inspection bounds only selects the corresponding rows of evidence.
-export function indexScrambles(n: number | "clock", candidates: Candidate[], samples: Observation[]) {
+export function indexScrambles(n: number, candidates: Candidate[], samples: Observation[]) {
   const states: (number[] | undefined)[] = new Array(candidates.length).fill(undefined);
   const matchers = candidates.map(({ moves }, i) => {
-    if (!n || !samples.length || !moves.trim()) return;
+    if (!n || !moves.trim()) return;
     try {
-      if (n === "clock") return matchDials(moves);
       const state = facelets(prepareCube(n, normalizeTurns(moves)));
       states[i] = state;
       return (sample: Observation) => {
@@ -166,12 +211,15 @@ export function indexScrambles(n: number | "clock", candidates: Candidate[], sam
       return;
     }
   });
-  const allowPrimary = n !== "clock" && n >= 3 && states.filter(Boolean).length >= 2;
-  const readings: Reading[] = [];
+  const allowPrimary = n >= 3 && states.filter(Boolean).length >= 2;
+  const readings: Reading[] = [], views: View[] = [];
+  const ids = new Map(candidates.map((c, i) => [c, i]));
   if (matchers.length)
-    for (const sample of samples) {
+    for (const raw of samples) {
+      const sample = unmasked(raw);
       const known = evidenceCount(n, sample);
-      if (!known && (n === "clock" || n < 3 || !usable(n, sample.faces))) continue;
+      if (known) views.push({ sample, known });
+      if (!known && (n < 3 || !usable(n, sample.faces))) continue;
       const fits = new Map<number, number>();
       if (known)
         for (const [i, match] of matchers.entries()) {
@@ -180,35 +228,66 @@ export function indexScrambles(n: number | "clock", candidates: Candidate[], sam
         }
       if (fits.size)
         readings.push({ time: sample.time, known, fits, weak: n === 2 && known < 7 && !!sample.faces[0].gridQuality });
-      else if (allowPrimary) {
-        const supplement = primaryReading(n, sample, states);
+      else {
+        const primary = primaryView(n, sample);
+        if (!primary) continue;
+        // A masked high-order grid can still support a primary-face vote.
+        // Compare that same view for everyone, even the candidates with no votes.
+        if (!known) views.push({ sample: { ...sample, faces: [primary.face] }, known: primary.known });
+        if (!allowPrimary) continue;
+        const supplement = primaryReading(n, sample.time, primary, states);
         if (supplement) readings.push(supplement);
       }
     }
-  const rank = (from: number, to: number) =>
-    rankReadings(
+  const rank = (from: number, to: number, recovered?: number[]) => {
+    const ranked = rankReadings(
       candidates,
       readings.filter((s) => s.time >= from && s.time <= to),
     );
+    if (!n) return ranked;
+    if (!recovered) {
+      const scores = visualScores(n, views, from, to, states);
+      // A soft visual match is worth at most 60%; only separated supporting
+      // frames contribute the rest. Reserve 100% for a full six-face match.
+      return ranked.map((m): Match => {
+        const id = ids.get(m.candidate)!;
+        if (!states[id] || (scores[id] == null && !m.frames)) return m;
+        const support = m.frames / (m.frames + 2);
+        const confidence = Math.min(99, Math.round(60 * (scores[id] ?? 0) + 40 * support));
+        return { ...m, confidence };
+      }).sort((a, b) => Number(b.consistent) - Number(a.consistent) ||
+        (b.confidence ?? -1) - (a.confidence ?? -1) || b.frames - a.frames);
+    }
+    const { canonical } = cubeLayout(n);
+    const target = canonical(recovered);
+    const exact = new Set(candidates.filter((_, i) => {
+      const candidate = states[i] && canonical(states[i]);
+      return target && candidate?.every((c, k) => c === target[k]);
+    }));
+    return ranked.map((m) => ({ ...m, partial: false, consistent: exact.has(m.candidate), exact: exact.has(m.candidate),
+      confidence: states[ids.get(m.candidate)!] && target ? (exact.has(m.candidate) ? 100 : 0) : undefined }))
+      .sort((a, b) => Number(b.exact) - Number(a.exact));
+  };
   return {
     rank,
     selectInspection(group: Inspection, duration: number) {
       const { inspection, start, candidate } = group,
         end = group.next ?? duration;
-      const fallback = { range: { inspection, start, end }, time: group.bestTime ?? inspection };
-      if (!n || n === "clock") return fallback;
+      const fallback = { range: { inspection, start, end }, time: group.bestTime ?? inspection, pendingStart: true };
+      if (!n) return fallback;
       // Work entirely in the selected interval. Use absolute source times
       // again for seeking, rate checking and the user's subsequent edits.
       const clip = samples
         .filter((s) => s.time >= inspection && s.time < end)
         .map((s) => ({ ...s, time: s.time - inspection }));
-      const local = suggestRange(clip, end - inspection, n, normalizeTurns(candidate.moves));
+      const firstTurn = firstLayerTurn(clip, n);
+      const local = suggestRange(clip, end - inspection, n, normalizeTurns(candidate.moves), firstTurn ?? null);
       if (local.start <= 0 || local.end <= local.start) return fallback;
       const proposed = { inspection, start: inspection + local.start, end: Math.min(end, inspection + local.end) };
       // Moving the pickup time must never silently change the suggestion.
       const checked = recommendation(rank(inspection, proposed.start));
       if (checked?.candidate !== candidate || checked.bestTime == null) return fallback;
-      return { range: proposed, time: checked.bestTime };
+      return { range: proposed, time: checked.bestTime, pendingStart: firstTurn == null };
     },
     inspections() {
       // Separate attempts only across a sustained absence of ANY match.
@@ -243,20 +322,18 @@ export function indexScrambles(n: number | "clock", candidates: Candidate[], sam
         // Long occlusion between inspection and setting the cube down can
         // split one attempt. Both groups and their entire union (including
         // any weak reads between them) must independently agree.
-        if (n !== "clock") {
-          const first = i;
-          while (picks[i + 1]?.candidate === match.candidate) {
-            const end = windows[i + 1].at(-1)!.time;
-            if (end - inspection > inspectionWindow(n)) break;
-            const union = groups
-              .slice(first, i + 2)
-              .flat()
-              .filter((r) => r.time >= inspection && r.time <= end);
-            const merged = recommendation(rankReadings(candidates, union));
-            if (merged?.candidate !== match.candidate) break;
-            match = merged;
-            i++;
-          }
+        const first = i;
+        while (picks[i + 1]?.candidate === match.candidate) {
+          const end = windows[i + 1].at(-1)!.time;
+          if (end - inspection > inspectionWindow(n)) break;
+          const union = groups
+            .slice(first, i + 2)
+            .flat()
+            .filter((r) => r.time >= inspection && r.time <= end);
+          const merged = recommendation(rankReadings(candidates, union));
+          if (merged?.candidate !== match.candidate) break;
+          match = merged;
+          i++;
         }
         found.push({ ...match, inspection, start: windows[i].at(-1)!.time, next: groups[i + 1]?.[0].time });
       }
@@ -267,7 +344,7 @@ export function indexScrambles(n: number | "clock", candidates: Candidate[], sam
 }
 
 export function rankScrambles(
-  n: number | "clock",
+  n: number,
   candidates: Candidate[],
   samples: Observation[],
   from: number,
@@ -279,42 +356,8 @@ export function rankScrambles(
 
 export function recommendation(matches: Match[]) {
   const [first, next] = matches;
+  if (first?.exact !== undefined) return first.exact && !next?.exact ? first : undefined;
   if (first?.consistent && first.frames >= 2 && !next?.consistent) return first;
-}
-
-type Turn = { move: string; turn: Cube["turns"][number]; map: number[] };
-// Pre-compute exact sticker permutations for legal turns via the same engine
-// used for rendering. No inverse-scramble animation stands in for the solve.
-const turnTables = new Map<number, Turn[]>();
-function turnTable(n: number) {
-  const cached = turnTables.get(n);
-  if (cached) return cached;
-  const table: Turn[] = [];
-  function add(token: string) {
-    for (const suffix of ["", "'", "2"]) {
-      const move = token + suffix;
-      const {
-        states,
-        turns: [turn],
-      } = prepareCube(n, move);
-      const byPosition = new Map(states[1].map((t, i) => [t.center.join(), i]));
-      table.push({ move, turn, map: states[0].map((t) => byPosition.get(t.center.join())!) });
-    }
-  }
-  for (let w = 1; w <= Math.floor(n / 2); w++)
-    for (const side of "RUFLDB") {
-      // Opposite half-cube turns differ only by an unobservable regrip.
-      if (w * 2 === n && "LDB".includes(side)) continue;
-      add((w > 2 ? w : "") + side + (w > 1 ? "w" : ""));
-    }
-  // Number each internal interval once, counting from R, U or F. For
-  // example, 2L' and 4R describe the very same slice on a 5×5.
-  if (n >= 4)
-    for (const side of "RUF")
-      for (let first = 2; first < n; first++)
-        for (let last = first; last < n; last++) add(first === last ? `${first}${side}` : `${first}-${last}${side}w`);
-  turnTables.set(n, table);
-  return table;
 }
 
 // Start at the actual solved colour orientation (it can differ after regrips),
@@ -339,7 +382,7 @@ export function verifySolution(model: Cube, moves: TimedMove[]) {
   return true;
 }
 
-export type Failure = "initial" | "gap" | "conflict" | "ambiguous" | "unfinished" | NonNullable<RateCheck["failure"]>;
+export type Failure = "initial" | "gap" | "conflict" | "ambiguous" | "unfinished" | "interference" | "visibility" | "clarity" | NonNullable<RateCheck["failure"]>;
 type VisualCheck = { failure?: Failure; time?: number; resolvedTurns: number };
 export type Recognition = { moves: TimedMove[]; failure?: Failure; time?: number; visual?: VisualCheck };
 export function recognize(
@@ -490,6 +533,7 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
     turns = turnTable(n),
     views = orientations(n);
   let previous: Observation | undefined, uncertainSince: number | undefined;
+  let previousIndex = -1;
   let paths: Path[] = [];
   for (const [i, sample] of samples.entries()) {
     const { time, faces } = sample;
@@ -503,6 +547,7 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
       if (time > start + 0.05) return fail("initial", start);
       const pose = calibrate(n, state, faces);
       if (pose) {
+        previousIndex = i;
         previous = sample;
         paths = [{ state, pose, pending: [] }];
       } else if (previous && time >= start) return fail("conflict", time);
@@ -514,7 +559,7 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
     for (const path of paths) {
       let options = choices(path, sample, turns, views);
       if (options.length > pathLimit) return fail("ambiguous", uncertainSince ?? time);
-      if (faces.length < 2 && (paths.length !== 1 || options.length > 1 || options[0]?.turn))
+      if (faces.length < 2 && (paths.length !== 1 || options.length > 1))
         return fail("ambiguous", time);
       // Hand evidence is valid only between consecutive decoded frames from
       // one known pose. It cannot select the layer or resolve a regrip.
@@ -533,8 +578,17 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
       }
       // Stop the whole decision, never discard one of several histories
       // because another path happens to change more visible stickers.
-      if (paths.length === 1 && options.length === 1 && options[0].turn && tooCloseToStill(n, path.state, faces, views))
-        return fail("ambiguous", time);
+      if (paths.length === 1 && options.length === 1 && options[0].turn &&
+          (faces.length < 2 || tooCloseToStill(n, path.state, faces, views))) {
+        // A thin view is acceptable only for a unique state transition AND
+        // an independent, unique camera-relative sticker permutation. Never
+        // substitute flow, eliminate an alternative or assume a regrip here.
+        if (second || first.pose !== path.pose) return fail("ambiguous", time);
+        const match = corroborateTurn(n, samples, previousIndex, i);
+        if (!match?.stickers || match.stickers.explained < 2 ||
+            absoluteTurn(n, match.move, path.pose)?.move !== first.turn?.move)
+          return fail("ambiguous", time);
+      }
       for (const { state, pose, turn } of options) {
         if (next.length >= pathLimit) return fail("ambiguous", uncertainSince ?? time);
         const pending = turn ? [...path.pending, { time, move: turn.move }] : path.pending;
@@ -560,6 +614,7 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
       uncertainSince = undefined;
     } else uncertainSince ??= time;
     paths = next;
+    previousIndex = i;
     previous = sample;
   }
   if (!previous) return fail("initial", start);
@@ -569,7 +624,10 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
   return { moves };
 }
 
-export function suggestRange(samples: Observation[], duration: number, n: number, scramble?: string): Range {
+export function suggestRange(
+  samples: Observation[], duration: number, n: number, scramble?: string,
+  firstTurn: number | null = firstLayerTurn(samples, n) ?? null,
+): Range {
   const clear = samples.filter((s) => usable(n, s.faces));
   const range = { inspection: 0, start: 0, end: duration };
   if (!clear.length || !n) return range;
@@ -666,6 +724,14 @@ export function suggestRange(samples: Observation[], duration: number, n: number
       }
     }
   }
+  // A scramble match and timer pickup can bound the search, but neither
+  // may move a measured first layer turn back into inspection.
+  if (firstTurn != null && firstTurn < duration) {
+    range.start = firstTurn;
+    if (range.end <= firstTurn) range.end = duration;
+    const bounds = motionBounds(samples, firstTurn, range.end, n, firstTurn);
+    if (bounds && bounds.end > firstTurn) range.end = bounds.end;
+  }
   return range;
 }
 
@@ -683,7 +749,7 @@ export function nearest(samples: Observation[], time: number, minQuality = 0) {
   if (
     sample &&
     Math.abs(sample.time - time) <= 0.05 &&
-    (!minQuality || sample.dials || sample.faces[0]?.quality >= minQuality)
+    (!minQuality || sample.faces[0]?.quality >= minQuality)
   )
     return sample;
 }

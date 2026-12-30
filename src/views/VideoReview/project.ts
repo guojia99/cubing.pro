@@ -1,27 +1,12 @@
 import { validRegion, type Box } from "./vision";
-import { cubeSize, type Range, type TimedMove } from "./recognition";
+import { cubeSize, events, type Range, type TimedMove } from "./recognition";
 import { prepareModel, stages, tokens, type Marker, type Note } from "./stages";
 
-export const events = [
-  "222",
-  "333",
-  "444",
-  "555",
-  "666",
-  "777",
-  "333oh",
-  "333bf",
-  "444bf",
-  "555bf",
-  "sq1",
-  "pyram",
-  "skewb",
-  "minx",
-  "fto",
-  "clock",
-];
+export { events } from "./recognition";
 export const byTime = (a: { time: number }, b: { time: number }) => a.time - b.time;
 export const isRotation = (move: string) => /^[xyz](?:2'?|')?$/.test(move);
+export const replayPositions = ["auto", "bottom", "right"] as const;
+export type ReplayPosition = (typeof replayPositions)[number];
 export const turnCount = (moves: TimedMove[]) => moves.filter((m) => !isRotation(m.move)).length;
 export function fitsRange(event: string, { time, move }: TimedMove, range: Range) {
   const earliest = cubeSize(event) && isRotation(move) ? range.inspection : range.start;
@@ -45,11 +30,23 @@ export type Project = {
   version: 1;
   event: string;
   scramble: string;
+  // Rotation from the original scramble to the initial filmed attitude.
+  setup?: string;
   range: Range;
+  // Older projects recorded explicit timing and did not need this flag.
+  pendingStart?: boolean;
   moves: TimedMove[] | null;
   markers: Marker[] | null;
   notes: Note[];
-  view: { region?: Box; shape: string; zoom: number; fill: boolean; showModel: boolean; showPanel: boolean };
+  view: {
+    region?: Box;
+    shape: string;
+    zoom: number;
+    fill: boolean;
+    showModel: boolean;
+    showPanel: boolean;
+    replayPosition?: ReplayPosition;
+  };
 };
 export function readProject(text: string, duration: number): Project {
   const data: Project = JSON.parse(text);
@@ -59,6 +56,7 @@ export function readProject(text: string, duration: number): Project {
   if (version !== 1 || !events.includes(event) || scramble.length > 12000) throw Error("Invalid project");
   const { inspection, start, end } = range;
   if (
+    (data.pendingStart !== undefined && typeof data.pendingStart !== "boolean") ||
     ![inspection, start, end].every(Number.isFinite) ||
     inspection < 0 ||
     inspection > start ||
@@ -68,6 +66,7 @@ export function readProject(text: string, duration: number): Project {
     throw Error("Invalid interval");
   if (
     !["original", "landscape", "portrait"].includes(view.shape) ||
+    (view.replayPosition !== undefined && !replayPositions.includes(view.replayPosition)) ||
     !Number.isFinite(view.zoom) ||
     view.zoom < 1 ||
     view.zoom > 2 ||
@@ -76,7 +75,16 @@ export function readProject(text: string, duration: number): Project {
     throw Error("Invalid framing");
   if (view.region !== undefined && !validRegion(view.region)) throw Error("Invalid detection region");
   const moves = data.moves === null ? null : parseMoves(event, data.moves, range);
-  if (scramble) prepareModel(event, scramble, moves ?? []);
+  const { setup } = data;
+  if (
+    setup !== undefined &&
+    (typeof setup !== "string" ||
+      !moves?.length ||
+      cubeSize(event) !== 3 ||
+      !/^[xyz](?:2|')?(?: [xyz](?:2|')?)?$/.test(setup))
+  )
+    throw Error("Invalid starting grip");
+  if (scramble) prepareModel(event, setup ? `${scramble} ${setup}` : scramble, moves ?? []);
   else if (moves?.length) throw Error("Missing scramble");
   const available = stages(event);
   if (data.markers !== null && (!Array.isArray(data.markers) || data.markers.length > 1500))
@@ -97,5 +105,16 @@ export function readProject(text: string, duration: number): Project {
       return { time, text: text.replace(/[\r\n]+/g, " ") };
     })
     .sort(byTime);
-  return { version, event, scramble, range: { inspection, start, end }, view, moves, markers, notes };
+  return {
+    version,
+    event,
+    scramble,
+    ...(setup && { setup }),
+    range: { inspection, start, end },
+    ...(data.pendingStart !== undefined && { pendingStart: data.pendingStart }),
+    view,
+    moves,
+    markers,
+    notes,
+  };
 }

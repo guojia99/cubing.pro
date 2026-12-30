@@ -2,6 +2,7 @@ import { parsePuzzleAlg } from "@/components/puzzles/model";
 import { stripPushMarks, stripUpstreamMarks } from "@/vendor/puzzle-drawing/shared/src/alg_notation";
 import { CUBE_FACE_LETTERS, cubeStickerIdFromPosit } from "@/vendor/puzzle-drawing/shared/src/cube_unfolded_svg";
 import { doslice } from "@/vendor/puzzle-drawing/shared/src/nnn_sim";
+import { CORNER_FACELETS, EDGE_FACELETS } from "./cubieSlots";
 
 export const FACES = ["U", "R", "F", "D", "L", "B"] as const;
 export type Face = (typeof FACES)[number];
@@ -13,14 +14,6 @@ export type ParsedMove = { family: string; amount: number; text: string };
 
 export const SOLVED_FACELETS = FACES.map((face) => face.repeat(9)).join("");
 const FACE_INDEX: Record<Face, number> = { U: 0, R: 1, F: 2, D: 3, L: 4, B: 5 };
-const CORNER_FACELETS = [
-  [8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11],
-  [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51],
-] as const;
-const EDGE_FACELETS = [
-  [5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25],
-  [30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14],
-] as const;
 const CORNER_COLORS = CORNER_FACELETS.map((slots) => slots.map((index) => FACES[Math.floor(index / 9)]));
 const EDGE_COLORS = EDGE_FACELETS.map((slots) => slots.map((index) => FACES[Math.floor(index / 9)]));
 

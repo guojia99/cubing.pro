@@ -13,6 +13,8 @@ import {
   type Pixels,
 } from "./vision";
 import {
+  events,
+  cubeSize,
   verifySolution,
   facelets,
   recognize,
@@ -25,15 +27,41 @@ import {
   nearest,
 } from "./recognition";
 import { alignedFaces, calibrate, orientations, unfolded } from "./pose";
-import { clockViews, detectClock, readableClock, repeatedClock } from "./clockVision";
-import { handDirection, handMotion } from "./motion";
+import { corroborateTurn, corroborateTurns } from "./turnEvidence";
+import { fingerStrokes, handDirection, handMotion, markOcclusion, strokeDirection } from "./motion";
+import { fingerDistance, handDetector, handTracker } from "./hands";
+import { handUsage, solveHandUsage, turnHandUsage } from "./handUsage";
+import { firstLayerTurn } from "./turnStart";
+import { cubeLayout } from "./cubeLayout";
+import { reconstructInitial } from "./initialState";
+import { equivalentScramble } from "./solveInitial";
+import { faceFlow, layerFlow } from "./flow";
+import {
+  actionTurns,
+  gridToHand,
+  gripChanges,
+  handTurns,
+  heldReplay,
+  readGrip,
+  reviewHolding,
+  stableHolds,
+} from "./holding";
+import { frontView, videoActions } from "./videoActions";
+import { absoluteTurn, actionCheckRange, checkActions, crossCheck } from "./actionCheck";
+import { checkInspection, stableInspection } from "./inspectionCheck";
+import { fingerPeaks } from "./fingerPeaks";
+import { alignmentWindows, readAlignment } from "./alignment";
+import { cameraQuality, readCamera, type CameraFrame, type CameraEvidence } from "./cameraEvidence";
+import { recognizeCamera } from "./cameraSearch";
+import { analysisLog, handStats, occludedCells, occlusionAlerts, occlusionWindows, previewSample, type DiagnosticInput } from "./diagnostics";
 import { cubeStage, prepareModel, modelMarkers } from "./stages";
 import { readProject, turnCount, parseMoves, type Project } from "./project";
 import { sourceBox } from "./media";
-import { activity, motionBounds, placement } from "./solveMotion";
+import { activity, motionBounds, placement, videoPickup } from "./solveMotion";
 import { uprightGrid } from "./uprightGrid";
 import { alignReference, compareReference, stateRecord } from "./reference";
-import { atTime, panelPosition, scanFrame, srt, type Scene } from "./overlay";
+import { atTime, framing, panelPosition, scanFrame, srt, type Scene } from "./overlay";
+import { prepareReplay, replayLayout, replayStep, scramblePages } from "./replay";
 import { analyzeSolve, longGaps, phaseAt, selectSteps, share, statisticsCsv } from "./statistics";
 import { adjacentFrame, averageFps, checkFrameRate, frameIndex, minimumFps, type RateCheck } from "./frameRate";
 
@@ -124,6 +152,32 @@ test("inspection rotations identify the scramble irrespective of group, order an
   assert.equal(suggestRange(observations, 10, 5, scramble).start, 0.8);
 });
 
+test("score all rounds and extras from inspection only; a weak or tied score cannot select a scramble", () => {
+  const entries = [{ ...other, round: "f" }, { ...target, round: "1" }];
+  const indexed = indexScrambles(5, entries, observations);
+  const ranked = indexed.rank(0, 1);
+  assert.deepEqual(ranked.map((m) => m.candidate), entries.toReversed());
+  assert.ok(ranked.every((m) => m.confidence != null && m.confidence >= 0 && m.confidence < 100));
+  assert.ok(ranked[0].confidence! > ranked[1].confidence!);
+  const brief = indexed.rank(0, 0.05);
+  assert.ok(brief[0].confidence! < ranked[0].confidence!);
+  assert.equal(recommendation(brief), undefined);
+  assert.ok(indexed.rank(1, 3).every((m) => m.confidence === undefined));
+  const tied = rankScrambles(5, [target, { ...target, extra: true }], observations, 0, 1);
+  assert.equal(tied[0].confidence, tied[1].confidence);
+  assert.equal(recommendation(tied), undefined);
+  const masked = observations.map(({ time, faces: [face] }) => ({ time, faces: [{ ...face, occluded: [0] }] }));
+  const changed = masked.map(({ time, faces: [f] }) => ({ time, faces: [{ ...f, cells: [(f.cells[0] + 1) % 6, ...f.cells.slice(1)] }] }));
+  assert.deepEqual(rankScrambles(5, entries, changed, 0, 1), rankScrambles(5, entries, masked, 0, 1));
+  const partial = observations.map(({ time, faces: [f] }) => ({ time,
+    faces: [{ ...f, gridQuality: 0.9, occluded: [0, 1, 2, 3, 4, 5, 6, 7] }] }));
+  const partialScores = rankScrambles(5, entries, partial, 0, 1);
+  assert.ok(partialScores.every((m) => m.confidence != null));
+  assert.ok(partialScores[0].confidence! > partialScores[1].confidence!);
+  assert.equal(partialScores[0].partial, true);
+  assert.equal(rankScrambles(5, [{ ...target, moves: "INVALID" }], observations, 0, 1)[0].confidence, undefined);
+});
+
 test("a brief additional face breaks a tie between scrambles with the same parked face", () => {
   const state = facelets(prepareCube(5, scramble));
   const sample = (side: number, time: number) => ({
@@ -177,83 +231,6 @@ test("never recommend missing, ambiguous, weak or temporally isolated matches", 
   assert.equal(rankScrambles(5, [target], observations, 1, 2)[0].frames, 0);
   assert.equal(rankScrambles(5, [{ ...target, moves: "wrong" }], observations, 0, 1)[0].frames, 0);
   assert.equal(rankScrambles(0, [other], observations, 0, 1)[0].frames, 0);
-});
-
-// Public Clock scrambles and independent inspection readings. A clock seen
-// from behind is not equivalent to mirroring the front image.
-const clockA = { ...target, moves: "UR4+ DR5- DL0+ UL3+ U5- R1- D6+ L2+ ALL2+ y2 U4- R5+ D1- L5+ ALL4+" };
-const clockB = { ...other, moves: "UR1- DR4+ DL3+ UL0+ U1- R0+ D2- L5- ALL3+ y2 U6+ R4- D5+ L0+ ALL4-" };
-const back = [5, 10, 3, 4, 9, 4, 6, 1, 10];
-function dialImage(hours: number[], red: boolean) {
-  const width = 240,
-    height = 240,
-    hsv = new Uint8Array(width * height * 3);
-  for (const [i, hour] of hours.entries()) {
-    const angle = (hour * Math.PI) / 6,
-      u = Math.sin(angle),
-      v = -Math.cos(angle);
-    const cx = 50 + 70 * (i % 3),
-      cy = 50 + 70 * Math.floor(i / 3);
-    for (let y = -23; y <= 23; y++)
-      for (let x = -23; x <= 23; x++) {
-        if (Math.hypot(x, y) > 23) continue;
-        const hand = hour >= 0 && x * u + y * v > 0 && x * u + y * v < 17 && Math.abs(x * v - y * u) < 2;
-        hsv.set(hand === red ? [0, 0, 250] : [0, 235, 210], 3 * ((cy + y) * width + cx + x));
-      }
-  }
-  return detectClock(hsv, width, height, 0);
-}
-
-test("read both dial polarities and reject missing, half-hour and uniform readings", () => {
-  for (const red of [true, false]) {
-    const full = dialImage(back, red);
-    assert.deepEqual(full.dials, back);
-    assert.equal(full.dialCenters?.length, 9);
-    const masked = dialImage([-1, 0.5, ...back.slice(2)], red);
-    assert.deepEqual(masked.dials, [-1, -1, ...back.slice(2)]);
-    assert.ok(readableClock(masked.dials));
-    assert.equal(repeatedClock([back, masked.dials]), true);
-    assert.equal(repeatedClock([back, [1, ...back.slice(1)]]), false);
-    assert.equal(readableClock(dialImage(Array(9).fill(0), red).dials), false);
-    assert.equal(readableClock([-1, -1, -1, ...back.slice(3)]), false);
-  }
-});
-
-test("Clock rotates hands and positions together and requires unique, independent evidence", () => {
-  const views = clockViews(clockA.moves);
-  assert.deepEqual(views[4], back);
-  assert.deepEqual(views[5], [9, 7, 8, 4, 0, 1, 1, 7, 6]);
-  const sample = (dials: number[], time: number): Observation => ({ time, faces: [], dials });
-  const readings = [sample(back, 0), sample(views[5], 0.12)];
-  const rank = (samples: Observation[], candidates = [clockA, clockB]) =>
-    recommendation(rankScrambles("clock", candidates, samples, 0, 1));
-  assert.deepEqual(rank(readings)?.candidate, clockA);
-  assert.equal(rank([readings[0], sample(back, 0.11)]), undefined);
-  assert.equal(rank(readings, [clockA, { ...clockA, extra: true }]), undefined);
-  assert.equal(rank([...readings, sample([10, 0, 7, 7, 0, 6, 10, 4, 5], 0.5)]), undefined);
-  assert.equal(rank([sample([6, ...back.slice(1)], 0), sample([6, ...back.slice(1)], 0.4)]), undefined);
-  assert.equal(rank([sample(back, 0), sample(back, 1.1)]), undefined);
-});
-
-test("find separate inspection windows without splitting conflicting evidence or assuming attempt numbers", () => {
-  const dialB = [10, 0, 7, 7, 0, 6, 10, 4, 5];
-  const reading = (time: number, dials: number[]): Observation => ({ time, faces: [], dials });
-  const first = [reading(1, back), reading(1.2, back), reading(4.6, back)];
-  const second = [reading(15, dialB), reading(15.4, dialB)];
-  const index = (samples: Observation[]) => indexScrambles("clock", [clockB, clockA], samples);
-  const video = index([...first, ...second]);
-  assert.equal(recommendation(video.rank(0, 20)), undefined);
-  assert.deepEqual(
-    video.inspections().map(({ candidate, inspection, start, next }) => [candidate, inspection, start, next]),
-    [
-      [clockA, 1, 4.6, 15],
-      [clockB, 15, 15.4, undefined],
-    ],
-  );
-  assert.deepEqual(recommendation(video.rank(15, 15.4))?.candidate, clockB);
-  assert.deepEqual(index([...first, reading(5, dialB), ...second]).inspections(), []);
-  assert.deepEqual(index([...first, reading(15, back), reading(15.4, back)]).inspections(), []);
-  assert.deepEqual(index([...first, second[0]]).inspections(), []);
 });
 
 test("six observed facelets alone cannot select a 3×3 scramble", () => {
@@ -365,6 +342,1143 @@ function sequence(n: number) {
     ...inverse.map((_, i) => sample(n, (i + 1) * 0.12, [base, ...inverse.slice(0, i + 1)].join(" "))),
   ];
 }
+
+function inspectionViews(n: number, alg: string, single = true) {
+  return Array.from({ length: 6 }, (_, j) => {
+    const still = sample(n, j * 0.3, alg, 4 * j + (j % 4));
+    if (single) still.faces.length = 1;
+    return [still, { ...still, time: still.time + 0.03 }];
+  }).flat();
+}
+
+test("reconstruct a unique pre-solve state from separate faces and multi-face views, without any candidates", () => {
+  for (let n = 2; n <= 7; n++) {
+    const alg = base + (n > 3 ? " Rw2 2F 2U Lw" : "");
+    const expected = cubeLayout(n).canonical(facelets(prepareCube(n, alg)));
+    for (const single of [true, false]) {
+      const frames = inspectionViews(n, alg, single);
+      frames.push(sample(n, 2, "U"), sample(n, 2.03, "U"));
+      const result = reconstructInitial(n, frames, 0, 2);
+      assert.equal(result.status, "unique", `${n} / ${single}`);
+      assert.equal(result.measured, n * n * 6);
+      assert.deepEqual(result.state, expected);
+    }
+  }
+});
+
+test("repeated three-face views reject background patches but never hide conflicting sides or marked faces", () => {
+  const frames = inspectionViews(2, base, false).flatMap((s) => [s, { ...s, time: s.time + 0.14 }]);
+  frames.sort((a, b) => a.time - b.time);
+  const background = sample(2, 1.8, "");
+  background.faces.length = 1;
+  frames.push(background, { ...background, time: 1.83 });
+  const result = reconstructInitial(2, frames, 0, 2);
+  assert.equal(result.status, "unique");
+  assert.equal(result.filtered, 1);
+  assert.deepEqual(result.state, cubeLayout(2).canonical(facelets(prepareCube(2, base))));
+  const marked = { ...background, time: 1.9, marked: true };
+  assert.equal(reconstructInitial(2, [...frames, marked], 0, 2).status, "conflict");
+  const wrong = sample(2, 1.9, base);
+  wrong.faces[1].cells[0] = (wrong.faces[1].cells[0] + 1) % 6;
+  for (const time of [1.96, 1.99, 2.1, 2.13]) frames.push({ ...wrong, time });
+  assert.equal(reconstructInitial(2, frames, 0, 2.2).status, "conflict");
+});
+
+test("manually marked faces work without adjacent frames and one occluded sticker is inferred, never counted as measured", () => {
+  const marked = inspectionViews(3, base).filter((_, i) => i % 2 === 0).map((s) => ({ ...s, marked: true }));
+  marked[0].faces[0].cells[0] = -1;
+  const result = reconstructInitial(3, marked, 0, 2);
+  assert.equal(result.marked, 6);
+  assert.equal(result.measured, 53);
+  assert.deepEqual(result.state, facelets(prepareCube(3, base)));
+  assert.equal(marked[0].faces[0].cells[0], -1);
+});
+
+test("no state for an unknown pickup, sparse or ambiguous observations, or a single flipped edge", () => {
+  const views = inspectionViews(3, base);
+  assert.equal(reconstructInitial(3, views, 0).status, "no-start");
+  assert.equal(reconstructInitial(3, views, 0, 0.9).status, "insufficient");
+  const four = reconstructInitial(3, views, 0, 1.2);
+  assert.equal(four.status, "ambiguous");
+  assert.equal(four.state, undefined);
+  const [a, b] = cubeLayout(3).edges[0];
+  const illegal = facelets(prepareCube(3, base));
+  [illegal[a], illegal[b]] = [illegal[b], illegal[a]];
+  views.forEach((frame, i) => {
+    const j = Math.floor(i / 2);
+    frame.faces[0].cells = orientations(3)[4 * j + (j % 4)].grids[0].map((k) => illegal[k]);
+  });
+  assert.equal(reconstructInitial(3, views, 0, 2).status, "conflict");
+});
+
+test("match across rounds by state modulo rotation, rejecting ties and vetoing local matches to a different state", () => {
+  for (let n = 2; n <= 7; n++) {
+    const first = { ...target, round: "1", moves: base };
+    const final = { ...first, round: "f", moves: base + " L L' x y2" };
+    const other = { ...first, round: "2", moves: base + " U" };
+    const state = facelets(prepareCube(n, base));
+    const frames = inspectionViews(n, other.moves, false);
+    const rank = (candidates: typeof first[]) => indexScrambles(n, candidates, frames).rank(0, 2, state);
+    assert.equal(recommendation(rank([other, final]))?.candidate, final);
+    assert.equal(recommendation(rank([other])), undefined);
+    const tied = rank([other, final, first]);
+    assert.equal(tied.filter((m) => m.exact).length, 2);
+    assert.deepEqual(tied.map((m) => m.confidence), [100, 100, 0]);
+    assert.equal(recommendation(tied), undefined);
+  }
+});
+
+test("real cubing.js solver produces a replayable setup on 2–7, including inner slices and odd wing permutations", async () => {
+  const search = await import("cubing/search");
+  search.setSearchDebug({ logPerf: false });
+  for (let n = 2; n <= 7; n++) {
+    const alg = base + (n >= 4 ? " 2R 2U 2F 2D 2R2 2L" : "") + (n >= 6 ? " 3R 3L 3R 3F 3U" : "");
+    const state = cubeLayout(n).canonical(facelets(prepareCube(n, alg)))!;
+    const moves = await equivalentScramble(n, state, search);
+    assert.deepEqual(facelets(prepareCube(n, moves)), state);
+    assert.doesNotThrow(() => prepareModel(String(n).repeat(3), moves, []));
+  }
+  const invalid = facelets(prepareCube(3, base));
+  const [a, b, c] = cubeLayout(3).corners[0];
+  [invalid[a], invalid[b], invalid[c]] = [invalid[c], invalid[a], invalid[b]];
+  await assert.rejects(equivalentScramble(3, invalid, search));
+});
+
+function solveHands(second: (t: number) => number | undefined): Observation[] {
+  const palm = (id: number, x: number) => ({ id, span: 50, points: Array.from({ length: 21 }, () => ({ x, y: 60 })) });
+  return frameTimes(30, 6).map((time) => {
+    const x = second(time);
+    const hands = [palm(1, 70 + 18 * Math.cos(time * 10))];
+    if (x !== undefined) hands.push(palm(2, x));
+    return { time, hands, faces: [], box: { x: 40, y: 40, w: 80, h: 80 } };
+  });
+}
+
+test("OH votes use the solve interval and nearby tracked hands, not timer touches or another hand in frame", () => {
+  const frames = solveHands((t) => (t < 1.4 || t > 4.6 || Math.abs(t - 3) < 0.25 ? 120 : 250));
+  const pickup = { start: 1.4, end: 4.6 };
+  assert.equal(solveHandUsage(frames, 0, 6, pickup)?.event, "333oh");
+  assert.equal(solveHandUsage(frames, 0, 6, pickup, true)?.event, "333");
+  assert.equal(handUsage(solveHands(() => undefined), 0, 6)?.event, "333oh");
+  assert.equal(handUsage(solveHands(() => 220), 0, 6)?.event, "333oh");
+  assert.equal(solveHandUsage(solveHands(() => undefined), 0, 100), undefined);
+});
+
+test("a steady hand supporting the cube is not the same as a parked hand away from the puzzle", () => {
+  const support = solveHands(() => 115);
+  assert.equal(handUsage(support, 0, 6)?.ratio, 0);
+  assert.equal(solveHandUsage(support, 0, 6)?.event, "333");
+  const parked = solveHands(() => 130);
+  for (const s of parked) if (s.time < 2) s.box!.w = 60;
+  assert.equal(handUsage(parked, 0, 6)?.event, "333oh");
+  for (const s of support) s.hands![0] = support[0].hands![0];
+  assert.equal(handUsage(support, 0, 6)?.event, "333");
+});
+
+test("a missing model, isolated frames or changing tracker ids are not one-handed evidence", () => {
+  const single = solveHands(() => undefined);
+  for (const frames of [single.filter((_, i) => i % 3 === 0), single.map((s) => ({ ...s, hands: undefined })),
+    single.map((s, i) => ({ ...s, hands: [{ ...s.hands![0], id: i }] }))]) {
+    const result = handUsage(frames, 0, 6);
+    assert.equal(result?.event, "333");
+    assert.equal(result?.reliable, false);
+  }
+});
+
+test("start at the first sustained layer permutation, not a pickup, regrip or whole-cube rotation", () => {
+  for (let n = 2; n <= 7; n++) {
+    const pose = orientations(n).indexOf(frontView(n));
+    const frames = (move: string) => frameTimes(30, 1).map((t, i) => ({
+      ...sample(n, t, i < 18 ? base : `${base} ${move}`, pose),
+      box: { x: i, y: i, w: 80, h: 80 }, activity: { upper: 0.9, lower: 0.9 },
+    }));
+    for (const move of ["", "x", "y", "z2"]) assert.equal(firstLayerTurn(frames(move), n), undefined, `${n} ${move}`);
+    const turn = frames("F");
+    assert.equal(firstLayerTurn(turn.slice(0, 19), n), undefined);
+    assert.equal(firstLayerTurn(turn, n), turn[17].time, `${n} F`);
+    assert.equal(suggestRange(turn, 1, n, base).start, turn[17].time);
+  }
+});
+
+test("partial first turns require a changed grid plus repeated relative finger and layer motion", () => {
+  const frames = (move: string, n = 3) => solveHands(() => undefined).slice(0, 36).map((s, i) => {
+    const pose = orientations(n).indexOf(frontView(n));
+    const face = sample(n, s.time, i < 18 ? base : `${base} ${move}`, pose).faces[0];
+    s.hands![0].points[8].x += i % 2 * 5;
+    return {
+      ...s, faces: [face], activity: { upper: 0, lower: 0 },
+      flow: { move: "U", support: 5, strength: 0.07, residual: 0.01 },
+    };
+  });
+  assert.equal(firstLayerTurn(frames(""), 3), undefined);
+  assert.equal(firstLayerTurn(frames("z"), 3), undefined);
+  for (const n of [2, 3, 4, 5, 6, 7]) assert.equal(firstLayerTurn(frames("y", n), n), undefined);
+  const turn = frames("U");
+  assert.equal(firstLayerTurn(turn, 3), turn[18].time);
+  const masked = turn.map((s) => ({ ...s, faces: [{ ...s.faces[0], occluded: [4] }] }));
+  assert.equal(firstLayerTurn(masked, 3), undefined);
+  assert.equal(firstLayerTurn(turn.map((s) => ({ ...s, flow: undefined })), 3), undefined);
+  assert.equal(firstLayerTurn(turn.map((s) => ({ ...s, hands: undefined })), 3), undefined);
+  const flash = frames("");
+  flash[18] = turn[18];
+  assert.equal(firstLayerTurn(flash, 3), undefined);
+});
+
+test("hand usage excludes both inspection and a long timer shot after the last tracked cube", () => {
+  const frames = solveHands((t) => t < 1 || t > 3 ? 110 : undefined);
+  for (const s of frames) if (s.time <= 3) s.faces = sample(3, s.time, base).faces;
+  assert.equal(turnHandUsage(frames, 1, 6)?.event, "333oh");
+  assert.equal(turnHandUsage(frames, 1, 6)?.end, 3.2);
+});
+
+test("camera-relative observations work without a scramble; a reference cannot add or overwrite moves", () => {
+  for (let n = 2; n <= 7; n++) {
+    const view = orientations(n).indexOf(frontView(n));
+    const turns = ["F", "R", ...(n >= 3 ? ["F2", "R'"] : []), ...(n >= 4 ? ["2R", "Uw"] : [])];
+    const frames = Array.from({ length: turns.length + 1 }, (_, i) =>
+      sample(n, i * 0.08, [base, ...turns.slice(0, i)].join(" "), view),
+    );
+    const events = videoActions(n, frames);
+    assert.deepEqual(
+      events.map((a) => a.candidates[0]),
+      turns,
+    );
+    const original = structuredClone(events);
+    assert.equal(crossCheck(n, events, "", windowRange).size, 0);
+    const checked = crossCheck(n, events, base, windowRange);
+    assert.deepEqual(
+      events.map((a) => checked.get(a)?.move),
+      turns,
+    );
+    assert.equal(crossCheck(n, events, "F U", windowRange).get(events[0])?.status, "conflict");
+    assert.deepEqual(events, original);
+    assert.deepEqual(videoActions(n, [frames[0], { ...frames[0], time: 0.05 }]), []);
+    assert.deepEqual(videoActions(n, [frames[0], { ...frames[1], time: 0.5 }]), []);
+    assert.deepEqual(videoActions(n, [frames[0], { time: 0.05, faces: [] }]), []);
+    const rotations = orientations(n).map((_, i) => sample(n, i / 30, base, i));
+    assert.deepEqual(videoActions(n, rotations), []);
+  }
+});
+
+// A and C are projected onto the same grid. B has no readable face, just
+// the tracked finger. The bottom right sticker stays hidden at C.
+const gripScramble = "F R U R' U' B2 D R' U'";
+function gestureFrames(n: number, move = "U", alg = gripScramble, row = 0, dx = -4): Observation[] {
+  const size = n * 30, x = 45, y = row * 30 + 15;
+  const corners = [
+    [[0, 0], [size, 0], [size, size], [0, size]],
+    [[size, 0], [0, 0], [20, -20], [size + 20, -20]],
+    [[size, size], [size, 0], [size + 20, -20], [size + 20, size - 20]],
+  ];
+  return [0, 1, 2].map((i) => {
+    const state = facelets(prepareCube(n, i === 2 ? `${alg} ${move}` : alg));
+    const points = Array.from({ length: 21 }, () => ({ x, y: y + 50 }));
+    points[0].y += 50;
+    points[7] = { x, y: y + 4 };
+    points[8] = { x: x + dx * i, y };
+    const faces: Observation["faces"] = i === 1 ? [] : corners.map((arr, k) => ({
+      quality: 1,
+      corners: arr.map(([x, y]) => ({ x, y })),
+      edge: k ? k - 1 : undefined,
+      cells: frontView(n).grids[k].map((j) => state[j]),
+    }));
+    if (i === 2) {
+      faces[0].cells[n * n - 1] = -1;
+      faces[0].occluded = [n * n - 1];
+    }
+    return { time: i * 0.03, faces, hands: [{ points, id: 1, span: 50 }] };
+  });
+}
+
+test("finger and exposed stickers identify outer, wide and internal turns across a missing grid on 2–7", () => {
+  for (let n = 2; n <= 7; n++) {
+    const turns: [string, number][] = [["U", 0]];
+    if (n >= 4) turns.push(["Uw", 1], ["2U", 1]);
+    if (n >= 5) turns.push(["2-3Uw", 2]);
+    for (const [move, row] of turns) {
+      const frames = gestureFrames(n, move, gripScramble, row);
+      const checks = corroborateTurns(n, frames);
+      assert.equal(checks.length, 1);
+      const [check] = checks;
+      assert.deepEqual([check.move, check.hand, check.tip, check.frames, check.occluded], [move, 1, 8, 3, 1]);
+      assert.ok(check.stickers && check.stickers.explained >= 2 && check.stickers.fixed >= 2);
+      const [action] = videoActions(n, frames);
+      assert.equal(action.evidence, "gesture");
+      assert.deepEqual(action.candidates, [move]);
+    }
+  }
+});
+
+test("a single-face endpoint needs a unique path, continuous finger and measured sources, even with a scramble", () => {
+  for (let n = 3; n <= 7; n++) {
+    const alg = "R' U'";
+    const frames = gestureFrames(n, "U", alg);
+    frames[2].faces.length = 1;
+    frames.push({ ...gestureFrames(n, "U", "")[0], time: 0.14, hands: [] });
+    const run = () => recognize(n, alg, frames, { inspection: 0, start: 0, end: 0.14 }, passingRate);
+    assert.deepEqual(run().moves.map((s) => s.move), ["U", "R"]);
+    frames[1].hands = [];
+    assert.equal(run().failure, "ambiguous");
+    assert.deepEqual(run().moves, []);
+  }
+});
+
+test("a stroke cannot explain a cut, regrip, opposite motion, hidden sources or contradictory evidence", () => {
+  for (const move of ["", "y", "U2"]) assert.deepEqual(corroborateTurns(3, gestureFrames(3, move)), []);
+  for (const dx of [0, 4]) assert.deepEqual(corroborateTurns(3, gestureFrames(3, "U", gripScramble, 0, dx)), []);
+  const reject = (change: (frames: Observation[]) => void) => {
+    const frames = gestureFrames(3);
+    change(frames);
+    assert.equal(corroborateTurn(3, frames, 0, 2), undefined);
+  };
+  reject(([, mid]) => { mid.hands![0].id = 2; });
+  reject(([, , b]) => { b.time = 0.11; });
+  reject(([, , b]) => { for (const f of b.faces) f.cells.fill(-1); });
+  reject(([a, , b]) => {
+    b.faces.length = 1;
+    // A stale colour still stored behind an occlusion mask is not a source.
+    a.faces[2].occluded = a.faces[2].cells.map((_, i) => i);
+  });
+  reject(([a, mid]) => {
+    a.contactTime = mid.time;
+    a.flow = { move: "U'", strength: 0.04, support: 4, residual: 0.002 };
+  });
+  reject(([a, mid]) => {
+    mid.faces = structuredClone(a.faces);
+    mid.faces[0].cells[4] = (a.faces[0].cells[4] + 1) % 6;
+  });
+});
+
+test("motion-only support does not choose a winding or invent the unseen source strip", () => {
+  const frames = gestureFrames(3);
+  frames[0].faces.length = frames[2].faces.length = 1;
+  frames[0].flow = { move: "U", strength: 0.04, support: 4, residual: 0.002 };
+  frames[0].contactTime = frames[1].time;
+  const [check] = corroborateTurns(3, frames);
+  assert.equal(check.move, "U");
+  assert.equal(check.stickers, undefined);
+  const [action] = videoActions(3, frames);
+  assert.equal(action.evidence, "gesture");
+  assert.deepEqual(action.candidates, ["U", "U2", "U'"]);
+  frames[2].faces[0].cells[4] = (frames[0].faces[0].cells[4] + 1) % 6;
+  assert.deepEqual(corroborateTurns(3, frames), []);
+});
+
+test("an occluded strip starting to move is a single unfinished gesture, never a completed turn", () => {
+  const [a, , b] = gestureFrames(3, "");
+  a.contactTime = b.time = 0.02;
+  a.contacts = [{ x: 45, y: 15, dx: -4, dy: 0, grid: 0, cell: 1, hand: 1, tip: 8 }];
+  a.flow = { move: "U", strength: 0.04, support: 4, residual: 0.002 };
+  const check = corroborateTurn(3, [a, b], 0, 1);
+  assert.equal(check?.inFlight, true);
+  assert.equal(check?.stickers, undefined);
+  const actions = videoActions(3, [a, b]);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].cross?.inFlight, true);
+  assert.deepEqual(actions[0].candidates, ["U", "U2", "U'"]);
+  const result = checkActions(3, actions, gripScramble, windowRange);
+  assert.equal(result.stop?.reason, "unknown");
+  assert.equal(result.checks.size, 0);
+
+  const reject = (change: (start: Observation, end: Observation) => void) => {
+    const pair = structuredClone([a, b]);
+    change(pair[0], pair[1]);
+    assert.deepEqual(corroborateTurns(3, pair), []);
+  };
+  reject((_, end) => { end.faces[0].occluded = []; });
+  reject((_, end) => { end.hands![0].id++; });
+  reject((start) => { start.flow!.strength = 0.2; });
+  reject((start) => { start.flow!.residual = 0.03; });
+  reject((start) => { start.contacts![0].dx *= -1; });
+  for (const grid of [0, 2]) reject((_, end) => {
+    const cells = end.faces[grid].cells;
+    cells[4] = (cells[4] + 1) % 6;
+  });
+
+  const next = { ...b, time: 0.04 };
+  Object.assign(b, { contactTime: next.time, contacts: a.contacts, flow: a.flow });
+  assert.equal(corroborateTurn(3, [b, next], 0, 1)?.inFlight, true);
+  assert.equal(corroborateTurns(3, [a, b, next]).length, 1);
+});
+
+test("cross-check prefers a selected range, then measured timing, then the scramble estimate", () => {
+  const range = { inspection: 12, start: 15, end: 20 };
+  const pickup = { start: 14, end: 19 };
+  assert.deepEqual(actionCheckRange(range, pickup, 11, 21, true), { source: "manual", range });
+  assert.deepEqual(actionCheckRange(range, pickup, 11, 21), {
+    source: "video",
+    range: { inspection: 11, ...pickup },
+  });
+  assert.deepEqual(actionCheckRange(range, { start: 14 }, 11, 21).range, { inspection: 11, start: 14, end: 21 });
+  assert.deepEqual(actionCheckRange(range, undefined, 11, 21), { source: "scramble", range });
+});
+
+test("pre-start checks freeze repeated measurements, count negative views and never fill unseen stickers", () => {
+  for (let n = 2; n <= 7; n++) {
+    const frames = [0, 0.02, 0.04, 0.2, 0.22, 0.4, 0.42, 0.46, 0.48].map((t) =>
+      sample(n, t, t >= 0.4 ? "D2 B" : base),
+    );
+    frames[0].faces[0].cells[0] = -1;
+    frames[3].faces[0].cells[0] = -1;
+    const original = structuredClone(frames);
+    const readings = stableInspection(n, frames, 0, 0.46);
+    assert.deepEqual(readings.map((s) => s.time), [0.02, 0.22, 0.42]);
+    assert.equal(readings[0].faces[0].cells[0], -1);
+    assert.equal(checkInspection(n, readings, ""), undefined);
+    assert.deepEqual(checkInspection(n, readings, base), {
+      total: 3,
+      matched: 2,
+      ambiguous: 0,
+      covered: 3 * n * n - 1,
+      bestTime: 0.02,
+      mismatchTime: 0.42,
+    });
+    assert.equal(checkInspection(n, readings, "D2 B")?.matched, 1);
+    assert.deepEqual(frames, original);
+    assert.deepEqual(stableInspection(n, frames, 0.04, 0.22), []);
+    assert.deepEqual(stableInspection(n, frames, 0, 0), []);
+    const shifted = structuredClone(frames[1]);
+    shifted.faces[0].corners[0].x += 40;
+    assert.deepEqual(stableInspection(n, [frames[0], shifted], 0, 1), []);
+    const missing = structuredClone(frames.slice(0, 2));
+    for (const frame of missing) frame.faces[0].corners = [];
+    assert.deepEqual(stableInspection(n, missing, 0, 1), []);
+  }
+});
+
+test("a tracking gap stops the beam without discarding the preceding valid move", () => {
+  const view = orientations(3).indexOf(frontView(3));
+  const frames = [
+    sample(3, 0, base, view),
+    sample(3, 0.08, base + " F", view),
+    sample(3, 0.6, base + " F", view),
+    sample(3, 0.68, base + " F R", view),
+  ];
+  const actions = videoActions(3, frames);
+  assert.equal(actions.length, 2);
+  const { checks, stop } = checkActions(3, actions, base, windowRange);
+  assert.deepEqual(stop, { time: actions[1].time, reason: "gap" });
+  assert.equal(checks.get(actions[0])?.move, "F");
+  assert.equal(checks.has(actions[1]), false);
+  assert.equal(
+    checkActions(3, [{ ...actions[0], candidates: [] }, actions[1]], base, windowRange).stop?.reason,
+    "unknown",
+  );
+});
+
+test("relative fingertip peaks require a continuous palm and a nearby measured cube", () => {
+  const frames: Observation[] = Array.from({ length: 5 }, (_, i) => {
+    const t = i * 0.12,
+      c = Math.cos(t),
+      s = Math.sin(t),
+      scale = 1 + i / 20;
+    const points = Array.from({ length: 21 }, (_, j) => {
+      const a = j === 8 ? 6 : 0,
+        b = j === 0 ? 20 : 0;
+      return { x: 50 + i + scale * (a * c - b * s), y: 50 - i + scale * (a * s + b * c) };
+    });
+    return {
+      ...sample(3, i / 50, base),
+      box: { x: 20, y: 20, w: 60, h: 60 },
+      hands: [{ id: 1, points, span: 20 * scale }],
+      activity: { upper: 0.1, lower: 0.1 },
+    };
+  });
+  assert.deepEqual(fingerPeaks(frames), []);
+  for (const f of frames.slice(2)) f.hands![0].points[8].x += 5;
+  assert.deepEqual(fingerPeaks(frames), [2]);
+  const [event] = videoActions(3, frames);
+  assert.equal(event.evidence, "motion");
+  assert.deepEqual(event.candidates, []);
+  assert.equal(event.finger, undefined);
+  assert.deepEqual(fingerPeaks(frames.map((f) => ({ ...f, faces: [] }))), []);
+  frames[2].hands = undefined;
+  assert.deepEqual(fingerPeaks(frames), []);
+});
+
+// Two grids from the yellow-up, green-front frame. The side is partly
+// covered by a finger and is deliberately less clear than the top.
+function yellowUp(): Observation["faces"] {
+  const [a, b, c, d, e, f] = [
+    [225, 53],
+    [312, 29],
+    [327, 93],
+    [240, 117],
+    [342, 140],
+    [255, 164],
+  ].map(([x, y]) => ({ x, y }));
+  return [
+    { corners: [a, b, c, d], quality: 0.78, cells: [-1, 4, 4, -1, 4, 4, 4, 4, 4] },
+    { corners: [d, c, e, f], quality: 0.488, cells: [2, 5, -1, -1, 2, 2, -1, -1, -1], edge: 2 },
+  ];
+}
+
+test("physical up is independent of the yellow centre, corner order and choice of anchor", () => {
+  const [top, front] = yellowUp();
+  const rotated = [...top.corners.slice(1), top.corners[0]];
+  const poses = [
+    [top, front],
+    [
+      { ...top, corners: rotated },
+      { ...front, edge: 1 },
+    ],
+    [
+      { ...front, quality: 0.78, edge: undefined },
+      { ...top, edge: 0, corners: [...top.corners.slice(2), ...top.corners.slice(0, 2)] },
+    ],
+  ];
+  for (const [i, faces] of poses.entries()) {
+    assert.deepEqual(readGrip(faces)?.colours, [3, 4, 2, 0, 1, 5]);
+    const local = i === 2 ? "U" : "F";
+    assert.deepEqual(handTurns(3, [local, local + "2", local + "'"], gridToHand(3, faces)), ["U", "U2", "U'"]);
+  }
+  // Looking down on U, the row nearest the viewer belongs to F, not U.
+  assert.deepEqual(handTurns(3, ["D'"], gridToHand(3, [top, front])), ["F'"]);
+  assert.equal(handTurns(3, ["F", "?"], gridToHand(3, [top, front])), undefined);
+  top.cells[4] = 1;
+  assert.deepEqual(readGrip([top, front])?.colours, [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(handTurns(3, ["F'"], gridToHand(3, [top, front])), ["U'"]);
+  assert.equal(readGrip([top]), undefined);
+  assert.equal(readGrip([top, { ...front, occluded: [4] }]), undefined);
+  top.cells[4] = 5;
+  assert.equal(readGrip([top, front]), undefined);
+  assert.equal(gridToHand(3, sample(3, 0, base).faces), undefined);
+});
+
+test("spin + first row on a neighbour identifies the anchor layer, not rigid roll or a lone spinning face", () => {
+  const grid = Array.from({ length: 36 }, (_, i) => {
+    const x = (i % 6) / 6,
+      y = Math.floor(i / 6) / 6;
+    return { col: Math.floor(x * 3), row: Math.floor(y * 3), x, y, u: 0.05, v: -0.03 };
+  });
+  for (const dir of [1, -1]) {
+    const spin = grid.map((t) => ({ ...t, u: t.u - dir * 0.14 * t.y, v: t.v + dir * 0.14 * t.x }));
+    const side = grid.map((t) => ({ ...t, u: t.u - (t.row === 0 ? dir * 0.08 : 0) }));
+    assert.equal(faceFlow(spin, [spin], 3), undefined);
+    assert.equal(faceFlow(spin, [grid], 3), undefined);
+    assert.equal(faceFlow(grid, [side], 3), undefined);
+    const flow = faceFlow(spin, [side], 3)!;
+    assert.equal(flow.move, dir === 1 ? "F" : "F'");
+    const frames = [
+      { time: 0, faces: yellowUp(), flow, contactTime: 0.03 },
+      { time: 0.03, faces: yellowUp() },
+    ];
+    const [action] = videoActions(3, frames);
+    assert.deepEqual(actionTurns(3, action), dir === 1 ? ["U", "U2", "U'"] : ["U'", "U2", "U"]);
+    assert.equal(action.candidates[0], flow.move);
+  }
+});
+
+test("motion can borrow a nearby side, but not a different grid or corner order", () => {
+  const [top, front] = yellowUp();
+  const before = { time: 0, faces: [top, front] };
+  const basis = { time: 0.02, faces: [top] };
+  const action = {
+    start: 0.02,
+    time: 0.03,
+    end: 0.04,
+    evidence: "flow" as const,
+    candidates: ["F"],
+    basis,
+    before,
+    after: { time: 0.04, faces: [top, front] },
+  };
+  assert.deepEqual(actionTurns(3, action), ["U"]);
+  const different = { ...basis, faces: [{ ...top, corners: [...top.corners.slice(1), top.corners[0]] }] };
+  const moved = { ...action, basis: different };
+  assert.equal(actionTurns(3, moved), undefined);
+  assert.equal(checkActions(3, [moved], base, windowRange).stop?.reason, "unreadable");
+});
+
+function holdingFrames(alg: string, from: number): Observation[] {
+  const faces = yellowUp();
+  const view = gridToHand(3, faces)!;
+  const state = facelets(prepareCube(3, alg));
+  const hands = [{ id: 1, span: 68, points: Array.from({ length: 21 }, () => ({ x: 255, y: 152 })) }];
+  return Array.from({ length: 5 }, (_, i) => ({
+    time: from + i * 0.02,
+    hands,
+    faces: faces.map((f) => ({ ...f, cells: view.grids[(f.edge ?? -1) + 1].map((j) => state[j]) })),
+  }));
+}
+
+test("a filmed inspection rotation precedes the first move; initial alignment is not itself a move", () => {
+  const range = { inspection: 0, start: 0.32, end: 1 };
+  const moves = [{ time: 0.55, move: "D" }];
+  const initial = holdingFrames("D'", 0);
+  const upsideDown = holdingFrames("D' z2", 0.2);
+  const finished = holdingFrames("D' z2 U", 0.65);
+  const frames = [...initial, ...upsideDown, ...finished];
+  const { replay } = reviewHolding(frames, "D'", moves, range);
+  assert.ok(replay);
+  assert.equal(replay.setup, "");
+  assert.deepEqual(replay.moves, [
+    { time: 0.14, move: "z2" },
+    { time: 0.55, move: "U" },
+  ]);
+  assert.equal(turnCount(replay.moves), 1);
+  assert.equal(analyzeSolve(replay.moves, [], range, true, true)?.total.tps, 1 / (1 - 0.32));
+  const alreadyHeld = reviewHolding([...upsideDown, ...finished], "D'", moves, range).replay!;
+  assert.equal(alreadyHeld.setup, "z2");
+  assert.deepEqual(alreadyHeld.moves, [{ time: 0.55, move: "U" }]);
+  assert.equal(heldReplay("D' z2", [{ time: 0.55, move: "U" }], stableHolds(upsideDown, 0, 1), range)?.setup, "");
+  assert.equal(
+    reviewHolding(
+      frames.map((f) => ({ ...f, hands: [] })),
+      "D'",
+      moves,
+      range,
+    ).replay,
+    undefined,
+  );
+  assert.equal(reviewHolding(frames, "D'", [], range).replay, undefined);
+  const unrelated = frames.map((f) => ({
+    ...f,
+    hands: f.hands?.map((h) => ({ ...h, points: h.points.map(() => ({ x: 5, y: 20 })) })),
+  }));
+  assert.equal(reviewHolding(unrelated, "D'", moves, range).replay, undefined);
+  assert.equal(heldReplay("D'", [{ time: 0.8, move: "D" }], stableHolds(initial, 0, 1), range), undefined);
+  assert.equal(heldReplay("D'", [{ time: 0.55, move: "R" }], stableHolds(initial, 0, 1), range), undefined);
+  assert.equal(heldReplay("D'", [{ time: 0.14, move: "D" }], stableHolds(frames, 0, 1), range), undefined);
+});
+
+test("keep consecutive inspection regrips but do not bridge a long blind interval even at the same pose", () => {
+  const range = { inspection: 0, start: 0.6, end: 2 };
+  const moves = [{ time: 0.8, move: "D" }];
+  const frames = [
+    ...holdingFrames("D'", 0),
+    ...holdingFrames("D' z", 0.2),
+    ...holdingFrames("D' z2", 0.4),
+    ...holdingFrames("D' z2 U", 0.84),
+  ];
+  const replay = reviewHolding(frames, "D'", moves, range).replay!;
+  assert.deepEqual(
+    replay.moves.map((m) => m.move),
+    ["z", "z", "U"],
+  );
+  assert.ok(replay.rotations.every((r) => r.time < range.start));
+  const gap = [...holdingFrames("D'", 0), ...holdingFrames("D' D", 1.2)];
+  const holds = stableHolds(gap, 0, 2);
+  assert.equal(holds.length, 2);
+  assert.equal(heldReplay("D'", moves, holds, range), undefined);
+});
+
+test("relative x/y/z use the current grip and rotations neither add steps nor change the reverse check", () => {
+  const range = { inspection: 0, start: 0, end: 1 };
+  const moves = [
+    { time: 0.12, move: "D" },
+    { time: 0.8, move: "R'" },
+  ];
+  const scramble = "R D'";
+  for (const rotation of ["x", "y", "z", "x'", "y'", "z'", "x2", "y2", "z2"]) {
+    const frames = [...holdingFrames("z2", 0), ...holdingFrames("z2 " + rotation, 0.28)];
+    const holds = stableHolds(frames, 0, 1);
+    const result = heldReplay(scramble, moves, holds, range)!;
+    assert.equal(result.setup, "z2");
+    assert.deepEqual(result.moves.map((m) => m.move).slice(0, 2), ["U", rotation]);
+    assert.equal(result.moves[2].time, 0.8);
+    const model = prepareCube(3, `${scramble} ${result.setup} ${result.moves.map((m) => m.move).join(" ")}`);
+    assert.ok(verifySolution(model, result.moves));
+    const stats = analyzeSolve(result.moves, [], range, true, true)!.total;
+    assert.equal(stats.rotations, 1);
+    assert.equal(stats.tps, 2);
+  }
+  const first = holdingFrames("", 0);
+  for (const other of [holdingFrames("x y", 0.2), holdingFrames("y", 0.7), holdingFrames("z", 0.2).slice(0, 2)]) {
+    const holds = stableHolds([...first, ...other], 0, 1);
+    assert.deepEqual(gripChanges(holds), []);
+    if (holds.length > 1) assert.equal(heldReplay(scramble, moves, holds, range), undefined);
+  }
+});
+
+test("a physical layer is remapped under all 24 camera poses, including reversed inner intervals", () => {
+  const n = 5;
+  for (const pose of orientations(n))
+    for (const move of ["R", "U'", "F2", "3R", "2-3Uw", "Fw'"]) {
+      const local = absoluteTurn(n, move, frontView(n))!,
+        actual = absoluteTurn(n, move, pose)!;
+      assert.ok(actual, move);
+      for (const [k, face] of frontView(n).grids.entries())
+        for (const [cell, index] of face.entries()) {
+          const src = local.map[index];
+          const j = frontView(n).grids.findIndex((g) => g.includes(src));
+          if (j >= 0)
+            assert.equal(actual.map[pose.grids[k][cell]], pose.grids[j][frontView(n).grids[j].indexOf(src)], move);
+        }
+    }
+});
+
+test("flow subtracts global translation, zoom and roll and keeps direction on a moving outer or inner layer", () => {
+  const tracks = Array.from({ length: 25 }, (_, i) => {
+    const col = i % 5,
+      row = Math.floor(i / 5),
+      x = col / 5,
+      y = row / 5;
+    return { col, row, x, y, u: 0.2 + 0.04 * x - 0.08 * y, v: -0.1 + 0.04 * y + 0.08 * x };
+  });
+  assert.equal(layerFlow(tracks, 5), undefined);
+  for (const [col, m] of [
+    [4, "R"],
+    [3, "2R"],
+    [0, "L'"],
+  ] as const) {
+    for (const dir of [-1, 1]) {
+      const shifted = tracks.map((t) => ({ ...t, v: t.v + (t.col === col ? dir * 0.12 : 0) }));
+      assert.equal(layerFlow(shifted, 5)?.move, dir === -1 ? m : m.endsWith("'") ? "L" : m + "'");
+    }
+  }
+});
+
+test("alignment is bound to video bytes and native PTS; a trough alone cannot supply a move", async () => {
+  const movie = new File(["abc"], "a.mp4");
+  const sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  const values = [1, 0.1, 0.1, 1, 1, 0.1, 1, 1, 0.1, 0.01, 1];
+  const samples = values.map((_, i) => sample(3, i * 0.02, base));
+  const frames = values.map((p, i) => [samples[i].time, p]);
+  const file = (frames: number[][]) =>
+    new File([JSON.stringify({ schema: "cube-alignment/1", sha256, frames })], "alignment.json");
+  assert.deepEqual(await readAlignment(file(frames), movie, samples), values);
+  await assert.rejects(readAlignment(file(frames), new File(["abd"], "a.mp4"), samples));
+  await assert.rejects(readAlignment(file(frames.slice(1)), movie, samples));
+  await assert.rejects(readAlignment(file([[0, 1.1], ...frames.slice(1)]), movie, samples));
+  await assert.rejects(readAlignment(file([[0.02, 1], ...frames.slice(1)]), movie, samples));
+  assert.deepEqual(alignmentWindows(samples, values), [
+    { left: 1, right: 3 },
+    { left: 8, right: 10 },
+  ]);
+  const events = videoActions(3, samples, values);
+  assert.deepEqual(
+    events.map((a) => a.candidates),
+    [[], []],
+  );
+  assert.equal(crossCheck(3, events, base, windowRange).size, 0);
+  assert.deepEqual(videoActions(4, samples, values), []);
+  assert.deepEqual(
+    alignmentWindows(
+      samples.map((s, i) => ({ ...s, time: i / 10 })),
+      values,
+    ),
+    [],
+  );
+});
+
+test("camera import binds native video, crop, corners, common edges and hand coordinates", async () => {
+  const source = { file: new File(["abc"], "clip.mp4"), width: 640, height: 320 };
+  const scan = { size: 3, samples: [sample(3, 0, base)], width: 320, height: 160, frameTimes: [0] };
+  const evidence: CameraEvidence = {
+    schema: "cube-camera/1",
+    sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    width: source.width,
+    height: source.height,
+    region: null,
+    frames: [
+      [
+        0,
+        1,
+        [
+          [0.98, 75, Array(9).fill(0), [100, 100, 220, 100, 220, 220, 100, 220]],
+          [0.91, 80, [0, 1, 2, 3, 4, 5, 0, 1, -1], [220, 30, 220, 100, 100, 100, 100, 30]],
+        ],
+      ],
+    ],
+  };
+  const file = (changes: Partial<CameraEvidence> = {}) =>
+    new File([JSON.stringify({ ...evidence, ...changes })], "cam.json");
+  const [frame] = await readCamera(file(), source, scan);
+  assert.ok(frame.visible && frame.clear && !frame.interference);
+  assert.deepEqual(frame.faces[0].corners[0], { x: 50, y: 50 });
+  assert.deepEqual(frame.faces[1].corners[0], frame.faces[0].corners[1]);
+  assert.equal(frame.faces[1].edge, 0);
+  assert.deepEqual(frame.faces[1].cells, [2, 5, -1, 1, 4, 1, 0, 3, 0]);
+  await assert.rejects(readCamera(file({ sha256: "wrong" }), source, scan));
+  await assert.rejects(readCamera(file({ width: 320 }), source, scan));
+  await assert.rejects(readCamera(file({ region: [0, 0, 0.5, 1] }), source, scan));
+  await assert.rejects(readCamera(file({ frames: [[0.005, 1, []]] }), source, scan));
+  await assert.rejects(readCamera(file(), source, { ...scan, frameTimes: [] }));
+  const faces = evidence.frames[0][2];
+  faces.push([0.99, 90, Array(9).fill(0), [400, 100, 500, 100, 500, 200, 400, 200]]);
+  const [two] = await readCamera(file(), source, scan);
+  assert.ok(two.interference && !two.clear && !two.visible);
+  faces.length = 1;
+  faces[0][3][0] = 0;
+  assert.equal((await readCamera(file(), source, scan))[0].visible, false);
+  faces[0][2][2] = 6;
+  await assert.rejects(readCamera(file(), source, scan));
+});
+
+function cameraSequence(plates: [string, number][]) {
+  const frames: CameraFrame[] = [];
+  for (const [algorithm, gap] of plates) {
+    const still = sample(3, 0, algorithm, orientations(3).indexOf(frontView(3)));
+    for (let i = -gap; i < 24; i++) {
+      frames.push({
+        ...still,
+        time: frames.length / 120,
+        aligned: i < 0 ? 0 : 1,
+        visible: true,
+        interference: false,
+        clear: i >= 0,
+        faces: i < 0 ? [] : still.faces,
+      });
+    }
+  }
+  return frames;
+}
+
+test("preview uses the displayed native frame and never borrows hands from outside partial scans", () => {
+  const times = [0, 0.01, 0.02, 0.03];
+  const samples = times.slice(1, 3).map((time) => ({ time, faces: [], hands: [] }));
+  const scan = { width: 320, height: 240, size: 3, samples, frameTimes: times.slice(1, 3) };
+  assert.equal(previewSample(scan, times, 0), undefined);
+  assert.equal(previewSample(scan, times, 0.0199), samples[0]);
+  assert.equal(previewSample(scan, times, 0.02), samples[1]);
+  assert.equal(previewSample(scan, times, 0.03), undefined);
+  assert.equal(previewSample({ ...scan, frameTimes: [] }, times, 0.0199), samples[1]);
+  assert.equal(previewSample(undefined, times, 0.01), undefined);
+});
+
+test("occlusion warnings require a fingertip and foreground pixels on the primary grid", () => {
+  const pixels: Pixels = { width: 90, height: 90, data: new Uint8ClampedArray(90 * 90 * 4) };
+  const corners = [{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 90, y: 90 }, { x: 0, y: 90 }];
+  const hand = {
+    id: 1,
+    span: 50,
+    points: Array.from({ length: 21 }, (_, i) => (i === 7 || i === 8 ? { x: 45, y: 45 } : { x: 1, y: 1 })),
+  };
+  function read(hands: Observation["hands"], colour = -1) {
+    const face = () => ({ corners, cells: Array(9).fill(colour), quality: 0.5 });
+    const sample: Observation = { time: 0, hands, faces: [face()], alternates: [[face()]] };
+    markOcclusion(pixels, sample, 3);
+    return sample;
+  }
+  assert.equal(occludedCells(read([hand])), 0); // Finger behind the cube or a blurred grid.
+  for (let i = 0; i < pixels.data.length; i += 4) pixels.data.set([190, 130, 100, 255], i);
+  assert.equal(occludedCells(read(undefined)), 0);
+  assert.equal(occludedCells(read([])), 0);
+  assert.equal(occludedCells(read([hand], 4)), 0); // A measured yellow sticker is not skin.
+  const covered = read([hand]);
+  assert.deepEqual(covered.faces[0].occluded, [4]);
+  assert.deepEqual(covered.alternates?.[0][0].occluded, [4]);
+  assert.equal(occludedCells(covered), 1);
+});
+
+test("brief fingertip coverage retains the raw mask but does not trigger a warning", () => {
+  const face = (...occluded: number[]) => ({ corners: [], cells: Array(9).fill(-1), quality: 0.4, occluded });
+  const samples: Observation[] = [
+    { time: 0.1, faces: [face(4)] },
+    { time: 0.14, faces: [] },
+    { time: 0.25, faces: [face(0, 1), face(2)] },
+    { time: 0.4, faces: [face(0, 1, 2)] },
+    { time: 0.56, faces: [face(3)] },
+  ];
+  assert.deepEqual(occlusionWindows(samples), []);
+  const frameTimes = samples.map((s) => s.time);
+  const scan = { width: 320, height: 240, size: 3, samples, frameTimes };
+  const times = [0, ...frameTimes, 0.58];
+  assert.equal(occludedCells(previewSample(scan, times, 0.249)), 0);
+  assert.equal(occludedCells(previewSample(scan, times, 0.25)), 3);
+  assert.equal(occludedCells(previewSample(scan, times, 0.58)), 0);
+});
+
+test("warn only for sustained loss of evidence or severe occlusion, and only on affected PTS", () => {
+  const blocked = (time: number, count = 4): Observation => ({
+    time, faces: [{ corners: [], quality: 0.5, cells: Array(9).fill(1), occluded: Array.from({ length: count }, (_, i) => i) }],
+  });
+  const hits = [blocked(0), blocked(0.08), blocked(0.16)];
+  assert.deepEqual(occlusionWindows(hits.slice(0, 2)), []);
+  const alerts = occlusionAlerts([hits[0], { time: 0.04, faces: [] }, ...hits.slice(1), blocked(0.5, 6)]);
+  assert.deepEqual(alerts.windows, [
+    { start: 0, end: 0.16, frames: 3, peakTime: 0, peakCells: 4 },
+    { start: 0.5, end: 0.5, frames: 1, peakTime: 0.5, peakCells: 6 },
+  ]);
+  assert.deepEqual([...alerts.times], [0, 0.08, 0.16, 0.5]);
+  const side = { corners: [], quality: 1, cells: Array(9).fill(2), edge: 0 };
+  assert.deepEqual(occlusionWindows(hits.map((s) => ({ ...s, faces: [...s.faces, side] }))), []);
+  const { hands, box } = solveHands(() => undefined)[0];
+  const flow = { move: "U", strength: 0.08, support: 4, residual: 0.02 };
+  assert.deepEqual(occlusionWindows(hits.map((s) => ({ ...s, hands, box, flow }))), []);
+  assert.equal(occlusionWindows(hits.map((s) => ({ ...s, hands, box }))).length, 1);
+});
+
+test("hand diagnostics separate model outages from empty detections and prefer distinct palms", () => {
+  const hand = (id: number, x: number) => ({ id, span: 50, points: Array.from({ length: 21 }, () => ({ x, y: 70 })) });
+  const frames: Observation[] = [
+    { time: 0, faces: [] },
+    { time: 1, faces: [], hands: [] },
+    { time: 2, faces: [], hands: [hand(1, 70)] },
+    { time: 3, faces: [], hands: [hand(1, 70), hand(2, 71)] },
+    { time: 4, faces: [], hands: [hand(1, 70), hand(2, 250)] },
+  ];
+  assert.deepEqual(handStats(frames, 320, 240), { measured: 4, detected: 3, both: 2, bestTime: 4 });
+  assert.equal(handStats(frames.slice(0, 2), 320, 240).bestTime, undefined);
+  frames[3].box = frames[4].box = { x: 50, y: 50, w: 50, h: 50 };
+  assert.equal(handStats(frames, 320, 240).bestTime, 3);
+});
+
+test("analysis logs report only verified turns, preserve inference and omit private source and landmark data", () => {
+  const start = "F' U' R'";
+  const frames = cameraSequence([[start, 0], ["F'", 18], ["", 10]]);
+  const range = { inspection: 0, start: 0, end: frames.length / 120 };
+  const report = recognizeCamera("333", start, frames, range);
+  frames[0].hands = [{ id: 1, span: 60, points: Array.from({ length: 21 }, () => ({ x: 5, y: 90 })) }];
+  const input: DiagnosticInput = {
+    source: { file: new File(["private"], "private.mp4"), url: "blob:private", duration: range.end, width: 640, height: 480 },
+    event: "333",
+    fps: 120,
+    from: 0,
+    to: range.end,
+    range,
+    rate: report.quality.rate,
+    scan: { width: 320, height: 240, size: 3, samples: frames, frameTimes: frames.map((f) => f.time) },
+    camera: frames,
+    cameraReport: report,
+    recognition: report,
+    readable: report.quality.clear,
+    events: [{ code: "complete", elapsedMs: 40, samples: frames.length }],
+    scanning: false,
+    manual: false,
+  };
+  const [cross] = corroborateTurns(3, gestureFrames(3));
+  const withGesture = analysisLog({ ...input, corroborations: [cross] });
+  assert.deepEqual(withGesture.scan?.gestureCandidates, [{
+    start: 0, end: 0.06, move: "U", frames: 3, occluded: 1, tip: 8,
+    stickers: { explained: 10, fixed: 12, shared: 23 },
+  }]);
+  assert.deepEqual(withGesture.review?.steps, report.steps);
+  assert.doesNotMatch(JSON.stringify(withGesture), /private|points|corners|scramble/i);
+  const verified = analysisLog(input);
+  assert.equal(verified.schema, "cube-analysis-log/1");
+  assert.equal(verified.status, "verified");
+  assert.deepEqual(verified.review?.steps, report.steps);
+  assert.deepEqual(verified.review?.steps.filter((s) => s.inferred).map((s) => s.move), ["R", "U"]);
+  assert.doesNotMatch(JSON.stringify(verified), /private|points|corners|scramble/i);
+  // Imported camera grids must not replace occlusion evidence on the local scan.
+  const time = frames[0].time;
+  const covered = { ...frames[0], faces: [{ cells: [-1], occluded: [0], quality: 0.4, corners: [] }] };
+  const local = analysisLog({ ...input, scan: { ...input.scan!, samples: [covered, ...frames.slice(1)] } });
+  assert.deepEqual(local.scan?.occlusions, [{ start: time, end: time, frames: 1, peakTime: time, peakCells: 1 }]);
+  assert.deepEqual(local.review?.steps, verified.review?.steps);
+  assert.doesNotMatch(JSON.stringify(local), /points|corners|cells"\s*:/);
+  const rotation = { time: report.moves[0].time / 2, move: "y" };
+  const rotated = analysisLog({ ...input, recognition: { ...report, moves: [rotation, ...report.moves] } }).review!;
+  assert.equal(rotated.steps[0].gesture, undefined);
+  assert.equal(rotated.steps[0].inferred, undefined);
+  assert.deepEqual(rotated.steps.slice(1), report.steps);
+  const unconfirmed = { ...input, recognition: undefined, cameraReport: recognizeCamera("333", "", frames, range) };
+  assert.equal(analysisLog(unconfirmed).status, "waiting-for-scramble");
+  assert.equal(analysisLog(unconfirmed).review?.failure, undefined);
+  const manual = analysisLog({ ...unconfirmed, manual: true });
+  assert.equal(manual.status, "manual");
+  assert.deepEqual(manual.review?.steps, []);
+  const failed = analysisLog({ ...input, recognition: { failure: "ambiguous", time: 0.2, moves: report.moves } });
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.review?.time, 0.2);
+  assert.deepEqual(failed.review?.steps, []);
+  const live = analysisLog({ ...input, scanning: true });
+  assert.equal(live.status, "scanning");
+  assert.equal(live.review, undefined);
+  const stopped = analysisLog({ ...input, scan: undefined, events: [{ code: "cancelled", elapsedMs: 30 }] });
+  assert.equal(stopped.status, "cancelled");
+  assert.equal(stopped.review, undefined);
+});
+
+test("camera bridges missing B using C and a later D, rejecting unknown order and an unverified ending", () => {
+  const start = "F' U' R'";
+  const run = (frames: CameraFrame[], scramble = start) =>
+    recognizeCamera("333", scramble, frames, { inspection: 0, start: 0, end: frames.length / 120 });
+  const frames = cameraSequence([
+    [start, 0],
+    ["F'", 18],
+    ["", 10],
+  ]);
+  const result = run(frames);
+  assert.equal(result.failure, undefined);
+  assert.deepEqual(
+    result.steps.map((s) => [s.move, s.inferred]),
+    [
+      ["R", true],
+      ["U", true],
+      ["F", false],
+    ],
+  );
+  assert.ok(result.steps[0].time < result.steps[1].time && result.steps[1].time < frames[42].time);
+  assert.equal(run(frames, "D B").failure, "initial");
+  assert.equal(
+    run(
+      cameraSequence([
+        ["U' R'", 0],
+        ["", 18],
+      ]),
+      "U' R'",
+    ).failure,
+    "ambiguous",
+  );
+  // Opposite faces commute. C and D cannot recover which hand went first.
+  const commuting = "F' L' R'";
+  const tied = run(
+    cameraSequence([
+      [commuting, 0],
+      ["F'", 18],
+      ["", 10],
+    ]),
+    commuting,
+  );
+  assert.equal(tied.failure, "ambiguous");
+  assert.deepEqual(tied.moves, []);
+  assert.equal(
+    run(
+      cameraSequence([
+        [start, 0],
+        ["F' U'", 10],
+      ]),
+    ).failure,
+    "unfinished",
+  );
+  assert.deepEqual(
+    run(
+      cameraSequence([
+        [start, 0],
+        [start, 10],
+      ]),
+    ).steps,
+    [],
+  );
+});
+
+test("camera uses two measured movement intervals to bridge a long unreadable plateau, never a cut", () => {
+  const start = "F' U' R'";
+  const run = (frames: CameraFrame[], scramble = start) =>
+    recognizeCamera("333", scramble, frames, { inspection: 0, start: 0, end: frames.length / 120 });
+  function missingB(a: string, b: string) {
+    const frames = cameraSequence([
+      [a, 0],
+      [b, 18],
+      ["F'", 18],
+      ["", 10],
+      ["", 0],
+      ["", 0],
+      ["", 0],
+      ["", 0],
+    ]);
+    for (const f of frames.slice(42, 66)) {
+      f.faces = [];
+      f.clear = false;
+    }
+    return frames;
+  }
+  const frames = missingB(start, "F' U'");
+  const result = run(frames);
+  assert.equal(result.failure, undefined);
+  assert.deepEqual(
+    result.steps.map((s) => s.move),
+    ["R", "U", "F"],
+  );
+  // First low sample to first aligned sample in each independent window.
+  assert.ok(Math.abs(result.steps[0].time - (24 + 42) / 240) < 1e-8);
+  assert.ok(Math.abs(result.steps[1].time - (66 + 84) / 240) < 1e-8);
+  frames[54].interference = true;
+  assert.equal(run(frames).failure, "gap");
+  frames[54].interference = false;
+  for (const f of frames.slice(42, 66)) f.aligned = 0;
+  assert.equal(run(frames).failure, "gap");
+
+  const half = run(missingB("F' R2", "F' R'"), "F' R2");
+  assert.deepEqual(
+    half.steps.map((s) => [s.move, s.inferred]),
+    [
+      ["R2", true],
+      ["F", false],
+    ],
+  );
+});
+
+test("camera gate checks 98% by time and frame count, focus, distractions and original frame rate", () => {
+  const clip = Array.from({ length: 100 }, (_, i) => ({
+    time: i / 120,
+    faces: [],
+    visible: i >= 2,
+    interference: false,
+    clear: i >= 2,
+    aligned: 1,
+  }));
+  const check = (frames: CameraFrame[]) => cameraQuality("333", frames, { start: 0, end: 100 / 120 });
+  assert.equal(check(clip).failure, undefined);
+  assert.equal(check(clip.map((f, i) => ({ ...f, visible: i >= 3 }))).failure, "visibility");
+  assert.equal(check(clip.map((f, i) => ({ ...f, time: i === 2 ? 2.5 / 120 : f.time }))).failure, "visibility");
+  const cropped = cameraQuality("333", clip, { start: 0.5 / 120, end: 80 / 120 });
+  assert.equal(cropped.total, 80);
+  assert.equal(cropped.visible, 78);
+  assert.equal(cropped.failure, "visibility");
+  assert.equal(check(clip.map((f, i) => ({ ...f, clear: i >= 31 }))).failure, "clarity");
+  assert.equal(check(clip.map((f, i) => ({ ...f, interference: i < 3 }))).failure, "interference");
+  assert.equal(check(clip.map((f, i) => ({ ...f, time: i / 30 }))).failure, "low-fps");
+});
+
+test("camera strokes track a single continuous finger relative to the palm, abstaining on regrips", () => {
+  function hand(i: number, stroke: number, id = 1): Observation {
+    const frame = sample(3, i * 0.02, base);
+    frame.faces.length = 1;
+    const points = Array.from({ length: 21 }, () => ({ x: 15, y: 60 }));
+    points[0].y = 110;
+    points[7] = { x: 15, y: 20 };
+    points[8] = { x: 15 + stroke, y: 15 - stroke };
+    frame.hands = [{ id, span: 50, points: points.map(({ x, y }) => ({ x: x + 8 * i, y: y - 4 * i })) }];
+    return frame;
+  }
+  const start = hand(0, 0),
+    mid = hand(1, 4),
+    end = hand(2, 8);
+  assert.deepEqual(fingerStrokes(start, hand(1, 0), hand(2, 0)), []);
+  assert.deepEqual(fingerStrokes(start, hand(1, 4, 2), end), []);
+  assert.deepEqual(fingerStrokes(start, mid, hand(2, -8)), []);
+  start.contacts = fingerStrokes(start, mid, end);
+  assert.equal(start.contacts.length, 1);
+  const vote = (move: string) =>
+    strokeDirection(start, orientations(3)[0], prepareCube(3, base), prepareCube(3, move).turns[0]);
+  assert.deepEqual([vote("R"), vote("R'"), vote("L"), vote("R2")], [1, -1, 0, 0]);
+});
+
+test("palm tracking survives detector order reversal, not lost hands, cuts or invalid landmarks", () => {
+  const run = handTracker(200, 200);
+  const hand = (x: number) => Array.from({ length: 21 }, (_, i) => ({ x, y: i === 0 ? 0.7 : 0.5 }));
+  const a = run([hand(0.25), hand(0.75)], 0);
+  assert.deepEqual(
+    a.map((h) => h.id),
+    [1, 2],
+  );
+  assert.deepEqual(
+    run([hand(0.74), hand(0.26)], 0.02).map((h) => h.id),
+    [2, 1],
+  );
+  assert.equal(fingerDistance(a[0], 8, 50, 100), 0);
+  assert.equal(fingerDistance(a[0], 8, 70, 100), 0.5);
+  assert.equal(run([hand(0.25)], 0.3)[0].id, 3);
+  assert.deepEqual(run([hand(NaN), []], 0.32), []);
+  assert.equal(run([hand(0.25), hand(0.25)], 0.34)[0].id, 4);
+});
+
+test("detector failure is not an empty hand reading and cancellation terminates loading", async () => {
+  const controller = new AbortController();
+  const missing = handDetector(200, 200, controller.signal);
+  assert.equal(await missing.detect({} as ImageData, 0), undefined);
+  let terminated = false;
+  const previous = globalThis.Worker;
+  try {
+    globalThis.Worker = class {
+      postMessage() {}
+      terminate() {
+        terminated = true;
+      }
+    } as unknown as typeof Worker;
+    const loading = handDetector(200, 200, controller.signal);
+    const waiting = loading.detect({} as ImageData, 0);
+    controller.abort();
+    await assert.rejects(waiting, { name: "AbortError" });
+    assert.ok(terminated);
+  } finally {
+    globalThis.Worker = previous;
+  }
+});
 
 const closeCells = [1, 0, 3, 5, 1, 5, 4, 2, 4];
 function closeGrid(mask: (k: number, u: number, v: number) => number[] | undefined) {
@@ -770,22 +1884,13 @@ test("only label Yau when three paired cross edges precede the remaining centers
   assert.ok(!phases("333", "R", ["R'", "U"]).includes("finish"));
 });
 
-test("apply puzzle-specific turns, SQ-1 shape, Clock pins and final checks", () => {
-  assert.deepEqual(phases("sq1", "(1,-1)/", ["/", "(-1,1)"]), ["shape", "solve", "finish"]);
-  assert.throws(() => prepareModel("sq1", "(0,1) /", []));
-  assert.throws(() => prepareModel("clock", "ALL1+", [{ move: "DR", time: 1 }]));
-  assert.throws(() => prepareModel("pyram", "R++", []));
-  assert.throws(() => prepareModel("fto", "nonsense", []));
-  assert.deepEqual(phases("pyram", "u R", ["R'", "u'"]).slice(-2), ["tips", "finish"]);
-  for (const [event, initial, inverse] of [
-    ["clock", "ALL6+ UR DR", ["ALL6+"]],
-    ["skewb", "R U", ["U'", "R'"]],
-    ["fto", "Bl U", ["U'", "Bl'"]],
-    ["minx", "R++D-- U'", ["U", "D++", "R--"]],
-  ] as const) {
-    const stages = phases(event, initial, [...inverse]);
-    assert.ok(stages.length > 1, event);
-    assert.equal(stages.at(-1), "finish", event);
+test("review only accepts 2–7 cubes, including one-handed and blindfolded events", () => {
+  assert.deepEqual(events.map(cubeSize), [2, 3, 4, 5, 6, 7, 3, 3, 4, 5]);
+  for (const event of ["sq1", "clock", "pyram", "minx", "fto", "skewb", "333foo", "888"]) {
+    assert.equal(cubeSize(event), 0);
+    assert.throws(() => prepareModel(event, "R", []));
+    assert.throws(() => parseMoves(event, [{ time: 1, move: "R" }], project.range));
+    assert.throws(() => readProject(JSON.stringify({ ...project, event }), 5));
   }
 });
 
@@ -801,8 +1906,18 @@ const project: Project = {
 };
 test("round-trip a review without video data and reject malformed timelines or turns", () => {
   assert.deepEqual(readProject(JSON.stringify(project), 5), project);
+  const pending = { ...project, pendingStart: true, moves: [{ time: 0.2, move: "y" }] };
+  assert.deepEqual(readProject(JSON.stringify(pending), 5), pending);
+  const rotated = { ...project, setup: "z2 y'", moves: [{ time: 2, move: "D" }] };
+  assert.deepEqual(readProject(JSON.stringify(rotated), 5), rotated);
+  for (const setup of ["U", "x2 B", "x y z", {}, ""])
+    assert.throws(() => readProject(JSON.stringify({ ...project, setup }), 5));
+  const styled = { ...project, view: { ...project.view, replayPosition: "right" } };
+  assert.deepEqual(readProject(JSON.stringify(styled), 5), styled);
   for (const bad of [
     { version: 0 },
+    { pendingStart: 1 },
+    { view: { ...project.view, replayPosition: "cover" } },
     { event: "oops" },
     { range: { inspection: 0, start: 5, end: 6 } },
     { moves: [{ time: 2, move: "Q" }] },
@@ -822,6 +1937,101 @@ test("round-trip a review without video data and reject malformed timelines or t
   assert.equal(entries[0].move, "y2");
   assert.equal(turnCount(entries), 1);
   assert.throws(() => parseMoves("333", [entries[0], entries[0]], project.range));
+});
+
+function replayScene(scramble = project.scramble, moves = project.moves!): Scene {
+  return {
+    ...project.view,
+    width: 720,
+    height: 1280,
+    ratio: 9 / 16,
+    range: project.range,
+    tr: (_, en) => en,
+    markers: [],
+    notes: project.notes,
+    model: prepareModel("333", scramble, moves),
+    moves,
+    auto: true,
+    complete: true,
+  };
+}
+
+test("3D replay reserves a separate rail and remaps the analysis crop to the footage", () => {
+  const scene = replayScene();
+  const replay = prepareReplay(scene, project.scramble, "auto")!;
+  scene.replay = replay;
+  assert.equal(replay.side, "bottom");
+  assert.deepEqual(replay.video, { x: 0, y: 0, w: 720, h: 1016 });
+  assert.deepEqual(replay.rail, { x: 0, y: 1016, w: 720, h: 264 });
+  assert.deepEqual(framing(scene), { x: 74.25, y: 0, w: 571.5, h: 1016 });
+  const region = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+  scene.scan = { region, width: 180, height: 320, size: 3, samples: [] };
+  assert.deepEqual(scanFrame(scene), { x: 217.125, y: 254, w: 285.75, h: 508 });
+  for (const ratio of [9 / 16, 16 / 9]) {
+    const landscape = replayLayout(1280, 720, ratio, "auto");
+    assert.equal(landscape.side, "right");
+    assert.equal(landscape.rail.x, landscape.video.w);
+    assert.equal(landscape.rail.x + landscape.rail.w, 1280);
+  }
+  assert.equal(replayLayout(720, 1280, 9 / 16, "right").side, "right");
+  assert.equal(replayLayout(1280, 720, 16 / 9, "bottom").side, "bottom");
+});
+
+test("3D replay requires a scramble and real turns, and never presents failed automatic guesses", () => {
+  const scene = replayScene();
+  assert.equal(prepareReplay(scene, "", "auto"), undefined);
+  assert.equal(prepareReplay({ ...scene, moves: [] }, "U'", "auto"), undefined);
+  assert.equal(prepareReplay(replayScene("U'", [{ time: 0.5, move: "y2" }]), "U'", "auto"), undefined);
+  scene.complete = false;
+  assert.equal(prepareReplay(scene, "U'", "auto"), undefined);
+  scene.auto = false;
+  assert.equal(prepareReplay(scene, "U'", "auto")?.total, 1);
+});
+
+test("3D replay seeks from the scrambled pose through a turn to solved without counting regrips", () => {
+  const scene = replayScene("U'", [{ time: 0.5, move: "y" }, { time: 2, move: "U" }]);
+  const replay = prepareReplay(scene, "U'", "auto")!;
+  const step = (t: number) => replayStep(replay, atTime(scene, t));
+  assert.equal(replay.total, 1);
+  assert.deepEqual(step(0), { active: -1, count: 0, progress: 2 / 3 });
+  assert.deepEqual(step(1), { active: 0, count: 0, progress: 1 / 3 });
+  const halfway = step(1.93);
+  assert.equal(halfway.active, 1);
+  assert.equal(halfway.count, 1);
+  assert.ok(Math.abs(halfway.progress - 0.5 / 3) < 1e-8);
+  assert.deepEqual(step(2), { active: 1, count: 1, progress: 0 });
+  assert.deepEqual(step(1.93), halfway);
+});
+
+test("the title keeps the original scramble separate from the initial pose and filmed inspection rotations", () => {
+  const scene = replayScene("D' z2", [
+    { time: 0.5, move: "y" },
+    { time: 2, move: "U" },
+  ]);
+  scene.replay = prepareReplay(scene, "D'", "auto", "z2");
+  const text = srt(scene, 6);
+  assert.match(text, /Scramble · Initial grip z2\nD'\n/);
+  assert.match(text, /00:00:03,500 --> 00:00:04,000\nInspection · y/);
+  assert.equal(scene.replay?.total, 1);
+  assert.equal(scene.replay?.model.turns.length, 4);
+});
+
+test("multi-page replay titles retain the full scramble and shift SRT, not source times", () => {
+  const scramble = "U U' ".repeat(18) + "U'";
+  const pages = scramblePages(scramble);
+  assert.equal(pages.length, 2);
+  assert.equal(pages.flat().join(" "), scramble);
+  assert.ok(pages.every((p) => p.length <= 5 && p.every((line) => line.split(" ").length <= 7)));
+  const scene = replayScene(scramble);
+  scene.replay = prepareReplay(scene, scramble, "auto");
+  assert.equal(scene.replay?.duration, 6);
+  const text = srt(scene, 6);
+  assert.match(text, /^1\n00:00:00,000 --> 00:00:03,000\nScramble/);
+  assert.match(text, /2\n00:00:03,000 --> 00:00:06,000\nScramble/);
+  assert.match(text, /3\n00:00:06,000 --> 00:00:07,000/);
+  assert.match(text, /00:00:08,000 --> 00:00:08,650\nSolve · U · Review/);
+  assert.equal(atTime(scene, 2).index, 1);
+  assert.equal(atTime(scene, 2).note, "Review");
 });
 
 test("the panel avoids the measured cube across frames and reserves the subtitle row", () => {
@@ -1021,7 +2231,7 @@ test("partial tracking excludes the unobserved tail, estimated future phases and
   );
 });
 
-test("real model markers yield adjacent 3x3, reduction and Square-1 splits", () => {
+test("real model markers yield adjacent 3x3 and reduction splits", () => {
   for (const [event, scramble, turns, wanted] of [
     [
       "333",
@@ -1039,15 +2249,6 @@ test("real model markers yield adjacent 3x3, reduction and Square-1 splits", () 
       [
         ["yau3", 1],
         ["centers", 3],
-      ],
-    ],
-    [
-      "sq1",
-      "(1,-1)/",
-      ["/", "(-1,1)"],
-      [
-        ["shape", 1],
-        ["solve", 1],
       ],
     ],
   ] as const) {
@@ -1204,6 +2405,53 @@ test("the analysis rectangle round-trips, maps to full preview and rejects inval
   assert.throws(() => sourceBox(source, { ...region, x: NaN }));
 });
 
+test("a small cube at a fingertip beats a larger colourful background near another wrist", () => {
+  const cells = [0, 2, 3, 4, 5, 0, 2, 3, 4];
+  const image = syntheticGrid(3, cells, 10);
+  for (let y = 96; y < 174; y++)
+    for (let x = 120; x < 198; x++) {
+      const colour = [0, 2, 4, 5][Number(x >= 159) + 2 * Number(y >= 135)];
+      image.data.set(syntheticPalette[colour], (y * image.width + x) * 4);
+    }
+  const solver = { id: 1, span: 25, points: Array.from({ length: 21 }, () => ({ x: 102, y: 55 })) };
+  const judge = { id: 2, span: 40, points: Array.from({ length: 21 }, () => ({ x: 215, y: 58 })) };
+  solver.points[8] = { x: 77, y: 42 };
+  judge.points[0] = { x: 153, y: 110 };
+  const visual = detect(image, 3, 0);
+  assert.ok(visual.box && visual.box.x >= 120);
+  // The same constraint must apply before the project has an event: the
+  // four large background panels alone look like a well-defined 2x2.
+  assert.equal(estimateFrameSize({ ...image, hands: [judge] }), 0);
+  assert.equal(estimateFrameSize({ ...image, hands: [judge, solver] }), 3);
+  assert.deepEqual(gridTracker(3)(image, 0, undefined), visual);
+  assert.equal(gridTracker(3)(image, 0, [judge]).box, undefined);
+  const tracker = gridTracker(3);
+  const found = tracker(image, 0, [judge, solver]);
+  assert.ok(found.box && found.box.x <= 46 && found.box.x + found.box.w === solver.points[8].x);
+  assert.deepEqual(found.faces[0]?.cells, cells);
+  assert.deepEqual(tracker(image, 0.02, [solver]).faces, found.faces);
+  // A dropped hand must not transfer the track to another person, even
+  // when they touch a plausible target. A later shot can start a new track.
+  judge.points[8] = { x: 154, y: 109 };
+  assert.equal(tracker(image, 0.04, [judge]).box, undefined);
+  assert.ok((tracker(image, 0.5, [judge]).box?.x ?? 0) >= 120);
+});
+
+test("a grip never supplies missing pixels or prevents a fresh stationary cube after a gap", () => {
+  const image = syntheticGrid(3, [0, 2, 3, 4, 5, 0, 2, 3, 4], 10);
+  const hand = { id: 1, span: 25, points: Array.from({ length: 21 }, () => ({ x: 72, y: 42 })) };
+  const blank = { ...image, data: new Uint8ClampedArray(image.data.length) };
+  const tracker = gridTracker(3);
+  assert.ok(tracker(image, 0, [hand]).box);
+  assert.ok(tracker(image, 0.04, []).faces.length);
+  assert.equal(tracker(blank, 0.06, []).box, undefined);
+  assert.equal(tracker(blank, 0.08, [hand]).box, undefined);
+  const parked = syntheticGrid(3, [2, 4, 0, 3, 5, 2, 0, 3, 5]);
+  assert.equal(tracker(parked, 0.1, []).box, undefined);
+  assert.deepEqual(tracker(parked, 0.6, []), detect(parked, 3, 0.6));
+  assert.equal(gridTracker(3)(parked, 0, [hand]).box, undefined);
+});
+
 test("a high-order grid track forgets scale after a cut and reads fresh colours on every frame", () => {
   const cells = observations[0].faces[0].cells,
     tracker = gridTracker(5);
@@ -1250,7 +2498,7 @@ test("a 2×2 inspection requires more than one face and a comparable range stays
   assert.equal(recommendation(rankScrambles(2, [entry], frames, 0, 1)), undefined);
   const range = { inspection: 12, start: 12, end: 40 };
   assert.equal(inspectionEnd(5, range), 27);
-  assert.equal(inspectionEnd("clock", range), 27);
+  assert.equal(inspectionEnd(3, range), 27);
   assert.equal(inspectionEnd(6, range), 32);
   assert.equal(inspectionEnd(7, { ...range, end: 28 }), 28);
   assert.equal(inspectionEnd(7, { ...range, start: 15 }), 15);
@@ -1295,7 +2543,8 @@ test("selecting a compilation segment estimates pickup and stop in the source ti
   );
   const groups = index.inspections();
   assert.equal(groups.length, 3);
-  const { range, time } = index.selectInspection(groups[1], 40);
+  const { range, time, pendingStart } = index.selectInspection(groups[1], 40);
+  assert.equal(pendingStart, true, "a pickup without a layer turn is only a provisional start");
   assert.equal(range.inspection, 20);
   assert.ok(time >= range.inspection && time <= range.start);
   assert.ok(Math.abs(range.start - 21.4) < 0.12 && Math.abs(range.end - 24.7) < 0.15);
@@ -1372,6 +2621,53 @@ test("separate mat activity from the solve, reject isolated flicker and clip cut
   assert.equal(motionBounds(flash.slice(0, 6), 0.6, 6, 5, 6), undefined);
   const cut = frames.map((s) => (s.activity.lower ? { ...s, activity: { upper: 0.99, lower: 0.9 } } : s));
   assert.equal(motionBounds(cut, 0.6, 6, 5, 6)?.end, 6);
+});
+
+function pickupFixture(n: number): Observation[] {
+  const parked = sample(n, 0, base).faces;
+  parked[0].cells = Array.from({ length: n * n }, (_, k) => k % 4);
+  const solved = sample(n, 0, "").faces;
+  return Array.from({ length: 120 }, (_, i) => {
+    const up = i >= 26 && i < 90;
+    const box = { x: 100, y: up ? 20 : 120, w: 90, h: 90 };
+    const points = Array.from({ length: 21 }, () => ({ x: 145, y: box.y + 45 }));
+    return {
+      time: i / 25,
+      activity: { upper: up ? 0.09 : 0, lower: i === 25 ? 0.15 : 0 },
+      box,
+      faces: i >= 90 ? solved : parked,
+      hands: up ? [{ id: 1, span: 72, points }] : [],
+    };
+  });
+}
+
+test("video-only pickup requires a parked grid, lift, hands and continuous frames on 2-7", () => {
+  for (let n = 2; n <= 7; n++) {
+    const frames = pickupFixture(n);
+    const find = (samples: Observation[]) => videoPickup(samples, n, 0, 4.8);
+    assert.deepEqual(find(frames), { start: 1, end: 3.6 });
+    const offset = 177.71;
+    const shifted = frames.map((s) => ({ ...s, time: s.time + offset }));
+    assert.deepEqual(videoPickup([...frames, ...shifted], n, offset, offset + 4.8), {
+      start: offset + 1,
+      end: offset + 3.6,
+    });
+    assert.deepEqual(find(frames.slice(0, 90)), { start: 1, end: undefined });
+    assert.equal(find(frames.map((s) => ({ ...s, hands: [] }))), undefined);
+    assert.equal(find(frames.map((s) => ({ ...s, box: frames[0].box }))), undefined);
+    assert.equal(find(frames.map((s) => ({ ...s, faces: [] }))), undefined);
+    assert.equal(find(frames.map((s) => ({ ...s, faces: frames[90].faces }))), undefined);
+    assert.equal(find(frames.filter((_, i) => i !== 26)), undefined);
+    assert.equal(find(frames.map((s, i) => (i === 28 ? { ...s, activity: { upper: 0.8, lower: 0.8 } } : s))), undefined);
+  }
+});
+
+test("a second rest with a fresh pickup supersedes the inspection lift", () => {
+  const frames = pickupFixture(3);
+  const first = frames.slice(0, 50);
+  const second = frames.map((s) => ({ ...s, time: s.time + 2 }));
+  assert.deepEqual(videoPickup([...first, ...second], 3, 0, 6.8), { start: 3, end: 5.6 });
+  assert.equal(videoPickup([...first, ...second.map((s) => ({ ...s, hands: [] }))], 3, 0, 6.8), undefined);
 });
 
 test("read a foreshortened high-order face in warm light without forcing a face onto a flat patch", () => {

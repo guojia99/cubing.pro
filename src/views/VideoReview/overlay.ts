@@ -1,15 +1,15 @@
-import { turnCount } from "./project";
-import { drawCube } from "../Wca/Summary/cube";
-import { drawSkewb } from "../Wca/Summary/skewb";
+import { isRotation, turnCount } from "./project";
 import type { createPuzzleRenderer } from "../Wca/Summary/threePuzzle";
-import { ftoEifDrawElements } from "@/vendor/puzzle-drawing/puzzle-render-core/src/fto-eif-image";
 import type { Scan } from "./media";
 import { nearest, type Range, type TimedMove } from "./recognition";
 import { stageLabel, type Marker, type Model, type Note, type Translate } from "./stages";
 import { phaseAt, type Analysis } from "./statistics";
 import { gridPoint } from "./motion";
-import { alignedFaces, palette } from "./pose";
-import type { Point, Face } from "./vision";
+import { fingertips } from "./hands";
+import { calibrate, facelets } from "./pose";
+import type { InspectionView } from "./inspectionView";
+import { cubeProgress, paintCube, paintReplay, pageSeconds, type Replay } from "./replay";
+import type { Point, Observation } from "./vision";
 
 export type Renderer = ReturnType<typeof createPuzzleRenderer>;
 export type Scene = {
@@ -20,6 +20,7 @@ export type Scene = {
   zoom: number;
   range: Range;
   model?: Model;
+  inspectionView?: InspectionView;
   moves: TimedMove[];
   markers: Marker[];
   notes: Note[];
@@ -29,14 +30,26 @@ export type Scene = {
   showPanel: boolean;
   auto: boolean;
   complete: boolean;
+  pendingStart?: boolean;
   analysis?: Analysis;
   panel?: Point;
+  replay?: Replay;
 };
 export function framing(scene: Scene) {
-  const { width, height, ratio, fill, zoom } = scene;
+  const { ratio, fill, zoom } = scene;
+  const width = scene.replay?.video.w ?? scene.width,
+    height = scene.replay?.video.h ?? scene.height;
   const h = (fill ? Math.max : Math.min)(height, width / ratio) * zoom,
     w = h * ratio;
   return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+}
+
+export function clipFootage(c: CanvasRenderingContext2D, scene: Scene) {
+  if (!scene.replay) return;
+  const { x, y, w, h } = scene.replay.video;
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
 }
 
 // Guide coordinates are relative to the analysis crop. The preview and
@@ -85,14 +98,23 @@ export function panelPosition(scene: Scene) {
 
 export function atTime(scene: Scene, time: number) {
   const { range, moves, markers, notes, tr } = scene;
-  const elapsed = Math.max(0, Math.min(time, range.end) - range.start);
+  const elapsed = scene.pendingStart ? 0 : Math.max(0, Math.min(time, range.end) - range.start);
   const index = moves.filter((m) => m.time <= time).length;
   const last = moves[index - 1]?.time ?? (moves[0]?.time < range.start ? range.inspection : range.start);
-  const next = moves[index]?.time;
-  const fraction = next != null ? Math.max(0, 1 - (next - time) / Math.min(0.14, next - last || 0.01)) : 0;
+  // Timestamps mark completed turns. Leave the easing to the 3D model and
+  // never start a layer turn during inspection, even just after a regrip.
+  const next = moves[index];
+  let fraction = 0;
+  if (next) {
+    const rotation = isRotation(next.move);
+    const duration = rotation ? 0.24 : next.move.endsWith("2") || next.move.endsWith("2'") ? 0.2 : 0.14;
+    const from = Math.max(last, rotation ? range.inspection : range.start, next.time - duration);
+    if (time > from) fraction = (time - from) / (next.time - from);
+  }
   const marker = markers.filter((m) => m.time <= time).at(-1);
-  const label =
-    time < range.start
+  const label = scene.pendingStart
+    ? tr("观察 · 起手待定", "Inspection · Start unknown")
+    : time < range.start
       ? stageLabel("inspection", tr)
       : time >= range.end
         ? scene.complete
@@ -104,42 +126,6 @@ export function atTime(scene: Scene, time: number) {
   const note = notes.filter((n) => n.time <= time && time < n.time + 3).at(-1)?.text;
   const phase = marker?.stage === "finish" ? undefined : phaseAt(scene.analysis, time);
   return { label, elapsed, index, fraction, note, last, phase };
-}
-
-// Use the observed projection for the miniature, including the orientation
-// of the adjacent faces. It never participates in colour measurement.
-function drawAligned(c: CanvasRenderingContext2D, faces: Face[], n: number, x: number, y: number) {
-  const points = faces.flatMap((f) => f.corners);
-  const xs = points.map((p) => p.x),
-    ys = points.map((p) => p.y);
-  const left = Math.min(...xs),
-    top = Math.min(...ys),
-    w = Math.max(...xs) - left,
-    h = Math.max(...ys) - top;
-  const scale = 166 / Math.max(w, h, 1);
-  c.save();
-  c.translate(x - (w * scale) / 2, y - (h * scale) / 2);
-  c.strokeStyle = "#102035";
-  c.lineWidth = 1;
-  for (const {
-    corners: [a, b, d, e],
-    cells,
-  } of faces) {
-    for (const [i, value] of cells.entries()) {
-      c.beginPath();
-      for (const offset of [0, 1, 2, 3]) {
-        const u = ((i % n) + Number(offset === 1 || offset === 2)) / n,
-          v = (Math.floor(i / n) + Number(offset > 1)) / n;
-        const project = (k: "x" | "y") => ((1 - u) * a[k] + u * b[k]) * (1 - v) + ((1 - u) * e[k] + u * d[k]) * v;
-        c.lineTo((project("x") - left) * scale, (project("y") - top) * scale);
-      }
-      c.closePath();
-      c.fillStyle = palette[value];
-      c.fill();
-      c.stroke();
-    }
-  }
-  c.restore();
 }
 
 // The model is sampled by timestamp, so seeking and export share the exact
@@ -155,12 +141,20 @@ export function paint(
   const { x, y, w, h } = framing(scene);
   c.fillStyle = "#0a1120";
   c.fillRect(0, 0, width, height);
-  draw(x, y, w, h);
-  const { label, elapsed, index, fraction, note, phase } = atTime(scene, time);
+  const moment = atTime(scene, time);
+  const { label, elapsed, index, fraction, note, phase } = moment;
+  const replay = scene.replay;
+  if (replay) {
+    c.save();
+    clipFootage(c, scene);
+    draw(x, y, w, h);
+    c.restore();
+    if (scene.showPanel) paintReplay(c, scene, replay, moment, renderer);
+  } else draw(x, y, w, h);
   const scale = Math.min(width / 680, height / 720);
   c.save();
   c.scale(scale, scale);
-  const sw = width / scale;
+  const sw = (replay?.video.w ?? width) / scale;
   function text(s: string, x: number, y: number, size: number, color: string, max: number, weight = 600) {
     c.font = `${weight} ${size}px system-ui, sans-serif`;
     c.fillStyle = color;
@@ -178,12 +172,11 @@ export function paint(
     text(note, sw / 2, 65, 30, "white", sw - 82);
     c.textAlign = "left";
   }
-  if (scene.showPanel) {
+  if (!replay && scene.showPanel) {
     const panel = scene.panel ?? panelPosition(scene);
     c.translate(panel.x, panel.y);
     const gap = !!model && !scene.complete && time > (moves.at(-1)?.time ?? scene.range.start) + 0.65;
-    const observed = scan?.size && nearest(scan.samples, time)?.faces;
-    const unavailable = scene.auto && !scene.complete && time > scene.range.start;
+    const unavailable = scene.auto && !!model && !scene.complete && time > scene.range.start;
     const live = unavailable || !model;
     const show = scene.showModel && (!!model || !!scan?.size);
     bg(0, 0, show ? 492 : 306, 234);
@@ -195,10 +188,12 @@ export function paint(
       text(`${approximate ? "≈ " : ""}${phase.tps.toFixed(2)} TPS`, 276, 68, 20, "#53eef6", 106);
       c.textAlign = "left";
     }
-    text(elapsed.toFixed(2), 20, 133, 60, "#fff", 246, 750);
+    text(scene.pendingStart ? "—" : elapsed.toFixed(2), 20, 133, 60, "#fff", 246, 750);
     const count = turnCount(moves.slice(0, index));
     const stats = unavailable
-      ? tr("无法识别", "Unable to recognize")
+      ? model.kind === "cube"
+        ? tr("全程核验未通过", "Sequence unverified")
+        : tr("无法识别", "Unable to recognize")
       : gap
         ? tr("记录不全 · 待校正", "Incomplete · review")
         : !moves.length
@@ -217,40 +212,25 @@ export function paint(
     }
     if (show) {
       const px = 380,
-        py = 116;
+        py = 106;
       let caption = scene.auto ? tr("已核验", "Verified") : tr("录入解法", "Entered moves");
       if (live) {
-        caption = model ? tr("无法识别", "Unrecognized") : tr("待确认打乱", "Choose scramble");
+        caption = !model ? tr("待确认打乱", "Choose scramble") : tr("未核验", "Unverified");
         c.textAlign = "center";
         text("—", px, py, 38, "#8195b0", 150);
         c.textAlign = "left";
-      } else if (model?.kind === "fto") {
-        c.save();
-        c.translate(px - 75, py - 86);
-        c.scale(0.54, 0.54);
-        for (const el of ftoEifDrawElements(model.algorithms[index])) {
-          c.fillStyle = el.defaultFill;
-          c.fill(new Path2D(el.d));
-        }
-        c.restore();
-        caption = "FTO";
       } else if (model) {
-        const progress = (moves.length - index - fraction) / Math.max(1, model.turns.length);
-        const aligned =
-          model.kind === "cube" && observed && time >= scene.range.inspection && !gap
-            ? alignedFaces(model, model.turns.length - moves.length + index, observed)
-            : undefined;
-        if (model.kind === "cube") {
-          if (aligned) drawAligned(c, aligned, model.size, px, py);
-          else drawCube(c, model, px, py, 0.62, progress, 0);
-        } else if (model.kind === "skewb") drawSkewb(c, model, px, py, 0.62, progress, 0);
-        else if (!renderer?.draw(c, model, px, py, 0.65, progress, 0)) caption = tr("需要 WebGL 2", "WebGL 2 required");
-        if (aligned)
+        const progress = cubeProgress(model, moves.length, moment);
+        paintCube(c, model, renderer, px, py, 204, progress, scene.inspectionView?.(time));
+        // Calibration can confirm the state, but never replace the mesh with
+        // measured polygons or snap a partly rotated layer back into place.
+        const observed = !fraction && !gap && scan?.size && time >= scene.range.inspection && nearest(scan.samples, time)?.faces;
+        if (observed && observed.length && calibrate(model.size, facelets(model, model.turns.length - moves.length + index), observed))
           caption = !index
             ? tr("初态已校准", "Calibrated")
             : scene.auto
-              ? tr("已核验 · 对齐画面", "Verified · Aligned")
-              : tr("录入解法 · 对齐画面", "Entered · Aligned");
+              ? tr("已核验 · 状态相符", "Verified · Matched")
+              : tr("录入解法 · 状态相符", "Entered · Matched");
         else if (!index && !fraction) caption = tr("初始打乱", "Scramble");
         else if (gap) caption = tr("上次记录", "Last recorded");
       }
@@ -262,11 +242,126 @@ export function paint(
   c.restore();
 }
 
-export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: number, points: Point[] | null) {
+// Preview-only layer. No cube, pose or scramble is required to see a hand.
+export function drawHands(
+  c: CanvasRenderingContext2D,
+  scene: Scene,
+  sample: Observation,
+  skeleton: boolean,
+  tracks: boolean,
+) {
+  if (!scene.scan || !sample.hands?.length || !(skeleton || tracks)) return;
+  const { samples, width, height } = scene.scan;
+  const { x, y, w, h } = scanFrame(scene);
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  c.translate(x, y);
+  c.scale(w / width, h / height);
+  const px = Math.max(0.85, (1.5 * width) / w);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  const firstId = Math.min(...sample.hands.map(h => h.id));
+  for (const hand of sample.hands) {
+    const colour = (hand.id === firstId) === (firstId % 2 === 1) ? "#66eaff" : "#ff91d0";
+    if (tracks) {
+      c.strokeStyle = colour;
+      c.lineWidth = 2.4 * px;
+      c.beginPath();
+      let previous = sample;
+      for (let k = 1; k <= 6; k++) {
+        const prior = nearest(samples, sample.time - k * 0.02);
+        const points = prior?.hands?.find((v) => v.id === hand.id)?.points;
+        const from = previous.hands?.find((v) => v.id === hand.id)?.points;
+        if (!prior || !points || !from || previous.time - prior.time > 0.055) break;
+        for (const tip of fingertips) {
+          c.moveTo(from[tip].x, from[tip].y);
+          c.lineTo(points[tip].x, points[tip].y);
+        }
+        previous = prior;
+      }
+      c.stroke();
+    }
+    if (skeleton) {
+      const trace = (indices: number[]) => {
+        const start = hand.points[indices[0]];
+        c.moveTo(start.x, start.y);
+        for (const i of indices.slice(1)) c.lineTo(hand.points[i].x, hand.points[i].y);
+      };
+      c.beginPath();
+      trace([0, 1, 2, 3, 4]);
+      trace([0, 5, 9, 13, 17, 0]);
+      for (const tip of fingertips.slice(1)) trace([tip - 3, tip - 2, tip - 1, tip]);
+      c.strokeStyle = "#09192bd9";
+      c.lineWidth = 4.2 * px;
+      c.stroke();
+      c.strokeStyle = colour;
+      c.lineWidth = 2.2 * px;
+      c.stroke();
+      const wrist = hand.points[0];
+      c.font = `bold ${13 * px}px system-ui`;
+      c.fillStyle = colour;
+      c.strokeStyle = "#09192b";
+      c.lineWidth = 3.5 * px;
+      const id = `H${hand.id}`;
+      const u = Math.max(2 * px, Math.min(width - c.measureText(id).width - 2 * px, wrist.x + 6 * px));
+      const v = Math.max(15 * px, Math.min(height - 3 * px, wrist.y - 8 * px));
+      c.strokeText(id, u, v);
+      c.fillText(id, u, v);
+    }
+    c.strokeStyle = "#09192b";
+    c.lineWidth = 1.2 * px;
+    for (const [i, p] of hand.points.entries()) {
+      const tip = fingertips.includes(i);
+      if (!skeleton && !tip) continue;
+      const touch = sample.contacts?.some((v) => v.hand === hand.id && v.tip === i);
+      c.fillStyle = touch ? "#ffe968" : tip || !i ? colour : "#fff";
+      c.beginPath();
+      c.arc(p.x, p.y, (touch ? 5 : tip || !i ? 3.6 : 2.5) * px, 0, 2 * Math.PI);
+      c.fill();
+      c.stroke();
+    }
+  }
+  c.restore();
+}
+
+// Preview only. Project the covered sticker itself, not the hand bounding box.
+export function drawOcclusion(c: CanvasRenderingContext2D, scene: Scene, sample?: Observation) {
+  if (!scene.scan?.size || !sample?.faces.some((f) => f.occluded?.length)) return;
+  const { x, y, w, h } = scanFrame(scene);
+  const { width, height, size } = scene.scan;
+  c.save();
+  c.lineJoin = "round";
+  c.fillStyle = "rgba(240, 15, 47, 0.38)";
+  c.beginPath();
+  for (const { corners, rim, occluded } of sample.faces) {
+    for (const cell of occluded ?? []) {
+      for (let i = 0; i < 4; i++) {
+        const du = i === 1 || i === 2 ? 0.45 : -0.45;
+        const p = gridPoint(corners, size, cell, du, i < 2 ? -0.45 : 0.45, rim);
+        const u = x + (p.x * w) / width,
+          v = y + (p.y * h) / height;
+        if (!i) c.moveTo(u, v);
+        else c.lineTo(u, v);
+      }
+      c.closePath();
+    }
+  }
+  c.fill();
+  c.strokeStyle = "#fff";
+  c.lineWidth = 5;
+  c.stroke();
+  c.strokeStyle = "#ed1138";
+  c.lineWidth = 3;
+  c.stroke();
+  c.restore();
+}
+
+export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, sample: Observation | undefined, points: Point[] | null) {
   if (!scene.scan) return;
   const { x, y, w, h } = scanFrame(scene),
-    { width, height, samples } = scene.scan;
-  const sample = nearest(samples, time);
+    { width, height } = scene.scan;
   const faces = points
     ? [points]
     : sample && sample.faces[0]?.quality >= 0.56
@@ -286,21 +381,6 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: numbe
     const b = sample.box;
     c.strokeRect(x + (b.x * w) / width, y + (b.y * h) / height, (b.w * w) / width, (b.h * h) / height);
   }
-  if (sample?.dials && sample.dialCenters) {
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.font = `bold ${Math.max(13, Math.min(25, w / 45))}px system-ui`;
-    c.strokeStyle = "#0c203a";
-    for (const [i, p] of sample.dialCenters.entries()) {
-      const hour = sample.dials[i];
-      if (!p || hour < 0) continue;
-      const label = String(hour || 12);
-      const u = x + (p.x * w) / width,
-        v = y + (p.y * h) / height;
-      c.strokeText(label, u, v);
-      c.fillText(label, u, v);
-    }
-  }
   for (const face of faces) {
     c.beginPath();
     for (const p of face) {
@@ -319,7 +399,7 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, time: numbe
     for (const f of sample.faces)
       for (const [i, colour] of f.cells.entries()) {
         if (colour < 0) continue;
-        const p = gridPoint(f.corners, n, i);
+        const p = gridPoint(f.corners, n, i, 0, 0, f.rim);
         c.beginPath();
         c.arc(x + (p.x * w) / width, y + (p.y * h) / height, 3.4, 0, 2 * Math.PI);
         c.fillStyle = ["#ff3232", "#fff", "#35e37e", "#ff9014", "#ffdf27", "#369bff"][colour];
@@ -352,6 +432,12 @@ function stamp(ms: number) {
   return new Date(ms).toISOString().slice(11, 23).replace(".", ",");
 }
 export function srt(scene: Scene, duration: number) {
+  const title = scene.replay?.pages ?? [];
+  const grip = scene.replay?.setup ? ` · ${scene.tr("起始摆放", "Initial grip")} ${scene.replay.setup}` : "";
+  const offset = title.length * pageSeconds * 1000;
+  const intro = title.map((lines, i) =>
+    `${i + 1}\n${stamp(i * pageSeconds * 1000)} --> ${stamp((i + 1) * pageSeconds * 1000)}\n${scene.tr("打乱", "Scramble")}${grip}\n${lines.join("\n")}\n`,
+  );
   const times = [
     0,
     scene.range.start,
@@ -366,7 +452,7 @@ export function srt(scene: Scene, duration: number) {
   const sorted = Array.from(
     new Set(times.filter((t) => t >= 0 && t <= duration).map((t) => Math.round(t * 1000))),
   ).sort((a, b) => a - b);
-  return sorted
+  const footage = sorted
     .slice(0, -1)
     .map((ms, i) => {
       const t = (ms + 0.5) / 1000;
@@ -379,14 +465,14 @@ export function srt(scene: Scene, duration: number) {
         t >= scene.range.start &&
         t < scene.range.end &&
         !scene.markers.length
-          ? scene.tr("无法识别", "Unrecognized")
+          ? (scene.pendingStart ? `${label} · ` : "") + scene.tr("无法识别", "Unrecognized")
           : label,
         move && move.time + 0.65 > t && t < scene.range.end ? move.move : "",
         note,
       ]
         .filter(Boolean)
         .join(" · ");
-      return `${i + 1}\n${stamp(ms)} --> ${stamp(sorted[i + 1])}\n${content}\n`;
-    })
-    .join("\n");
+      return `${title.length + i + 1}\n${stamp(ms + offset)} --> ${stamp(sorted[i + 1] + offset)}\n${content}\n`;
+    });
+  return [...intro, ...footage].join("\n");
 }

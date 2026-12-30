@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { summaryLabels } from "@/i18n/messages/wca-summary";
 import type { Story } from "./charts";
-import { gridStats } from "./grid";
+import { achievementOptions, gridStats } from "./grid";
+import { defaults } from "./settings";
 import { isOriginal, themeTracks } from "./themeMusic";
 import { artUrl, palettes, parseTheme, summaryLink, themes } from "./themes";
 
@@ -58,4 +59,28 @@ test("only the eighth share tile switches from success rate to podiums", () => {
   story.p.podiums = 1;
   expected[7] = { key: "podiums", name: "登上领奖台", value: "1" };
   assert.deepEqual(gridStats(story), expected);
+});
+
+test("tile 8 defaults to available best ranks instead of rate and respects podium priority and visibility", () => {
+  const story = fixture();
+  const original = gridStats(story);
+  story.p.best_ranks = [
+    { scope: "NR", rank: 2, event_id: "333", kind: "single", best: 667, month: "2025-01" },
+    { scope: "ASR", rank: 13, event_id: "333fm", kind: "average", best: 2333, month: "2025-04" },
+    { scope: "WR", rank: 35, event_id: "222", kind: "average", best: 199, month: "2025-07" },
+  ];
+  const ranked = gridStats(story);
+  assert.deepEqual(achievementOptions(story), ["bestRanks", "rate"]);
+  assert.equal(ranked[7]?.key, "bestRanks");
+  assert.match(ranked[7]!.value, /NR #2.*单次 6.67.*2025-01.*ASR #13.*平均 23.33.*2025-04.*WR #35.*平均 1.99.*2025-07/);
+  assert.deepEqual(ranked.filter((_, i) => i !== 7), original.filter((_, i) => i !== 7));
+  assert.deepEqual(gridStats(story, "rate"), original);
+  story.p.podiums = 2;
+  assert.deepEqual(achievementOptions(story), ["podiums", "bestRanks", "rate"]);
+  assert.equal(gridStats(story)[7]?.key, "podiums");
+  assert.deepEqual(gridStats(story, "bestRanks"), ranked);
+  story.settings = { ...defaults, hidden: ["bestRanks"] };
+  assert.deepEqual(achievementOptions(story), ["podiums", "rate"]);
+  story.p.podiums = 0;
+  assert.deepEqual(gridStats(story, "bestRanks"), original);
 });

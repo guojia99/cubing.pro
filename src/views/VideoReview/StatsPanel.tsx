@@ -155,8 +155,8 @@ export const StatsPanel = memo(function StatsPanel({
           {tr("点击阶段、峰值或最长步间隔可定位视频。", "Select a phase, peak or longest gap to seek.")}
           {auto &&
             tr(
-              "自动识别按采样时间计步，未记录转体。",
-              "Automatic timing uses video samples. Rotations are not tracked.",
+              "自动识别按采样时间计步，转体不计步；未识别到转体时显示 —。",
+              "Automatic timing uses video samples. Rotations are excluded; — means none detected.",
             )}
         </small>
         <StepRange key={total.turns.length} {...{ analysis, tr, seek, threshold }} />
@@ -194,8 +194,8 @@ export const StatsPanel = memo(function StatsPanel({
           <summary>{tr("统计口径", "How these metrics work")}</summary>
           <small>
             {tr(
-              "TPS 为步数除以秒数。宽转、半转和异形的每条动作各记一步，x、y、z 整体转体单列。观察期不计入。",
-              "TPS is turns divided by seconds. Wide turns, half turns and individual puzzle moves count once. Whole-puzzle x, y and z rotations are separate. Inspection is excluded.",
+              "TPS 为步数除以秒数。宽转、内层转动和半转各记一步，x、y、z 整体转体单列。观察期不计入。",
+              "TPS is turns divided by seconds. Wide turns, inner slices and half turns count once. Whole-puzzle x, y and z rotations are separate. Inspection is excluded.",
             )}
           </small>
           <small>

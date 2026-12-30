@@ -9,16 +9,17 @@ import {
 } from "./vision";
 import { activity } from "./solveMotion";
 import { createConverter } from "./opencv";
-import { detectClock, readableClock, repeatedClock } from "./clockVision";
-import { handMotion } from "./motion";
+import { handMotion, markOcclusion } from "./motion";
+import { handDetector } from "./hands";
+import { flowTracker } from "./flow";
 import { paint, type Scene, type Renderer } from "./overlay";
+import { pageSeconds, paintTitle } from "./replay";
 
 export type Scan = {
   width: number;
   height: number;
   samples: Observation[];
   size: number;
-  clock?: boolean;
   region?: Box;
   // Kept separate from editable observations. An empty list means that
   // native presentation timestamps could not be verified.
@@ -26,7 +27,13 @@ export type Scan = {
 };
 export type Source = { file: File; url: string; duration: number; width: number; height: number };
 type Progress = (value: number) => void;
-export type ScanOptions = { region?: Box; from?: number; to?: number };
+export type ScanOptions = {
+  region?: Box;
+  from?: number;
+  to?: number;
+  handModel?: Uint8Array;
+  onPreview?: (snapshot: Scan, progress: number) => void;
+};
 
 // The user marks corners relative to the displayed source, independent of
 // preview zoom or output framing. Both decoders use the same pixel edges.
@@ -143,7 +150,7 @@ async function* frames(source: Source, times: number[] | null, window: DecodeWin
       });
       const first = await track.getFirstTimestamp();
       // Sequential decode preserves fast turns, including in long compilations.
-      // Sparse requests are used only for puzzle detection and Clock readings.
+      // Sparse requests are used only for order detection.
       const decoded = times
         ? sink.canvasesAtTimestamps(times.map((t) => first + t))
         : sink.canvases(first + from, first + to);
@@ -175,10 +182,10 @@ async function* frames(source: Source, times: number[] | null, window: DecodeWin
 
 export async function scan(
   source: Source,
-  size: number | "clock" | null,
+  size: number | null,
   signal: AbortSignal,
   progress: Progress,
-  { region, from = 0, to = source.duration }: ScanOptions = {},
+  { region, from = 0, to = source.duration, handModel, onPreview }: ScanOptions = {},
 ): Promise<Scan> {
   if (!(from >= 0 && to > from && to <= source.duration + 0.001)) throw Error("Invalid scan interval");
   const crop = sourceBox(source, region);
@@ -189,7 +196,9 @@ export async function scan(
   const duration = to - from;
   const samples: Observation[] = [];
   if (size === 0) return { size, width, height, samples, region };
+  if (size !== null && (!Number.isInteger(size) || size < 2 || size > 7)) throw Error("Unsupported cube size");
   const converter = await createConverter(width, height).catch(() => undefined);
+  let detector: ReturnType<typeof handDetector> | undefined;
   try {
     signal.throwIfAborted();
     const probing = size === null;
@@ -204,54 +213,69 @@ export async function scan(
       // Keep only votes, then decode from the beginning with the chosen order.
       // A title or empty mat must not discard early inspection evidence.
       const times = Array.from({ length: Math.ceil(Math.min(duration, 15) * 5) }, (_, i) => from + i / 5);
-      const votes: number[] = [],
-        readings: number[][] = [];
+      const votes: number[] = [];
+      detector = handDetector(width, height, signal, handModel);
       for await (const { pixels, time } of frames(source, times, window, signal)) {
+        const pendingHands = detector.detect(pixels, time);
         const hsv = converter?.hsv(pixels);
-        votes.push(estimateFrameSize({ width, height, data: pixels.data, hsv }));
-        if (hsv) {
-          const { dials } = detectClock(hsv, width, height, time);
-          if (readableClock(dials)) readings.push(dials);
-        }
+        votes.push(estimateFrameSize({ width, height, data: pixels.data, hsv, hands: await pendingHands }));
         await report((10 * votes.length) / times.length);
       }
+      // The video model requires monotonic timestamps. The dense scan
+      // restarts at the beginning and must not inherit the probe's tracks.
+      detector.dispose();
+      detector = undefined;
       if (!votes.length) throw Error("No readable frames");
-      const order = consensusSize(votes);
-      const isClock = repeatedClock(readings);
-      size = isClock ? (order ? 0 : "clock") : order;
+      size = consensusSize(votes);
       if (!size) return { width, height, samples, size, region };
     }
-    const n = size === "clock" ? 0 : size;
-    if (!n && !converter) throw new ClockVisionUnavailable();
-    const count = Math.min(3600, Math.ceil(duration * 10));
-    const times = n ? null : Array.from({ length: count }, (_, i) => from + (i * duration) / count);
+    const n = size;
     const frameTimes: number[] = [];
+    let lastPreview = -1;
     let previous: Pixels | undefined;
     const trackGrid = gridTracker(n);
-    for await (const { pixels, time, native } of frames(source, times, window, signal)) {
-      if (n && native) frameTimes.push(time);
-      const hsv = converter?.hsv(pixels);
-      const sample = n
-        ? trackGrid({ width, height, data: pixels.data, hsv }, time)
-        : detectClock(hsv!, width, height, time);
+    const trackFlow = flowTracker(width, height, n);
+    detector = handDetector(width, height, signal, handModel);
+    for await (const { pixels, time, native } of frames(source, null, window, signal)) {
+      if (native) frameTimes.push(time);
+      const pendingHands = detector.detect(pixels, time);
       const before = samples.at(-1);
-      if (previous && before && n) {
-        sample.activity = activity(previous, pixels);
+      const flow = trackFlow(pixels, time, before);
+      if (before && flow) before.flow = flow;
+      const hsv = converter?.hsv(pixels);
+      const movement = previous ? activity(previous, pixels) : undefined;
+      const hands = await pendingHands;
+      const sample = trackGrid({ width, height, data: pixels.data, hsv }, time, hands);
+      if (hands) {
+        sample.hands = hands;
+        markOcclusion(pixels, sample, n);
+      }
+      if (previous && before) {
+        sample.activity = movement;
         before.contacts = handMotion(previous, before, pixels, sample, n);
         before.contactTime = time;
       }
       previous = pixels;
       samples.push(sample);
-      await report((probing ? 10 : 0) + Math.min(1, (time - from) / duration) * (probing ? 90 : 100));
+      const percent = (probing ? 10 : 0) + Math.min(1, (time - from) / duration) * (probing ? 90 : 100);
+      if (onPreview && (Math.floor(percent) > lastPreview || (before?.hands && !sample.hands))) {
+        // Only the last observation will still receive motion from the next frame.
+        // Limit snapshots to one per percent, never feed partial scans into recognition.
+        lastPreview = Math.floor(percent);
+        const snapshot = samples.slice();
+        snapshot[snapshot.length - 1] = { ...sample };
+        onPreview({ width, height, samples: snapshot, frameTimes: frameTimes.slice(), size: n, region }, lastPreview);
+      }
+      await report(percent);
     }
     if (!samples.length) throw Error("No readable frames");
-    return { width, height, samples, frameTimes, size: n, clock: size === "clock", region };
+    return { width, height, samples, frameTimes, size: n, region };
   } finally {
+    detector?.dispose();
     converter?.dispose();
   }
 }
 
-export class ClockVisionUnavailable extends Error {}
 
 export function download(blob: Blob, filename: string) {
   const link = document.createElement("a");
@@ -273,6 +297,7 @@ export async function exportVideo(
 ) {
   const {
     Conversion,
+    VideoSample,
     Input,
     BlobSource,
     ALL_FORMATS,
@@ -283,6 +308,8 @@ export async function exportVideo(
     getFirstEncodableVideoCodec,
   } = await import("mediabunny");
   const { width, height } = scene;
+  const intro = scene.replay?.duration ?? 0;
+  let firstFrame = true;
   const bitrate = 5_000_000;
   const codec = await getFirstEncodableVideoCodec(["avc", "vp9", "vp8"], { width, height, bitrate });
   if (!codec) throw Error("No encoder");
@@ -295,10 +322,21 @@ export async function exportVideo(
   const input = new Input({ source: new BlobSource(source.file), formats: ALL_FORMATS });
   try {
     const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
+    const audio = keepAudio ? await input.getPrimaryAudioTrack() : null;
+    let trim;
+    if (intro) {
+      const video = await input.getPrimaryVideoTrack();
+      if (!video) throw Error("No video track");
+      // Match the converter's normal origin, including files whose first
+      // timestamp is positive. Shift all tracks together for the title.
+      const start = Math.max(0, await input.getFirstTimestamp(audio ? [video, audio] : [video]));
+      trim = { start: start - intro };
+    }
     const conversion = await Conversion.init({
       input,
       output,
       tracks: "primary",
+      trim,
       audio: { discard: !keepAudio },
       video: {
         codec,
@@ -308,14 +346,27 @@ export async function exportVideo(
         processedWidth: width,
         processedHeight: height,
         process(sample) {
-          paint(c, scene, sample.timestamp, renderer, (x, y, w, h) => sample.draw(c, x, y, w, h));
+          if (intro && sample.timestamp < intro) {
+            const duration = sample.timestamp + sample.duration - intro;
+            if (duration <= 0) return null;
+            sample.setTimestamp(intro);
+            sample.setDuration(duration);
+          }
+          const titles = firstFrame && scene.replay
+            ? scene.replay.pages.map((_, i) => {
+                paintTitle(c, scene, renderer, i);
+                return new VideoSample(canvas, { timestamp: i * pageSeconds, duration: pageSeconds });
+              })
+            : undefined;
+          firstFrame = false;
+          paint(c, scene, sample.timestamp - intro, renderer, (x, y, w, h) => sample.draw(c, x, y, w, h));
+          if (titles) return [...titles, canvas];
           return canvas;
         },
       },
     });
     if (!conversion.isValid || !conversion.utilizedTracks.some((t) => t.isVideoTrack())) throw Error("Cannot convert");
-    if (keepAudio && !conversion.utilizedTracks.some((t) => t.isAudioTrack()) && (await input.getPrimaryAudioTrack()))
-      throw Error("audio");
+    if (audio && !conversion.utilizedTracks.some((t) => t.isAudioTrack())) throw Error("audio");
     conversion.onProgress = (p) => progress(Math.round(p * 100));
     const cancel = () => {
       void conversion.cancel().catch(() => {});
@@ -330,7 +381,7 @@ export async function exportVideo(
     signal.throwIfAborted();
     download(
       new Blob([target.buffer!], { type: mp4 ? "video/mp4" : "video/webm" }),
-      source.file.name.replace(/\.[^.]*$/, "") + `-review.${mp4 ? "mp4" : "webm"}`,
+      source.file.name.replace(/\.[^.]*$/, "") + `-${scene.replay ? "replay-3d" : "review"}.${mp4 ? "mp4" : "webm"}`,
     );
   } finally {
     input.dispose();

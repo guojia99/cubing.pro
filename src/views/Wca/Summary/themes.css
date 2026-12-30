@@ -36,7 +36,10 @@
 .recap-setup .recap-art { position: relative; right: auto; top: auto; transform: none; flex: 0 0 min(24%, 214px); width: auto; }
 .recap-setup:has(.recap-art) { background: var(--sheet); border: var(--recap-edge); margin-top: 14px; padding-right: 18px; }
 .recap-setup:has(.recap-art) .recap-opening { border: 0; margin: 0; min-width: 0; flex: 1; }
-.recap-share-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; max-width: 60dvh; margin: 14px auto; }
+.recap-share-choice { display: flex; align-items: center; gap: 12px; }
+.recap-share-choice .ant-select { flex: 1; min-width: 0; }
+.recap-share-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; max-width: 60dvh; margin: 14px auto; aspect-ratio: 1; }
+.recap-share-grid > .ant-spin { grid-column: 1 / -1; align-self: center; }
 .recap-share-grid img { display: block; width: 100%; height: auto; }
 .recap-share .ant-modal-body p { font-size: 13px; line-height: 1.6; }
 .recap-share .ant-modal-footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

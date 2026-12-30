@@ -5,7 +5,7 @@ import { isAxiosError } from "axios";
 import { useRouter, useSearchParams } from "next/navigation";
 import { WcaPlayerLink } from "@/components/Link/WcaLinks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuChartNoAxesColumn, LuChevronDown, LuCirclePlay, LuFilm, LuImageDown, LuMapPin, LuMonitor, LuRotateCcw, LuSmartphone, LuUsersRound } from "react-icons/lu";
+import { LuChartNoAxesColumn, LuChevronDown, LuCirclePlay, LuFilm, LuImageDown, LuMapPin, LuMonitor, LuRotateCcw, LuSmartphone, LuTrophy, LuUsersRound } from "react-icons/lu";
 import { WcaPersonSearchSelect } from "@/components/admin/WcaPersonSearchSelect";
 import { CubesCn } from "@/components/CubeIcon/cube";
 import { useI18n } from "@/contexts/I18nProvider";
@@ -25,6 +25,7 @@ import { PeerChart } from "./PeerChart";
 import { peerStats } from "./peers";
 import { usePeerOrbs } from "./usePeerOrbs";
 import { RadarChart } from "./RadarChart";
+import { rankDescription } from "./ranks";
 import { ResultDetails } from "./ResultDetails";
 import { gainPercent, gainRows, gapLabel, historyOptions, nearRows, recordFor, resultKind, scores, selectHistory, type HistoryKey } from "./results";
 import { radarAxes } from "./radar";
@@ -98,7 +99,8 @@ function Card({ story, chapter, selectEvent, orbs, prefs }: {
   const [replay, setReplay] = useState(0);
   const { label, p, locale } = story;
   const { n, feature, detail } = chapterInfo(story, chapter);
-  const icon = chapter === "map" ? <LuMapPin /> : chapter === "peers" ? <LuUsersRound /> : <LuChartNoAxesColumn />;
+  const icon = chapter === "map" ? <LuMapPin /> : chapter === "peers" ? <LuUsersRound /> :
+    chapter === "bestRanks" ? <LuTrophy /> : <LuChartNoAxesColumn />;
   const peers = chapter === "peers", map = chapter === "map", calendar = chapter === "calendar";
   const line = highlight(story, chapter);
   const history = chapter === "history" || chapter === "averageHistory" ? chapter : undefined;
@@ -111,6 +113,7 @@ function Card({ story, chapter, selectEvent, orbs, prefs }: {
     chapter === "consistency" ? p.consistency.map((v) => `${CubesCn(v.event_id, locale)} ${v.near_best}/${v.rounds} · ${v.percent}%`).join(", ") :
     chapter === "singleNearPB" || chapter === "averageNearPB" ? nearRows(p, chapter).map((v) => `${CubesCn(v.event_id, locale)} ${label(v.kind)} ${gapLabel(story, v)}`).join(", ") :
     chapter === "placements" ? p.placements.map((v) => `${CubesCn(v.event_id, locale)} #${v.place}`).join(", ") :
+    chapter === "bestRanks" ? rankDescription(story) :
     record ? `${CubesCn(record.event_id, locale)} · ${label("elapsed", record.days)}` :
     chapter === "rate" ? `${p.success_rate}% · ${p.dnf} DNF · ${p.dns} DNS` :
     chapter === "podiums" ? p.medals.join(" / ") : detail;
@@ -128,13 +131,13 @@ function Card({ story, chapter, selectEvent, orbs, prefs }: {
         <SpeedPicker scene={chapter} prefs={prefs} label={label} />
       </div>
     </div>
-    <div className="recap-feature">
+    {chapter !== "bestRanks" && <div className="recap-feature">
       <strong>{n.toLocaleString(locale)}</strong>{record ? label("days") : feature}
       {peers && <span className="recap-peer-stats">{peerStats(story).map(item => <span key={item}>{item}</span>)}</span>}
       {history ? <Select aria-label={label(history)} value={story[history]!.event_id} onChange={(value) => selectEvent(history, value)}
         options={historyOptions(p.events, resultKind(history)).map(({ event_id }) => ({ value: event_id, label: <EventName id={event_id} locale={locale} /> }))} /> :
         !peers && !record && detail && detail !== label(chapter) && <span>{detail}</span>}
-    </div>
+    </div>}
     <div className="recap-figure">
       {peers ? <PeerChart story={story} speed={speed} replay={replay} onBackground={orbs?.setBackground} /> :
         <Animation key={replay} replay={replay > 0} label={`${label(chapter)} · ${description}`} seconds={map ? 3.75 : calendar ? 2.4 : 1.45}

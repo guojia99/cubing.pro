@@ -4,7 +4,7 @@ import type { SummaryEvent } from "@/services/cubing-pro/wca/summary";
 import { summaryLabels } from "@/i18n/messages/wca-summary";
 import { yearTicks, type Story } from "./charts";
 import { gainBaseline, gainPercent, gapLabel, historyOptions, scores, selectHistory } from "./results";
-import { availableModules, chapters, duration, sceneAt } from "./story";
+import { availableModules, chapterInfo, chapters, duration, sceneAt } from "./story";
 import { calendarMonths } from "./insights";
 import { defaults, selectModules, speedFor, type Settings } from "./settings";
 import { milestones } from "./milestones";
@@ -330,6 +330,21 @@ test("preview and export include both result kinds in order, omitting unavailabl
     most_solved: meet, most_events: meet, most_pbs: meet, gains: [gain], average_gains: [gain] } };
   assert.deepEqual(chapters(full), ["gains", "averageGains", "history", "averageHistory", "singlePB", "averagePB", "rate", "favorites", "calendar", "highlights"]);
   assert.deepEqual(chapters({ ...sparse, p: { ...sparse.p, average_gains: [gain] } }).slice(0, 2), ["averageGains", "rate"]);
+});
+
+test("the best rankings chapter is optional and keeps the first available place fixed in the recap", () => {
+  const story = { locale: "zh-CN", label: summaryLabels("zh-CN"), radar: [], averageRadar: [],
+    p: { years: 1, competitions: 1, gains: [], average_gains: [], consistency: [], near_pbs: [], placements: [], best_ranks: [] },
+  } as unknown as Story;
+  const base = duration(story);
+  assert.ok(!availableModules(story).includes("bestRanks"));
+  story.p.best_ranks = [{ scope: "WR", rank: 12345, event_id: "333", kind: "average", best: 1234, month: "2025-02" }];
+  assert.deepEqual(chapters(story), ["bestRanks", "calendar"]);
+  assert.deepEqual(chapterInfo(story, "bestRanks"), { feature: "WR", n: 12345, fixed: "#12,345", detail: "最佳排名" });
+  assert.equal(duration(story), base + 4);
+  story.settings = { ...defaults, hidden: ["bestRanks"] };
+  assert.deepEqual(chapters(story), ["calendar"]);
+  assert.equal(duration(story), base);
 });
 
 test("the calendar locates a single meet in a multi-year period without a month series", () => {

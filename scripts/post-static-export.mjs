@@ -1,4 +1,4 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 /** 与 src/lib/staticExportPaths.ts 中 DYNAMIC_ROUTE_FALLBACKS 保持一致 */
@@ -23,6 +23,9 @@ const DYNAMIC_ROUTE_FALLBACKS = [
 ];
 
 const distDir = path.join(process.cwd(), "dist");
+
+// Next copies public/ verbatim. A locally installed model isn't a release asset.
+rmSync(path.join(distDir, "vendor/mediapipe/1.5.0/hand_landmarker.task"), { force: true });
 
 // Fail the build instead of deploying an apparently successful, incomplete catalog.
 const manifest = JSON.parse(readFileSync(".static-export-algs.json", "utf8"));
