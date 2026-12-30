@@ -2,6 +2,34 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const origin = process.env.HOME_TEST_URL ?? "http://127.0.0.1:3000";
+
+async function checkCubePlayback(page, fallback) {
+  if (fallback) await page.evaluate(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...args);
+    };
+  });
+  const selector = ".welcome-illustration canvas[data-ready]";
+  const canvas = page.locator(selector);
+  const waitForTurn = async () => {
+    const initial = await canvas.evaluate(node => node.toDataURL());
+    await page.waitForFunction(({ selector, initial }) => document.querySelector(selector).toDataURL() !== initial,
+      { selector, initial }, { polling: 100, timeout: 5000 });
+  };
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await waitForTurn();
+  if (fallback) await page.emulateMedia({ reducedMotion: "reduce" });
+  else await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(150);
+  const frozen = await canvas.evaluate(node => node.toDataURL());
+  await page.waitForTimeout(1100);
+  assert.ok(await canvas.evaluate((node, frozen) => node.toDataURL() === frozen, frozen), "cube pauses when motion is reduced or offscreen");
+  if (fallback) await page.emulateMedia({ reducedMotion: "no-preference" });
+  else await page.evaluate(() => window.scrollTo(0, 0));
+  await waitForTurn();
+}
+
 const browser = await chromium.launch();
 let combinations = 0;
 try {
@@ -59,7 +87,11 @@ try {
           assert.equal(await page.locator(`.welcome-directory a:is([href="${path}"], [href="${path}/"])`).count(), 1, path);
         }
         assert.equal(await page.locator('.welcome-hero a[href^="/wca/summary"]').count(), 1);
-        assert.equal(await page.locator(".welcome-illustration rect").count(), 30);
+        const cube = page.locator(".welcome-illustration canvas");
+        assert.ok(await cube.isVisible());
+        assert.equal(await cube.getAttribute("data-ready"), null, "reduced motion keeps the static frame");
+        assert.match(await cube.evaluate(node => getComputedStyle(node).backgroundImage), /welcome-cube\.webp/);
+        if (locale === "zh-CN" && mode === "light" && width !== 320) await checkCubePlayback(page, width === 390);
         assert.equal(await page.locator('a[href^="/other/"]').count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const dock = page.locator("[data-mobile-dock]");

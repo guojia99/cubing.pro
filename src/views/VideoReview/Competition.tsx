@@ -3,7 +3,7 @@ import { useI18n } from "@/contexts/I18nProvider";
 import { formatRoundName } from "@/i18n/messages/domain";
 import { getRoundSet, searchCompetitions, type CompetitionOption } from "@/services/cubing-pro/wca/scrambles";
 import { reviewFormats } from "./measurements";
-import { scanMode, indexScrambles, recommendation, type Candidate, type Range } from "./recognition";
+import { scanMode, inspectionEnd, indexScrambles, recommendation, type Candidate, type Range } from "./recognition";
 import type { Translate } from "./stages";
 import type { Observation } from "./vision";
 import s from "./studio.module.css";
@@ -16,9 +16,10 @@ type Props = {
   confirm: (moves: string, name: string) => void;
   reset: () => void;
   seek: (time: number) => void;
-  selectInspection?: (inspection: number, start: number, next?: number) => void;
+  duration: number;
+  selectInspection?: (selected: Range) => void;
 };
-export function Competition({ tr, event, samples, range, confirm, reset, seek, selectInspection }: Props) {
+export function Competition({ tr, event, samples, range, confirm, reset, seek, duration, selectInspection }: Props) {
   const { locale } = useI18n();
   const { decimal, seconds } = reviewFormats(locale);
   const [query, setQuery] = useState(""),
@@ -79,14 +80,7 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek, s
   const n = scanMode(event);
   const index = useMemo(() => indexScrambles(n, candidates, samples), [n, candidates, samples]);
   const inspections = useMemo(() => index.inspections(), [index]);
-  const matches = useMemo(
-    () =>
-      index.rank(
-        range.inspection,
-        range.start > range.inspection ? range.start : Math.min(range.inspection + 15, range.end),
-      ),
-    [index, range],
-  );
+  const matches = useMemo(() => index.rank(range.inspection, inspectionEnd(n, range)), [index, range, n]);
   const best = recommendation(matches);
   const name = (c: Candidate) =>
     `${c.group || "–"} ${tr("组", "")} · ${c.extra ? tr("备用 ", "Extra ") : ""}#${c.number}`;
@@ -200,17 +194,18 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek, s
                 )}
               </small>
               <div className={s.list}>
-                {inspections.map(({ candidate, inspection, start, next, bestTime }) => (
+                {inspections.map((group) => (
                   <button
-                    key={inspection}
+                    key={group.inspection}
                     onClick={() => {
-                      selectInspection(inspection, start, next);
-                      seek(bestTime!);
+                      const selected = index.selectInspection(group, duration);
+                      selectInspection(selected.range);
+                      seek(selected.time);
                     }}
                   >
-                    <strong>{name(candidate)}</strong>
+                    <strong>{name(group.candidate)}</strong>
                     <small>
-                      {decimal(inspection)} – {seconds(start)}
+                      {decimal(group.inspection)} – {seconds(group.start)}
                     </small>
                   </button>
                 ))}
@@ -223,7 +218,13 @@ export function Competition({ tr, event, samples, range, confirm, reset, seek, s
                 {tr("推荐", "Suggested")} · {name(best.candidate)}
               </strong>
               <small>
-                {best.frames} {tr("帧与打乱初态一致，请确认。", "frames agree with the initial state. Please confirm.")}
+                {best.frames}{" "}
+                {best.partial
+                  ? tr(
+                      "帧支持此候选，部分色格未能核对，请确认。",
+                      "frames support this candidate. Some stickers are unverified. Please confirm.",
+                    )
+                  : tr("帧与打乱初态一致，请确认。", "frames agree with the initial state. Please confirm.")}
               </small>
               <div className={s.row}>
                 <button onClick={() => seek(best.bestTime!)}>{tr("查看匹配帧", "View frame")}</button>

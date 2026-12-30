@@ -30,6 +30,8 @@ import {
   scanMode,
   suggestRange,
   rankScrambles,
+  inspectionEnd,
+  type Failure,
   type TimedMove,
   type Range,
 } from "./recognition";
@@ -43,6 +45,18 @@ const empty: Observation[] = [];
 const noTimes: number[] = [];
 const noMoves: TimedMove[] = [];
 const initial: Range = { inspection: 0, start: 0, end: 0 };
+function failureText(failure: Failure, tr: Translate) {
+  return {
+    "low-fps": tr("原片帧率不足，请使用更高帧率的原始录像。", "Use an original recording with a higher frame rate."),
+    "unknown-fps": tr("无法核实计时区间的原始帧率。", "Cannot verify the frame rate of this solve."),
+    initial: tr("计时起点无法唯一校准打乱朝向。", "No unique scramble pose at the start."),
+    gap: tr("连续画面不足。", "Tracking was interrupted."),
+    ambiguous: tr("有多种转动或朝向符合画面。", "More than one turn or pose fits."),
+    conflict: tr("画面与合法转动不一致。", "No legal turn matches the frame."),
+    unfinished: tr("无法从还原终态逐步核对至打乱。", "The solved state could not be verified back to the scramble."),
+  }[failure];
+}
+
 export default function Studio() {
   const { locale, t, tf } = useI18n();
   const { decimal, timestamp, preciseSeconds } = reviewFormats(locale);
@@ -148,7 +162,7 @@ export default function Studio() {
             [{ moves: scramble, extra: false, number: 0, group: "" }],
             samples,
             range.inspection,
-            range.start > range.inspection ? range.start : Math.min(range.end, range.inspection + 15),
+            inspectionEnd(mode, range),
           )[0]
         : null,
     [mode, scramble, samples, range],
@@ -910,28 +924,7 @@ export default function Studio() {
                     <>
                       <strong>{tr("自动识别 0% · 无法识别", "Automatic review 0% · Unable to recognize")}</strong>
                       <div className={s.row}>
-                        <small>
-                          {
-                            {
-                              "low-fps": tr(
-                                "原片帧率不足，请使用更高帧率的原始录像。",
-                                "Use an original recording with a higher frame rate.",
-                              ),
-                              "unknown-fps": tr(
-                                "无法核实计时区间的原始帧率。",
-                                "Cannot verify the frame rate of this solve.",
-                              ),
-                              initial: tr("计时起点无法唯一校准打乱朝向。", "No unique scramble pose at the start."),
-                              gap: tr("连续画面不足。", "Tracking was interrupted."),
-                              ambiguous: tr("有多种转动或朝向符合画面。", "More than one turn or pose fits."),
-                              conflict: tr("画面与合法转动不一致。", "No legal turn matches the frame."),
-                              unfinished: tr(
-                                "无法从还原终态逐步核对至打乱。",
-                                "The solved state could not be verified back to the scramble.",
-                              ),
-                            }[recognition.failure]
-                          }
-                        </small>
+                        <small>{failureText(recognition.failure, tr)}</small>
                         {recognition.time != null && (
                           <button
                             onClick={() => {
@@ -943,6 +936,29 @@ export default function Studio() {
                           </button>
                         )}
                       </div>
+                      {recognition.failure === "low-fps" && recognition.visual && (
+                        <div className={s.row}>
+                          <small>
+                            {tr("画面检查", "Visual check")} ·{" "}
+                            {recognition.visual.failure
+                              ? failureText(recognition.visual.failure, tr)
+                              : tr(
+                                  "画面可连续跟踪，原片帧率仍未达标。",
+                                  "Continuous tracking, below the required frame rate.",
+                                )}
+                          </small>
+                          {recognition.visual.time != null && (
+                            <button
+                              onClick={() => {
+                                setGuide(true);
+                                seekStat(recognition.visual!.time!);
+                              }}
+                            >
+                              {tr("查看首个断点", "First tracking break")} · {preciseSeconds(recognition.visual.time)}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </>
                   ) : (
                     <strong>
@@ -1044,18 +1060,11 @@ export default function Studio() {
                 ))}
               </select>
             </label>
-            {!!required && !result && (
-              <small>{tf("videoReview.trackingMinimum", { rate: required })}</small>
-            )}
+            {!!required && !result && <small>{tf("videoReview.trackingMinimum", { rate: required })}</small>}
             <Competition
               {...{ tr, event: selected, samples, range, confirm, reset, seek }}
-              selectInspection={
-                !confirmed && source
-                  ? (inspection, start, next) => {
-                      changeRange({ inspection, start, end: next ?? source.duration });
-                    }
-                  : undefined
-              }
+              duration={source?.duration ?? 0}
+              selectInspection={!confirmed && source ? changeRange : undefined}
             />
             <label>
               {tr("或手动输入打乱", "Or enter a scramble")}

@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LuBox, LuChevronDown, LuOrbit, LuPause, LuPlay, LuSparkles } from "react-icons/lu";
 import { WcaPlayerLink } from "@/components/Link/WcaLinks";
+import { observeFrames } from "@/lib/observeFrames";
 import { formatWcaPersonName } from "../utils/personName";
-import { observeFrames } from "./Animation";
 import type { Story } from "./charts";
 import { clamp } from "./draw";
 import type { BackgroundFade, PeerBackground } from "./peerBackground";

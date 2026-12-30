@@ -1,10 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
 import { reviewFormats } from "./measurements";
 import type { Cube } from "../Wca/Summary/cube";
 import { download } from "./media";
 import { unfolded, palette } from "./pose";
-import { compareReference, stateRecord } from "./reference";
+import { alignReference, compareReference, stateRecord } from "./reference";
 import { turnCount } from "./project";
 import type { Observation } from "./vision";
 import type { Range, TimedMove } from "./recognition";
@@ -40,6 +40,11 @@ export function StatePanel({
     const multiple = Array.from(matches.values()).filter((m) => m.faces > 1).length;
     return { matches, multiple, count: turnCount(moves) };
   }, [auto, moves, samples, model, range]);
+  const [showAlignment, setShowAlignment] = useState(false);
+  const checkpoints = useMemo(
+    () => (showAlignment && reference?.count ? alignReference(model, moves, samples, range) : undefined),
+    [showAlignment, reference, model, moves, samples, range],
+  );
   const index = moves.filter((m) => m.time <= time).length;
   const offset = model.turns.length - moves.length;
   const faces = useMemo(() => unfolded(model, offset + index), [model, offset, index]);
@@ -99,10 +104,36 @@ export function StatePanel({
               ". Local check within ±0.15 s only. This does not verify automatic recognition.",
             )}
           </small>
+          <div className={s.row}>
+            <button aria-expanded={showAlignment} onClick={() => setShowAlignment((v) => !v)}>
+              {showAlignment
+                ? tr("收起顺序核对", "Hide checkpoints")
+                : tr("按画面顺序找核对点", "Find checkpoints without timestamps")}
+            </button>
+          </div>
+          {checkpoints && (
+            <>
+              <small>
+                {tr("全段唯一匹配", "Unique states in order")} · {checkpoints.length} / {reference.count} ·{" "}
+                {tr("其中多面", "Multiple faces")} {checkpoints.filter((m) => m.faces > 1).length}
+                {tr(
+                  "。忽略录入时间，仅定位可见状态，不推断中间动作。",
+                  ". Uses measured states only. No interpolation or timeline edits.",
+                )}
+              </small>
+              <div className={s.row}>
+                {checkpoints.map((m) => (
+                  <button key={m.index} onClick={() => seek(m.time)}>
+                    #{m.index} {moves[m.index - 1].move} · {preciseSeconds(m.time)} · {m.faces} {tr("面", "faces")}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {match && (
             <button onClick={() => seek(match.time)}>
-              {tr("查看对应画面", "View matching frame")} · {preciseSeconds(match.time)} · {match.faces} {tr("面", "faces")}{" "}
-              · {match.stickers} {tr("格", "stickers")}
+              {tr("查看对应画面", "View matching frame")} · {preciseSeconds(match.time)} · {match.faces}{" "}
+              {tr("面", "faces")} · {match.stickers} {tr("格", "stickers")}
             </button>
           )}
         </>

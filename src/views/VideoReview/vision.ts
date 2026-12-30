@@ -1,3 +1,4 @@
+import { uprightGrid } from "./uprightGrid";
 import type { Contact } from "./motion";
 // Coordinates are in analysis pixels. Facelets use the same RUFLDB palette as
 // the site's 3D model. -1 means occluded/unreadable, never a seventh colour.
@@ -27,17 +28,23 @@ export type Observation = {
   time: number;
   box?: Box;
   faces: Face[];
+  // Secondary geometric fits are only for comparing an entered solution.
+  alternates?: Face[][];
   dials?: number[];
   dialCenters?: (Point | undefined)[];
   contacts?: Contact[];
   contactTime?: number;
+  activity?: { upper: number; lower: number };
 };
 
-function colour(r: number, g: number, b: number) {
+function colour(r: number, g: number, b: number, warm: boolean) {
   const hi = Math.max(r, g, b),
     lo = Math.min(r, g, b),
     delta = hi - lo;
   if (hi > 150 && delta < hi * 0.27 && b >= r * 0.94 && g >= r * 0.96) return 1;
+  // Warm indoor lighting and chroma subsampling tint small white stickers.
+  // Exclude the more strongly red/orange skin tones from this extra band.
+  if (warm && lo >= 144 && hi - lo <= 56 && g >= r * 0.87 && b >= r * 0.74) return 1;
   if (hi < 70 || delta < hi * 0.48) return -1;
   if (hi === b && g < b * 0.82 && r < b * 0.66) return 5;
   if (hi === g && b < 0.78 * g && r < 0.73 * g) return 2;
@@ -48,7 +55,7 @@ function colour(r: number, g: number, b: number) {
   return -1;
 }
 
-function segment({ width: w, height: h, data, hsv }: Pixels, recoverShadows = false) {
+function segment({ width: w, height: h, data, hsv }: Pixels, recoverShadows = false, warm = false) {
   // Join saturated patches across sticker seams. White is a valid reading,
   // but including it here would connect the puzzle to a light table or wall.
   const step = Math.max(3, Math.round(Math.min(w, h) / 75));
@@ -58,7 +65,7 @@ function segment({ width: w, height: h, data, hsv }: Pixels, recoverShadows = fa
     colours = new Int8Array(w * h);
   for (let y = 0, i = 0; y < h; y++)
     for (let x = 0; x < w; x++, i++) {
-      const c = colour(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+      const c = colour(data[i * 4], data[i * 4 + 1], data[i * 4 + 2], warm);
       colours[i] = c;
       const r = data[i * 4],
         g = data[i * 4 + 1],
@@ -191,11 +198,12 @@ function gridLines({ data, width: w, height: h }: Pixels, box: Box, n: number) {
         }
         // Interpolated harmonic grids have weak support on their invented inner lines.
         const lineSupport = supported / Math.max(1, n - 1);
+        const coverage = n >= 5 || (n === 3 && length < 96) ? Math.min(1, (b - a) / (length * 0.58)) : 1;
         options.push({
           ...directions[j],
           pitch,
           start: a - offset + cx * directions[j].x + cy * directions[j].y,
-          score: score * (0.45 + 0.55 * lineSupport),
+          score: score * (0.45 + 0.55 * lineSupport) * coverage,
         });
       }
     candidates.push(...options.sort((a, b) => b.score - a.score).slice(0, 4));
@@ -220,8 +228,9 @@ function readFace(n: number, w: number, colours: Int8Array, corners: Point[], mi
       counts.fill(0);
       for (let row = -1; row <= 1; row++)
         for (let col = -1; col <= 1; col++) {
-          const u = (i + 0.5 + col * 0.29) / n,
-            v = (j + 0.5 + row * 0.29) / n;
+          const radius = n >= 3 && minimum === 8 ? 0.22 : 0.29;
+          const u = (i + 0.5 + col * radius) / n,
+            v = (j + 0.5 + row * radius) / n;
           const x = Math.round((a.x * (1 - u) + b.x * u) * (1 - v) + (d.x * (1 - u) + c.x * u) * v);
           const y = Math.round((a.y * (1 - u) + b.y * u) * (1 - v) + (d.y * (1 - u) + c.y * u) * v);
           const label = colours[y * w + x];
@@ -276,13 +285,13 @@ function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[
           score += known.length + side.quality * n * n - n * n * (Math.abs(scale - 1) * 0.24 + Math.abs(bias) * 0.22);
           visible.push({ ...side, edge });
         }
-        if (n >= 4 && score > 0) projections.push({ score, sides: visible });
+        if (n >= 3 && score > 0) projections.push({ score, sides: visible });
         if (score > best) {
           best = score;
           sides = visible;
         }
       }
-  if (n < 4 || !sides.length) return [anchor, ...sides];
+  if (n < 3 || !sides.length) return [anchor, ...sides];
   // A small error in the tilt can move the far row of a narrow side by
   // a whole sticker. Compare plausible projections before looking at the
   // scramble. Omit unstable cells, including samples on the background.
@@ -314,7 +323,7 @@ function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[
 }
 
 export function readCorners(frame: Pixels, n: number, corners: Point[]) {
-  return neighbourhood(n, frame.width, segment(frame).colours, corners);
+  return neighbourhood(n, frame.width, segment(frame, false, n >= 5).colours, corners);
 }
 
 // The larger singular value of the projected edges estimates the length
@@ -356,7 +365,7 @@ function searchWindow(box: Box, time: number, prior?: Observation, scale?: numbe
 }
 
 export function detect(frame: Pixels, n: number, time: number, prior?: Observation, scale?: number): Observation {
-  return detectGrid(frame, n, time, segment(frame, n >= 4), prior, scale);
+  return detectGrid(frame, n, time, segment(frame, n >= 4, n >= 5), prior, scale);
 }
 
 // Measure scale over several frames. Otherwise each newly clipped view can
@@ -378,7 +387,11 @@ export function gridTracker(n: number) {
         if (time - prior.time > 0.25 || Math.hypot(current.x - last.x, current.y - last.y) > last.size * 1.3)
           history.length = 0;
       }
-      if (n >= 4 && face.quality >= 0.68 && face.cells.filter((c) => c >= 0).length >= n * n * 0.56)
+      if (
+        (n >= 4 || (n === 3 && current.size < 64)) &&
+        face.quality >= 0.68 &&
+        face.cells.filter((c) => c >= 0).length >= n * n * 0.56
+      )
         history.push({ time, size: current.size });
       prior = sample;
     }
@@ -397,6 +410,14 @@ function detectGrid(
   const faces: Face[] = [];
   if (!box || !n) return { time, box, faces };
   const tracking = searchWindow(box, time, prior, scale);
+  if (n >= 5 && (!tracking || Math.max(box.w, box.h) >= tracking.last.size * 0.88)) {
+    const grid = uprightGrid(frame, n, box);
+    if (grid) {
+      const face = readFace(n, frame.width, colours, grid.corners, 8);
+      if (face.quality >= 0.7 && new Set(face.cells.filter((c) => c >= 0)).size >= 4)
+        return { time, box, faces: [{ ...face, gridQuality: grid.gridQuality }] };
+    }
+  }
   const search = tracking?.window ?? box;
   const lines = gridLines(frame, search, n);
   const grids: { corners: Point[]; score: number; gridQuality: number }[] = [];
@@ -453,12 +474,21 @@ function detectGrid(
       // A cube always has a relatively front-facing face, so prefer balanced
       // line spacing and break close ties with evidence on both shared edges.
       const aspect = Math.min(a.pitch, b.pitch) / Math.max(a.pitch, b.pitch);
+      const coverage =
+        n >= 5 || (n === 3 && Math.max(search.w, search.h) < 96)
+          ? Math.min(1, (Math.sqrt(a.pitch * b.pitch) * n) / (0.59 * Math.max(search.w, search.h)))
+          : 1;
       const gridQuality = Math.min(a.score, b.score) / Math.max(lines[0].score, 1),
         score =
-          face.quality * (0.75 + 0.25 * gridQuality) + (transitions / (n * n)) * 0.1 - 0.17 * (1 - aspect) - drift;
+          face.quality * (0.75 + 0.25 * gridQuality) +
+          (transitions / (n * n)) * 0.1 -
+          0.17 * (1 - aspect) -
+          drift -
+          0.4 * (1 - coverage);
       grids.push({ score, corners, gridQuality });
     }
   grids.sort((a, b) => b.score - a.score);
+  const proposals: Face[][] = [];
   let best = -Infinity,
     selected: Face[] = [];
   for (const { corners, score, gridQuality } of grids.slice(0, 4)) {
@@ -468,13 +498,29 @@ function detectGrid(
       .slice(1)
       .reduce((sum, f) => sum + Math.min(0.4, f.cells.filter((c) => c >= 0).length / (n * n)), 0);
     const combined = score + 0.13 * support;
+    proposals.push(group);
     if (combined > best) {
       selected = group;
       selected[0] = { ...selected[0], gridQuality };
       best = combined;
     }
   }
-  return { time, box, faces: selected };
+  // Keep distinct, high-coverage runner-up grids for untimed reference
+  // comparison. Never choose them using a scramble or a future position.
+  const alternates: Face[][] = [];
+  if (n >= 3 && selected.length) {
+    const keys = new Set([selected[0].cells.join()]);
+    for (const group of proposals) {
+      const primary = group[0];
+      if (group === selected || primary.quality < 0.67 || keys.has(primary.cells.join())) continue;
+      const seen = group.flatMap((f) => f.cells.filter((v) => v >= 0));
+      if (seen.length < Math.max(10, n * n) || new Set(seen).size < 4) continue;
+      keys.add(primary.cells.join());
+      alternates.push(group);
+      if (alternates.length === 2) break;
+    }
+  }
+  return alternates.length ? { time, box, faces: selected, alternates } : { time, box, faces: selected };
 }
 
 function harmonicity(cells: number[], n: number) {

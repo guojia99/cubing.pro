@@ -2,7 +2,7 @@
 // Only the public competition, event and round are sent to the API. Labels
 // stay in Node so they cannot influence detection or candidate selection.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -11,8 +11,29 @@ const manifest = process.argv[2];
 if (!manifest) throw Error("Usage: npm run test:video-review:footage -- /path/to/cases.json");
 const cases = JSON.parse(await readFile(manifest, "utf8"));
 assert.ok(Array.isArray(cases) && cases.length, "Expected an array of local videos");
+const cache = process.env.VIDEO_REVIEW_CACHE;
+if (cache) await mkdir(cache, { recursive: true });
 const rounds = new Map();
-async function loadRound({ competition, event, round, candidates }) {
+async function loadRound({ competition, event, round, candidates, scrambles }) {
+  if (scrambles !== undefined) {
+    assert.ok(candidates === undefined && Array.isArray(scrambles) && scrambles.length, "Expected one local round");
+    const keys = new Set();
+    return scrambles.map(({ moves, group, number, extra }) => {
+      assert.ok(typeof moves === "string" && moves.trim(), "Expected a scramble string");
+      assert.ok(
+        typeof group === "string" &&
+          group.trim() &&
+          typeof extra === "boolean" &&
+          Number.isSafeInteger(number) &&
+          number > 0,
+        "Invalid scramble identifier",
+      );
+      const key = group + (extra ? "*" : "") + number;
+      assert.ok(!keys.has(key), "Duplicate scramble identifier");
+      keys.add(key);
+      return { moves, group, number, extra };
+    });
+  }
   if (candidates !== undefined) {
     assert.ok(Array.isArray(candidates) && candidates.length, "Expected local scrambles");
     return candidates.map((moves, i) => {
@@ -38,7 +59,7 @@ const bundle = await build({
   stdin: {
     contents: `export {scan, sourceFrameTimes} from './media';
       export {averageFps, checkFrameRate} from './frameRate';
-      export {scanMode, rankScrambles, recommendation, suggestRange, recognize} from './recognition';`,
+      export {scanMode, inspectionEnd, rankScrambles, recommendation, suggestRange, recognize} from './recognition';`,
     resolveDir: resolve("src/views/VideoReview"),
   },
   bundle: true,
@@ -76,7 +97,7 @@ try {
     const candidates = await loadRound(item);
     await page.locator("input").setInputFiles(resolve(dirname(manifest), file));
     const results = await page.evaluate(
-      async ({ event, candidates, starts, region }) => {
+      async ({ event, candidates, starts, region, saveSamples }) => {
         const file = document.querySelector("input").files[0];
         const url = URL.createObjectURL(file);
         const video = document.createElement("video");
@@ -101,6 +122,7 @@ try {
           );
           const sourceFps = review.averageFps(sourceTimes.length ? sourceTimes : frameTimes);
           if (!window.cv || !(await window.cv).cvtColor) throw Error("OpenCV did not load");
+          if (saveSamples) window.scanData = { samples, frameTimes, duration, width, height };
           return starts.map((from, i) => {
             const end = starts[i + 1] ?? duration;
             const clip = samples
@@ -111,7 +133,7 @@ try {
                 contactTime: s.contactTime == null ? undefined : s.contactTime - from,
               }));
             const n = mode === "clock" ? 0 : mode;
-            const to = Math.min(review.suggestRange(clip, end - from, n).end, 15);
+            const to = review.inspectionEnd(mode, review.suggestRange(clip, end - from, n));
             const match = review.recommendation(review.rankScrambles(mode, candidates, clip, 0, to));
             const candidate = match?.candidate;
             const range = review.suggestRange(clip, end - from, n, candidate?.moves);
@@ -127,6 +149,13 @@ try {
               rateFailure: rate.failure ?? null,
               decodedFrames: n ? times.length : null,
               recommended: candidate ? candidate.group + (candidate.extra ? "*" : "") + candidate.number : null,
+              partial: match?.partial ?? false,
+              suggestedStart: from + range.start,
+              suggestedEnd: from + range.end,
+              visualFailure: result?.visual?.failure ?? null,
+              visualTime: result?.visual?.time == null ? null : from + result.visual.time,
+              resolvedTurns: result?.visual?.resolvedTurns ?? result?.moves.length ?? null,
+              complete: !!result && !result.failure,
               matchedFrames: match?.frames ?? 0,
               bestTime: match ? from + match.bestTime : null,
               solution: result && !result.failure ? result.moves.map((m) => m.move).join(" ") : null,
@@ -140,14 +169,24 @@ try {
           URL.revokeObjectURL(url);
         }
       },
-      { event, candidates, starts, region: item.region },
+      { event, candidates, starts, region: item.region, saveSamples: !!cache },
     );
+    if (cache) {
+      const data = await page.evaluate(() => {
+        const json = JSON.stringify(window.scanData);
+        delete window.scanData;
+        return json;
+      });
+      await writeFile(resolve(cache, `${index}.json`), data);
+    }
     for (const [i, row] of results.entries()) {
       const { expected, solution, rateFailure } = attempts[i];
-      const mismatch =
-        (expected !== undefined && expected !== row.recommended) ||
-        (solution !== undefined && solution !== row.solution) ||
-        (rateFailure !== undefined && rateFailure !== row.rateFailure);
+      const checked = expected !== undefined || solution !== undefined || rateFailure !== undefined;
+      const mismatch = !checked
+        ? null
+        : (expected !== undefined && expected !== row.recommended) ||
+          (solution !== undefined && solution !== row.solution) ||
+          (rateFailure !== undefined && rateFailure !== row.rateFailure);
       console.log(
         JSON.stringify({
           video: index + 1,
@@ -157,6 +196,7 @@ try {
           expected,
           expectedSolution: solution,
           expectedRateFailure: rateFailure,
+          checked,
           mismatch,
         }),
       );

@@ -74,3 +74,108 @@ export function stateRecord(
     states,
   };
 }
+// Untimed reconstructions are useful even when timestamps are absent or
+// refer to a different edit of the video. Require global uniqueness over
+// *all* states and poses, including the scramble. Neither the expected
+// speed nor the submitted times can break a tie.
+export function alignReference(
+  model: Cube,
+  moves: { move: string }[],
+  samples: Observation[],
+  range: Pick<Range, "start" | "end">,
+) {
+  const offset = model.turns.length - moves.length,
+    n = model.size;
+  if (offset < 0 || !samples.length || !moves.length) return [];
+  const positions = [0];
+  moves.forEach(({ move }, i) => {
+    if (!isRotation(move)) positions.push(i + 1);
+  });
+  const views = orientations(n);
+  const states = positions.map((index) => facelets(model, offset + index));
+  // Inverted index of the (step, pose) pairs satisfying each single cell.
+  // Intersect only measured cells, so an occlusion never gains a colour.
+  const words = Math.ceil((states.length * views.length) / 32);
+  const masks = new Uint32Array(5 * n * n * 6 * words);
+  for (const [step, state] of states.entries())
+    for (const [p, pose] of views.entries()) {
+      const id = step * views.length + p;
+      for (const [side, grid] of pose.grids.entries())
+        for (let i = 0; i < grid.length; i++) {
+          const cell = (side * n * n + i) * 6 + state[grid[i]];
+          masks[cell * words + (id >>> 5)] |= 1 << (id & 31);
+        }
+    }
+  type Node = { match: ReferenceMatch; count: number; multi: number; stickers: number; prev?: Node };
+  // Prefix maxima give a longest strictly increasing subsequence. Prefer
+  // multiple visible faces and then coverage for equally long sequences.
+  const tree = new Array<Node | undefined>(moves.length + 1);
+  function better(a?: Node, b?: Node) {
+    if (!a || !b) return a ?? b;
+    return (a.count - b.count || a.multi - b.multi || a.stickers - b.stickers) >= 0 ? a : b;
+  }
+  function best(i: number) {
+    let result: Node | undefined;
+    for (; i > 0; i -= i & -i) result = better(result, tree[i]);
+    return result;
+  }
+  function resolve(time: number, faces: Observation["faces"]) {
+    if (!usable(n, faces)) return;
+    const offsets: number[] = [],
+      colours = new Set<number>();
+    let visible = 0;
+    for (const face of faces) {
+      const side = (face.edge ?? -1) + 1;
+      let known = 0;
+      for (const [i, c] of face.cells.entries())
+        if (c >= 0) {
+          if (!Number.isInteger(c) || c >= 6) return undefined;
+          offsets.push(((side * n * n + i) * 6 + c) * words);
+          colours.add(c);
+          known++;
+        }
+      if (known >= Math.max(2, Math.ceil((n * n) / 4))) visible++;
+    }
+    if (!visible || offsets.length < Math.max(6, Math.ceil(n * n * 0.75)) || colours.size < 3) return;
+    let id = -1;
+    for (let word = 0; word < words; word++) {
+      let bits = masks[offsets[0] + word];
+      for (let k = 1; bits && k < offsets.length; k++) bits &= masks[offsets[k] + word];
+      if (!bits) continue;
+      if (id >= 0 || bits & (bits - 1)) return null;
+      id = 32 * word + 31 - Math.clz32(bits);
+    }
+    if (id < 0) return;
+    const index = positions[Math.floor(id / views.length)];
+    return { index, time, faces: visible, stickers: offsets.length };
+  }
+  let last = -Infinity;
+  frame: for (const { time, faces, alternates } of samples) {
+    if (time < range.start || time > range.end || time <= last) continue;
+    last = time;
+    let match = resolve(time, faces);
+    if (match === null) continue;
+    for (const alt of alternates ?? []) {
+      const other = resolve(time, alt);
+      if (other === null) continue frame;
+      if (!other) continue;
+      if (match && other.index !== match.index) continue frame;
+      if (!match || other.faces > match.faces || (other.faces === match.faces && other.stickers > match.stickers))
+        match = other;
+    }
+    if (!match?.index) continue;
+    const { index, faces: visible, stickers } = match;
+    const prev = best(index - 1);
+    const node: Node = {
+      match,
+      prev,
+      count: (prev?.count ?? 0) + 1,
+      multi: (prev?.multi ?? 0) + Number(visible > 1),
+      stickers: (prev?.stickers ?? 0) + stickers,
+    };
+    for (let i = index; i < tree.length; i += i & -i) tree[i] = better(tree[i], node);
+  }
+  const found: ReferenceMatch[] = [];
+  for (let node = best(moves.length); node; node = node.prev) found.push(node.match);
+  return found.reverse();
+}

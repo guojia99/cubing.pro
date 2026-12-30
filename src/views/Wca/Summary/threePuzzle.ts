@@ -5,7 +5,8 @@ import { drawShadow } from "./puzzle3d";
 
 // The same transparent WebGL surface is composited into the cover, PNG and
 // video. Render synchronously so a seek or encode always gets its own frame.
-export function createPuzzleRenderer(onAvailability?: (available: boolean) => void) {
+export function createPuzzleRenderer(onAvailability?: (available: boolean) => void,
+  { resolution = 864, cubeRotation }: { resolution?: number; cubeRotation?: [number, number, number] } = {}) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
   if (!context) return;
@@ -13,7 +14,7 @@ export function createPuzzleRenderer(onAvailability?: (available: boolean) => vo
   const lost = () => onAvailability?.(false), restored = () => onAvailability?.(true);
   canvas.addEventListener("webglcontextlost", lost);
   canvas.addEventListener("webglcontextrestored", restored);
-  renderer.setSize(864, 864, false);
+  renderer.setSize(resolution, resolution, false);
   const scene = new Scene();
   const camera = new PerspectiveCamera(10.6, 1, 16, 24);
   camera.position.z = 20;
@@ -40,7 +41,8 @@ export function createPuzzleRenderer(onAvailability?: (available: boolean) => vo
     // the wall clock, so reflected highlights move with the exported puzzle.
     const orbit = Math.sin(seconds * Math.PI / 3);
     const view = model.group;
-    if (puzzle.kind === "clock") view.rotation.set(0.17 + 0.04 * orbit, -0.27 + 0.15 * orbit, -0.115 + 0.04 * orbit, "ZXY");
+    if (puzzle.kind === "cube" && cubeRotation) view.rotation.set(...cubeRotation, "ZXY");
+    else if (puzzle.kind === "clock") view.rotation.set(0.17 + 0.04 * orbit, -0.27 + 0.15 * orbit, -0.115 + 0.04 * orbit, "ZXY");
     else if (puzzle.kind === "pyram") {
       view.rotation.set(0.22 + 0.04 * orbit, -0.90 + 0.135 * orbit, -0.075 + 0.025 * orbit, "ZXY");
       view.position.y = -0.35;

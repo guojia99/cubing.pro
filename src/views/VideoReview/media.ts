@@ -7,6 +7,7 @@ import {
   type Observation,
   type Pixels,
 } from "./vision";
+import { activity } from "./solveMotion";
 import { createConverter } from "./opencv";
 import { detectClock, readableClock, repeatedClock } from "./clockVision";
 import { handMotion } from "./motion";
@@ -235,6 +236,7 @@ export async function scan(
         : detectClock(hsv!, width, height, time);
       const before = samples.at(-1);
       if (previous && before && n) {
+        sample.activity = activity(previous, pixels);
         before.contacts = handMotion(previous, before, pixels, sample, n);
         before.contactTime = time;
       }

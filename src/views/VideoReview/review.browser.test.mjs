@@ -236,6 +236,9 @@ try {
   assert.deepEqual((await bulk.inputValue()).split("\n"), original);
   assert.match(await text(), /检查时间轴/);
   assert.match(await text(), /录入解法与多面画面吻合的步骤 · 10 \/ 10/);
+  await button("按画面顺序找核对点").click();
+  assert.match(await text(), /全段唯一匹配 · [1-9]\d* \/ 10 · 其中多面 [1-9]/);
+  await button("收起顺序核对").click();
   const enteredStates = page.waitForEvent("download");
   await button("下载六面状态 · JSON").click();
   const entered = JSON.parse(await readFile(await (await enteredStates).path(), "utf8"));
@@ -362,6 +365,7 @@ try {
   await button("确认打乱").click();
   assert.match(await text(), /自动识别 0% · 无法识别/);
   assert.match(await text(), /原片帧率不足/);
+  assert.match(await text(), /画面检查/);
   assert.match(await text(), /初态朝向已校准/);
   assert.equal(await stats.count(), 0);
   await page.getByText("批量校正转动", { exact: true }).click();

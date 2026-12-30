@@ -25,7 +25,9 @@
   opacity: .2;
   mask-image: linear-gradient(to right, transparent, black);
 }
-.welcome-illustration { position: absolute; right: 5%; height: 95%; width: 35%; color: var(--accent); z-index: -1; }
+.welcome-illustration { position: absolute; right: 5%; height: 95%; width: 35%; aspect-ratio: 360 / 228; color: var(--accent); z-index: -1; pointer-events: none; }
+.welcome-illustration svg, .welcome-illustration canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.welcome-illustration canvas:not([data-ready]) { background: url("/images/welcome-cube.webp") center / contain no-repeat; }
 .welcome-intro { max-width: 62%; }
 .welcome-brand { font-size: .75rem; font-weight: 800; letter-spacing: .18em; color: var(--accent); }
 .welcome-hero h1 { font: 750 clamp(1.7rem, 3vw, 2.8rem)/1.22 var(--font-heading); letter-spacing: -.035em; margin: 8px 0 10px; text-wrap: balance; }

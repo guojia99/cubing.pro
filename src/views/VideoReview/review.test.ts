@@ -18,6 +18,7 @@ import {
   recognize,
   resumeMoves,
   rankScrambles,
+  inspectionEnd,
   indexScrambles,
   recommendation,
   suggestRange,
@@ -29,7 +30,9 @@ import { handDirection, handMotion } from "./motion";
 import { cubeStage, prepareModel, modelMarkers } from "./stages";
 import { readProject, turnCount, parseMoves, type Project } from "./project";
 import { sourceBox } from "./media";
-import { compareReference, stateRecord } from "./reference";
+import { activity, motionBounds, placement } from "./solveMotion";
+import { uprightGrid } from "./uprightGrid";
+import { alignReference, compareReference, stateRecord } from "./reference";
 import { atTime, panelPosition, scanFrame, srt, type Scene } from "./overlay";
 import { analyzeSolve, longGaps, phaseAt, selectSteps, share, statisticsCsv } from "./statistics";
 import { adjacentFrame, averageFps, checkFrameRate, frameIndex, minimumFps, type RateCheck } from "./frameRate";
@@ -505,6 +508,30 @@ test("return no automatic prefix, interpolated turns, phases or TPS on incomplet
   }
   assert.equal(nearest(data, 1.5), undefined);
   assert.equal(nearest(data, 0.51)?.time, 0.48);
+});
+
+test("sparse automatic grids must rule out a stationary regrip by at least three stickers", () => {
+  const cube = prepareCube(3, base),
+    before = sample(3, 0, base, 8),
+    stationary = sample(3, 0.1, base),
+    range = { ...windowRange, end: 0.15 };
+  for (const visibleChanges of [1, 2, 3]) {
+    const after = sample(3, 0.1, base + " R");
+    let changed = 0;
+    for (const [i, f] of after.faces.entries())
+      f.cells = f.cells.map((c, j) => (c === stationary.faces[i].cells[j] || ++changed <= visibleChanges ? c : -1));
+    const frames = [before, after];
+    const turn = [{ move: "R", time: 0.1 }];
+    assert.deepEqual(resumeMoves(cube, frames, range, 0), turn); // Explicit calibration.
+    after.faces[0].gridQuality = 0.87;
+    assert.deepEqual(resumeMoves(cube, frames, range, 0), visibleChanges < 3 ? [] : turn);
+    if (visibleChanges < 3)
+      assert.deepEqual(recognize(3, base, frames, range, passingRate).visual, {
+        failure: "ambiguous",
+        time: after.time,
+        resolvedTurns: 0,
+      });
+  }
 });
 
 test("opposite windings require two consistent contacts on the moving layer", () => {
@@ -1144,4 +1171,298 @@ test("all face states, including inner slices and rotations, keep the actual tim
   assert.throws(() => stateRecord(partial, moves.slice(0, 1), 0, true));
   assert.equal(stateRecord(partial, moves.slice(0, 1), 0, false).reverseVerified, false);
   assert.equal(stateRecord(prepareCube(5, initial), [], 0, true).source, "scramble");
+});
+
+test("a 2×2 inspection requires more than one face and a comparable range stays within the clip", () => {
+  const entry = { ...target, moves: "U R F' R' U' F' U' R' U R U'" };
+  const frames = [0, 0.16].map((time) => ({
+    time,
+    faces: [
+      { quality: 0.92, cells: [5, 0, 3, 2], corners: [] },
+      { quality: 0.87, edge: 3, cells: [4, -1, 4, 4], corners: [] },
+    ],
+  }));
+  assert.equal(recommendation(rankScrambles(2, [entry], frames, 0, 1))?.candidate, entry);
+  frames.forEach((frame) => (frame.faces.length = 1));
+  assert.equal(recommendation(rankScrambles(2, [entry], frames, 0, 1)), undefined);
+  const range = { inspection: 12, start: 12, end: 40 };
+  assert.equal(inspectionEnd(5, range), 27);
+  assert.equal(inspectionEnd("clock", range), 27);
+  assert.equal(inspectionEnd(6, range), 32);
+  assert.equal(inspectionEnd(7, { ...range, end: 28 }), 28);
+  assert.equal(inspectionEnd(7, { ...range, start: 15 }), 15);
+});
+
+test("a long hand cover can split one inspection, but neither a rival nor a later repeat can be merged", () => {
+  const burst = (c: typeof target, time: number) => [0, 0.3].map((t) => sample(5, time + t, c.moves));
+  const groups = (...frames: Observation[]) => indexScrambles(5, [target, other], frames).inspections();
+  const a = burst(target, 0),
+    b = burst(target, 8),
+    c = burst(other, 26);
+  const merged = groups(...a, ...b, ...c);
+  assert.deepEqual(
+    merged.map((m) => [m.candidate, m.inspection, m.start, m.next, m.frames]),
+    [
+      [target, 0, 8.3, 26, 4],
+      [other, 26, 26.3, undefined, 2],
+    ],
+  );
+  assert.equal(groups(...a, ...burst(target, 16), ...c).length, 3);
+  assert.equal(groups(...a, ...burst(other, 7), ...burst(target, 14)).length, 3);
+  assert.equal(groups(...a, sample(5, 6, other.moves), ...burst(target, 12), ...c).length, 3);
+  assert.equal(groups(...a, ...b).length, 0);
+});
+
+test("selecting a compilation segment estimates pickup and stop in the source timeline and rechecks the suggestion", () => {
+  const frames: Observation[] = Array.from({ length: 151 }, (_, i) => ({
+    time: 20 + i / 25,
+    faces: i <= 15 ? sample(5, 0, scramble).faces : [],
+    activity: { upper: i >= 35 && i < 116 ? 0.09 : 0, lower: i >= 115 && i <= 120 ? 0.18 : 0 },
+  }));
+  const index = indexScrambles(
+    5,
+    [target, other],
+    [
+      sample(5, 0, other.moves),
+      sample(5, 0.2, other.moves),
+      ...frames,
+      sample(5, 27, other.moves),
+      sample(5, 27.3, other.moves),
+    ],
+  );
+  const groups = index.inspections();
+  assert.equal(groups.length, 3);
+  const { range, time } = index.selectInspection(groups[1], 40);
+  assert.equal(range.inspection, 20);
+  assert.ok(time >= range.inspection && time <= range.start);
+  assert.ok(Math.abs(range.start - 21.4) < 0.12 && Math.abs(range.end - 24.7) < 0.15);
+  assert.equal(recommendation(index.rank(range.inspection, range.start))?.candidate, target);
+  assert.equal(index.selectInspection(groups[0], 40).range.end, 20);
+  assert.equal(index.selectInspection(groups[2], 40).range.end, 40);
+});
+
+test("isolated five-cell 2×2 collisions cannot extend an inspection after a long absence", () => {
+  const a = { ...target, moves: "R U F R2 U'" },
+    b = { ...other, moves: "L U B' R F'" };
+  const clear = (c: typeof target, time: number) => sample(2, time, c.moves);
+  const weak = (time: number) => {
+    const f = clear(b, time);
+    f.faces = f.faces.slice(0, 2);
+    f.faces[0].gridQuality = 0.91;
+    f.faces[1].cells.fill(-1, 1);
+    return f;
+  };
+  const groups = (...frames: Observation[]) => indexScrambles(2, [a, b], frames).inspections();
+  const first = [clear(a, 0), clear(a, 0.2)],
+    last = [clear(b, 20), clear(b, 20.2)];
+  const selected = groups(...first, weak(3), weak(3.03), weak(5), weak(5.04), ...last);
+  assert.deepEqual(
+    selected.map((m) => [m.candidate, m.start]),
+    [
+      [a, 0.2],
+      [b, 20.2],
+    ],
+  );
+  assert.equal(groups(...first, weak(0.4), weak(0.6), ...last).length, 0);
+  assert.equal(groups(...first, weak(3), weak(3.2), ...last).length, 0);
+});
+
+test("a repeated noisy primary grid may suggest a scramble but never calibrates or overrides a rival", () => {
+  const partial: Observation[] = observations.map(({ time, faces: [f] }) => ({
+    time,
+    faces: [{ ...f, gridQuality: 0.93, cells: [(f.cells[0] + 1) % 6, ...f.cells.slice(1)] }],
+  }));
+  const pick = (samples: Observation[], choices = [target, other]) =>
+    recommendation(rankScrambles(5, choices, samples, 0, 2));
+  const match = pick(partial);
+  assert.equal(match?.candidate, target);
+  assert.equal(match?.partial, true);
+  assert.equal(match?.frames, 3);
+  assert.equal(calibrate(5, facelets(prepareCube(5, scramble)), partial[0].faces), undefined);
+  assert.equal(pick(partial.slice(1)), undefined);
+  assert.equal(pick(partial.map((f) => ({ ...f, time: 0.1 }))), undefined);
+  assert.equal(pick(partial, [target, { ...other, moves: "?" }]), undefined);
+  assert.equal(pick(partial, [target, { ...target, extra: true }]), undefined);
+  assert.equal(pick([...partial, sample(5, 1, other.moves)]), undefined);
+  assert.equal(
+    pick(partial.map((s) => ({ ...s, faces: s.faces.map((f) => ({ ...f, gridQuality: undefined })) }))),
+    undefined,
+  );
+});
+
+test("separate mat activity from the solve, reject isolated flicker and clip cuts", () => {
+  const dark = { width: 4, height: 6, data: new Uint8ClampedArray(4 * 6 * 4) };
+  const light = { ...dark, data: dark.data.slice() };
+  light.data.fill(100, 4 * 4 * 4);
+  assert.deepEqual(activity(dark, light), { upper: 0, lower: 1 });
+  const frames = Array.from({ length: 151 }, (_, i) => ({
+    time: i / 25,
+    faces: [],
+    activity: { upper: i >= 35 && i < 116 ? 0.09 : 0, lower: i >= 115 && i <= 120 ? 0.18 : 0 },
+  }));
+  const range = motionBounds(frames, 0.6, 6, 5, 6)!;
+  assert.ok(Math.abs(range.start - 1.4) < 0.12);
+  assert.equal(motionBounds(frames, 0.6, 6, 2, 1)?.start, 0.6);
+  assert.ok(Math.abs(range.end - 4.7) < 0.15);
+  const flash = frames.map((s) => ({ ...s, activity: { upper: s.time === 1.4 ? 1 : 0, lower: 0 } }));
+  assert.deepEqual(motionBounds(flash, 0.6, 6, 5, 6), { start: 0.6, end: 6 });
+  assert.equal(motionBounds(flash.slice(0, 6), 0.6, 6, 5, 6), undefined);
+  const cut = frames.map((s) => (s.activity.lower ? { ...s, activity: { upper: 0.99, lower: 0.9 } } : s));
+  assert.equal(motionBounds(cut, 0.6, 6, 5, 6)?.end, 6);
+});
+
+test("read a foreshortened high-order face in warm light without forcing a face onto a flat patch", () => {
+  const box = { x: 20, y: 20, w: 140, h: 140 };
+  for (const n of [6, 7]) {
+    const frame = { width: 190, height: 190, data: new Uint8ClampedArray(190 * 190 * 4) };
+    assert.equal(uprightGrid(frame, n, box), undefined);
+    const cells = Array.from({ length: n * n }, (_, i) => ((i % n) + Math.floor(i / n) * 2) % 6);
+    // Project a square sticker lattice onto an oblique plane.
+    const left = 23,
+      span = 79,
+      top = 46,
+      drop = 15,
+      height = 90;
+    for (let x = left; x < left + span; x++)
+      for (let y = 20; y < 160; y++) {
+        const u = (x - left) / span,
+          v = (y - top - drop * u) / (height + 9 * u);
+        if (v < 0 || v >= 1) continue;
+        const c = cells[Math.floor(v * n) * n + Math.floor(u * n)];
+        frame.data.set(c === 1 ? [234, 216, 186] : syntheticPalette[c], (y * frame.width + x) * 4);
+      }
+    const grid = uprightGrid(frame, n, box);
+    assert.ok(grid);
+    assert.deepEqual(readCorners(frame, n, grid.corners)[0].cells, cells);
+    assert.equal(uprightGrid(syntheticGrid(n, cells, 20), n, { x: 45, y: 25, w: n * 20, h: n * 20 }), undefined);
+  }
+});
+
+test("bridge one sparse automatic misfit only between strong identical stationary views", () => {
+  function broken() {
+    const frames = sequence(3),
+      bad = sample(3, 0.03, base);
+    bad.faces.length = 1;
+    Object.assign(bad.faces[0], { quality: 0.6, gridQuality: 0.51, cells: [0, 0, 0, 0, 0, 0, -1, -1, -1] });
+    frames.splice(1, 0, bad, sample(3, 0.06, base));
+    return frames;
+  }
+  const run = (frames: Observation[]) => recognize(3, base, frames, windowRange, passingRate);
+  assert.deepEqual(
+    run(broken()).moves.map((m) => m.move),
+    inverse,
+  );
+  for (const edit of [
+    (f: Observation[]) => {
+      f[1].faces[0].quality = 0.85;
+    },
+    (f: Observation[]) => {
+      delete f[1].faces[0].gridQuality;
+    },
+    (f: Observation[]) => {
+      f[1].faces[0].cells.fill(0);
+    },
+    (f: Observation[]) => {
+      f[2].time = 0.11;
+    },
+    (f: Observation[]) => {
+      f[2].faces.length = 1;
+    },
+    (f: Observation[]) => {
+      f[1].contacts = [{ grid: 0, cell: 0, x: 0, y: 0, dx: 1, dy: 1 }];
+    },
+  ]) {
+    const frames = broken();
+    edit(frames);
+    assert.ok(run(frames).failure);
+    assert.deepEqual(run(frames).moves, []);
+  }
+});
+
+test("a low-rate diagnosis locates the visual failure but never releases turns", () => {
+  const frames = sequence(3),
+    rate = checkFrameRate("333", frameTimes(30), windowRange);
+  const slow = recognize(3, base, frames, windowRange, rate);
+  assert.equal(slow.failure, "low-fps");
+  assert.equal(slow.visual?.resolvedTurns, 10);
+  assert.deepEqual(slow.moves, []);
+  frames[4].faces[2].cells[8] = (frames[4].faces[2].cells[8] + 1) % 6;
+  const blocked = recognize(3, base, frames, windowRange, rate);
+  assert.equal(blocked.visual?.failure, "conflict");
+  assert.equal(blocked.visual?.time, 0.48);
+  assert.equal(blocked.visual?.resolvedTurns, 3);
+  assert.deepEqual(blocked.moves, []);
+  assert.equal(recognize(3, base, frames, windowRange, checkFrameRate("333", [], windowRange)).visual, undefined);
+});
+
+test("untimed checkpoints reject repeated states, hidden turns, rotations, weak reads and out-of-order matches", () => {
+  const find = (alg: string, frames: Observation[]) =>
+    alignReference(
+      prepareCube(5, scramble + " " + alg),
+      alg.split(" ").map((move) => ({ move })),
+      frames,
+      { start: 3, end: 8 },
+    );
+  const first = sample(5, 4, scramble + " R"),
+    second = sample(5, 5, scramble + " R x F"),
+    third = sample(5, 7, scramble + " R x F U");
+  const frames = [
+    sample(5, 3, scramble),
+    sample(5, 3.1, scramble + " R x F U"),
+    first,
+    sample(5, 4.5, scramble + " R x", 12),
+    second,
+    third,
+  ];
+  first.faces.length = 1;
+  assert.deepEqual(
+    find("R x F U", frames).map((m) => [m.index, m.time]),
+    [
+      [1, 4.5],
+      [3, 5],
+      [4, 7],
+    ],
+  );
+  assert.deepEqual(find("R R' R", [first]), []);
+  assert.deepEqual(find("R R'", [sample(5, 4, scramble)]), []);
+  assert.deepEqual(find("R", [sample(5, 2, scramble + " R")]), []);
+  first.faces[0].cells.fill(-1, 17);
+  assert.deepEqual(find("R", [first]), []);
+});
+
+test("a return to the mat needs a drop and solid adjacent colours, not a replay or spare cube", () => {
+  const frame = (time: number, y: number, n = 4) => ({ ...sample(n, time, ""), box: { x: 50, y, w: 70, h: 70 } });
+  const anchor = frame(0, 110),
+    drop = frame(1.4, 110);
+  const high = [frame(1.2, 35), frame(1.3, 40)];
+  assert.equal(placement([...high, drop], 4, 0, 20, anchor), 1.4);
+  assert.equal(placement([drop], 4, 0, 20, anchor), 20);
+  drop.faces.length = 2;
+  assert.equal(placement([high[1], drop], 4, 0, 20, anchor), 20);
+  assert.equal(placement([...high, drop], 4, 0, 20, anchor), 1.4);
+  drop.faces[1].cells.fill((drop.faces[0].cells[0] + 3) % 6);
+  assert.equal(placement([...high, drop], 4, 0, 20, anchor), 20);
+  drop.faces[1].cells[1] = drop.faces[0].cells[0];
+  assert.equal(placement([...high, drop], 4, 0, 20, anchor), 20);
+  const parked = [frame(1.4, 110, 2), frame(1.5, 112, 2)];
+  assert.equal(placement(parked, 2, 0, 20, frame(0, 108, 2)), 1.4);
+  assert.equal(placement(parked, 2, 0, 20, frame(0, 10, 2)), 20);
+});
+
+test("alternate grids can supply a checkpoint but cannot overrule conflicting steps", () => {
+  const first = sample(5, 4, scramble + " R"),
+    second = sample(5, 5, scramble + " R x F");
+  const model = prepareCube(5, scramble + " R x F U");
+  const lookup = (faces: Observation["faces"]) =>
+    alignReference(
+      model,
+      ["R", "x", "F", "U"].map((move) => ({ move })),
+      [{ ...first, faces, alternates: [second.faces] }],
+      { start: 3, end: 8 },
+    );
+  assert.deepEqual(lookup(first.faces), []);
+  assert.deepEqual(
+    lookup([]).map(({ index, time }) => [index, time]),
+    [[3, 4]],
+  );
 });
