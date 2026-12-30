@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { freemem } from "node:os";
 
-function nextBuildEnv() {
+function staticBuildEnv() {
   const env = { ...process.env, NEXT_OUTPUT_EXPORT: "1" };
   // Decide once so Next and its workers use the same config as memory fluctuates.
   const available = Math.min(
@@ -37,11 +37,18 @@ let status = 1;
 try {
   status = run(process.execPath, ["scripts/prepare-static-export.mjs"]);
   if (status === 0) {
-    status = run(
-      process.execPath,
-      ["node_modules/next/dist/bin/next", "build"],
-      nextBuildEnv(),
-    );
+    const env = staticBuildEnv();
+    const args = ["node_modules/next/dist/bin/next", "build"];
+    if (env.CUBE_BUILD_LOW_MEMORY === "1") {
+      // Next normally runs ESLint and TypeScript workers in parallel.
+      console.log("[build:static] Running ESLint separately before the Next.js build");
+      status = run(process.execPath, ["node_modules/eslint/bin/eslint.js", "src"], env);
+      if (status === 0) {
+        console.log("[build:static] ESLint passed; skipping duplicate lint in Next.js");
+        args.push("--no-lint");
+      }
+    }
+    if (status === 0) status = run(process.execPath, args, env);
   }
   if (status === 0) status = run(process.execPath, ["scripts/post-static-export.mjs"]);
 } catch (error) {

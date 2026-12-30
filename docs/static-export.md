@@ -17,9 +17,15 @@ CUBE_BUILD_LOW_MEMORY=1 make build  # 强制低内存模式
 CUBE_BUILD_LOW_MEMORY=0 make build  # 使用常规模式
 ```
 
-低内存模式降低编译和预渲染并发，关闭 Webpack 缓存及仅用于预渲染的服务端代码压缩。重复构建可能更慢。客户端压缩、ESLint、类型检查和导出校验仍会执行。`npm run dev` 和 `npm run build` 不受影响。
+低内存模式先单独运行 `eslint src`，通过后才启动 Next.js，避免 ESLint 和 TypeScript 同时占用内存。看到 `ESLint passed` 后的 `Linting is disabled` 仅表示 Next.js 不再重复执行 ESLint。任一检查失败都会中止构建。
 
-脚本只为 Next 构建进程设置默认值，包括 `UV_THREADPOOL_SIZE=1`、`--max-old-space-size=1408` 和 `--max-semi-space-size=8`。已有的同名设置优先。堆上限只针对单个 Node 进程，构建还需要原生内存和其他进程的空间。
+Next.js 使用 `tsconfig.low-memory.json` 检查应用源码、配置和 `.next/types/` 生成的路由类型。它继承项目的严格类型检查，关闭增量缓存，不把测试、独立脚本和历史构建目录作为检查入口。`npm run dev`、`npm run build` 和常规静态导出仍使用 `tsconfig.json`。
+
+低内存模式还会降低编译和预渲染并发，关闭 Webpack 缓存及仅用于预渲染的服务端代码压缩。客户端压缩和导出校验仍会执行。重复构建可能更慢。
+
+脚本为 ESLint 和 Next.js 子进程设置默认值 `UV_THREADPOOL_SIZE=1`、`--max-old-space-size=1408` 和 `--max-semi-space-size=8`。已有的同名设置优先。堆上限只针对单个 Node 进程，构建还需要原生内存和其他进程的空间。
+
+若看到 `JavaScript heap out of memory` 和 `SIGABRT`，说明 Node 进程耗尽了可用堆。先确认日志里有 `ESLint passed` 和 `Using tsconfig file: tsconfig.low-memory.json`，再检查 `NODE_OPTIONS` 是否覆盖了默认堆上限。
 
 若看到 `Next.js build worker exited with code: null and signal: SIGKILL`，可在 Ubuntu 上核对失败时段的内核日志和当前内存情况。
 

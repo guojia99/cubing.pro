@@ -39,6 +39,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_STATIC_EXPORT: staticExport ? "1" : "0",
   },
   ...(lowMemoryExport && {
+    typescript: { tsconfigPath: "tsconfig.low-memory.json" },
     webpack(config) {
       // 避免编译结束时同时持有模块和序列化后的大型缓存。
       config.cache = false;

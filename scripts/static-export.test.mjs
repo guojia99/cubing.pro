@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const scriptsDir = fileURLToPath(new URL("./", import.meta.url));
 const pagePath = "src/app/(main)/[...path]/page.tsx";
@@ -232,7 +233,7 @@ test("post rejects malformed paths instead of normalizing or skipping them", asy
   }
 });
 
-// Only Next is simulated. Preparation, validation, and restoration run
+// Only ESLint and Next are simulated. Preparation, validation, and restoration run
 // as real child processes using the original scripts and an isolated cwd.
 const runnerHarness = `
 import assert from "node:assert/strict";
@@ -248,18 +249,28 @@ if (memory) {
   process.constrainedMemory = () => memory.limit * 1024 ** 3;
 }
 const realSpawnSync = childProcess.spawnSync;
+let lintEnv;
 childProcess.spawnSync = (command, args, options) => {
   assert.equal(command, process.execPath);
   const step = {
     "scripts/prepare-static-export.mjs": "prepare",
+    "node_modules/eslint/bin/eslint.js": "lint",
     "node_modules/next/dist/bin/next": "build",
     "scripts/post-static-export.mjs": "post",
     "scripts/restore-static-export.mjs": "restore",
   }[args[0]];
   assert.ok(step, "Unexpected child command: " + JSON.stringify(args));
   appendFileSync("calls.jsonl", JSON.stringify({ step, args }) + "\\n");
+  if (step === "lint") {
+    assert.deepEqual(args, ["node_modules/eslint/bin/eslint.js", "src"]);
+    assert.equal(options.env.CUBE_BUILD_LOW_MEMORY, "1");
+    lintEnv = options.env;
+    return { status: scenario === "lint-failure" ? 19 : 0 };
+  }
   if (step === "build") {
-    assert.deepEqual(args, ["node_modules/next/dist/bin/next", "build"]);
+    const lowMemory = options.env.CUBE_BUILD_LOW_MEMORY === "1";
+    assert.deepEqual(lintEnv, lowMemory ? options.env : undefined);
+    assert.deepEqual(args, ["node_modules/next/dist/bin/next", "build", ...(lowMemory ? ["--no-lint"] : [])]);
     assert.equal(options.env.NEXT_OUTPUT_EXPORT, "1");
     if (memory) {
       const { CUBE_BUILD_LOW_MEMORY, NODE_OPTIONS, UV_THREADPOOL_SIZE } = options.env;
@@ -323,8 +334,42 @@ test("static build selects low-memory defaults once and respects explicit option
   });
 });
 
-for (const [scenario, expectedStatus, expectedCalls] of [
+test("only low-memory exports use the non-incremental application and route type check", (t) => {
+  const project = path.resolve(scriptsDir, "..");
+  function typescriptConfig(exportMode, lowMemory) {
+    const result = spawnSync(process.execPath, [
+      "--import", "tsx", "--eval",
+      'console.log(JSON.stringify(require("./next.config.ts").default.typescript ?? {}))',
+    ], {
+      cwd: project, encoding: "utf8", timeout: 10_000,
+      env: { ...process.env, NEXT_OUTPUT_EXPORT: exportMode, CUBE_BUILD_LOW_MEMORY: lowMemory },
+    });
+    assertSuccess(result);
+    const config = JSON.parse(result.stdout);
+    assert.ok(!config.ignoreBuildErrors);
+    return config.tsconfigPath ?? "tsconfig.json";
+  }
+  assert.equal(typescriptConfig("0", "1"), "tsconfig.json");
+  assert.equal(typescriptConfig("1", "0"), "tsconfig.json");
+  const config = typescriptConfig("1", "1");
+  const root = fixture(t);
+  for (const name of ["tsconfig.json", config]) {
+    write(root, name, readFileSync(path.join(project, name)));
+  }
+  const included = [pagePath, "src/lib/shared.ts", "next-env.d.ts", "next.config.ts", "config/routes.ts", ".next/types/validator.ts"];
+  const excluded = ["src/page.test.tsx", "src/lib/helper.spec.ts", "src/__tests__/case.ts", "scripts/tool.ts", "build/old.ts"];
+  for (const file of [...included.slice(1), ...excluded]) write(root, file, "");
+  const parsed = ts.getParsedCommandLineOfConfigFile(path.join(root, config), {}, ts.sys);
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.options.strict, true);
+  assert.equal(parsed.options.incremental, false);
+  assert.deepEqual(parsed.fileNames.map((file) => path.relative(root, file)).sort(), included.sort());
+});
+
+for (const [scenario, expectedStatus, expectedCalls, lowMemory = "0"] of [
   ["success", 0, ["prepare", "build", "post", "restore"]],
+  ["low-memory", 0, ["prepare", "lint", "build", "post", "restore"], "1"],
+  ["lint-failure", 19, ["prepare", "lint", "restore"], "1"],
   ["build-failure", 17, ["prepare", "build", "restore"]],
   ["post-failure", 1, ["prepare", "build", "post", "restore"]],
   ["prepare-failure", 1, ["prepare", "restore"]],
@@ -343,7 +388,10 @@ for (const [scenario, expectedStatus, expectedCalls] of [
     const result = spawnSync(process.execPath, [
       "--input-type=module", "--eval", runnerHarness,
       JSON.stringify({ scriptsDir, pagePath, manifestPath, apiBase, routes, scenario }),
-    ], { cwd: root, encoding: "utf8", timeout: 10_000 });
+    ], {
+      cwd: root, encoding: "utf8", timeout: 10_000,
+      env: { ...process.env, CUBE_BUILD_LOW_MEMORY: lowMemory },
+    });
     assert.ifError(result.error);
     assert.equal(result.signal, null, result.stderr);
     assert.equal(result.status, expectedStatus, result.stderr || result.stdout);
@@ -354,6 +402,6 @@ for (const [scenario, expectedStatus, expectedCalls] of [
     if (scenario === "post-failure") assert.match(result.stderr, /Algorithm export is incomplete/);
     if (scenario === "prepare-failure") assert.match(result.stderr, /ENOENT/);
     if (scenario === "spawn-error") assert.match(result.stderr, /simulated next spawn failure/);
-    assert.equal(existsSync(path.join(root, snippetPath)), ["success", "restore-failure"].includes(scenario));
+    assert.equal(existsSync(path.join(root, snippetPath)), ["success", "low-memory", "restore-failure"].includes(scenario));
   });
 }
