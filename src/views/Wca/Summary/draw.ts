@@ -48,6 +48,25 @@ export async function loadEventIcons() {
   eventGlyphs.set("mmagic", "\uea1a");
 }
 
+// Display numerals and puzzle glyphs have very different ascenders across themes.
+export function centeredMark(c: Context, value: string, x: number, y: number, size: number, color: string,
+  width: number, font = `700 ${size}px ${chartFont(c, size)}`) {
+  c.save();
+  c.font = font;
+  c.fillStyle = color; c.textAlign = "center"; c.textBaseline = "alphabetic";
+  const bounds = c.measureText(value);
+  const scale = Math.min(1, width / bounds.width, size / (bounds.actualBoundingBoxAscent + bounds.actualBoundingBoxDescent));
+  c.translate(x, y); c.scale(scale, scale);
+  c.fillText(value, 0, (bounds.actualBoundingBoxAscent - bounds.actualBoundingBoxDescent) / 2);
+  c.restore();
+}
+
+export function eventIcon(c: Context, id: string, x: number, y: number, size: number, color: string) {
+  const glyph = eventGlyphs.get(id);
+  if (glyph) centeredMark(c, glyph, x, y, size, color, size, `${size}px ${iconFont}`);
+  else text(c, id, x, y, size * 0.55, color, 650, "center", size);
+}
+
 export function eventText(c: Context, id: string, name: string, x: number, y: number, width: number, size = 16, center = false) {
   const glyph = eventGlyphs.get(id);
   const gap = 5, iconWidth = glyph ? size + gap : 0, limit = width - iconWidth;

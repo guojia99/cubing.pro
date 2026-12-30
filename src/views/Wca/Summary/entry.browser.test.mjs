@@ -819,6 +819,58 @@ test("theme, QR visibility and matching music follow the report on a phone witho
   assert.deepEqual(requests, [other]);
 });
 
+test("the share grid draws the trend, event glyphs, map, medals and three most frequent visible peers", async (t) => {
+  const period = recapPeriod();
+  const events = ["333", "222", "444", "555", "pyram"].map((event_id, i) => ({
+    ...period.events[0], event_id, rounds: 6 - i, source: i ? null : period.events[0].source,
+  }));
+  const peers = [players[2], players[1], { name: "Lin (小林)", wca_id: "2020LINX01" },
+    { name: "Lee", wca_id: "2020LEEX01" }, { name: "Fourth", wca_id: "2020FOUR01" }]
+    .map((peer, i) => ({ ...peer, competitions: 5 - i, meet_ids: [period.first.id] }));
+  const calendar = [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 5];
+  const { page, report } = await setup(t, undefined, 390, {
+    ...period, competitions: 8, calendar, events, event_count: events.length, rounds: 20, podiums: 15, medals: [4, 5, 6],
+    trend: calendar.map((competitions, i) => ({ ...period.trend[0], label: String(i + 1), competitions })),
+    peers, peer_count: 5, repeat_peers: 4, new_peers: 5, returning_peers: 0,
+  });
+  await page.goto(`${entry}?id=${other}&year=2025&theme=doodle`);
+  await report(other);
+  // Inspect drawing operations at PNG encoding time, independent of font metrics and anti-aliasing.
+  await page.evaluate(() => {
+    window.gridTiles = [];
+    const ctx = CanvasRenderingContext2D.prototype, encode = HTMLCanvasElement.prototype.toBlob;
+    const { fillText, drawImage, stroke } = ctx;
+    const isTile = canvas => canvas.width === 1080 && canvas.height === 1080;
+    let tile = [];
+    ctx.fillText = function (value, ...args) {
+      if (isTile(this.canvas)) tile.push(this.font.includes("cubing-icons") ? `glyph:${value}` : String(value));
+      return fillText.call(this, value, ...args);
+    };
+    ctx.drawImage = function (image, ...args) {
+      if (isTile(this.canvas) && image instanceof HTMLCanvasElement) tile.push("map-layer");
+      return drawImage.call(this, image, ...args);
+    };
+    ctx.stroke = function (...args) {
+      if (isTile(this.canvas) && args[0] instanceof Path2D) tile.push("path");
+      return stroke.apply(this, args);
+    };
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      if (isTile(this)) { window.gridTiles.push(tile); tile = []; }
+      return encode.apply(this, args);
+    };
+  });
+  await page.getByRole("button", { name: "朋友圈九宫格", exact: true }).click();
+  await page.locator(".recap-share-grid img").nth(8).waitFor();
+  const tiles = await page.evaluate(() => window.gridTiles.slice(-9));
+  assert.ok(["path", "1月", "12月", "5"].every(s => tiles[0].includes(s)));
+  assert.deepEqual(tiles[1].filter(s => s.startsWith("glyph:")),
+    ["\uea0a", "\uea09", "\uea11", "\uea13", "\uea1b"].map(glyph => `glyph:${glyph}`));
+  assert.ok(tiles[6].includes("map-layer") && tiles[6].includes("杭州"));
+  assert.match(tiles[7].join(" "), /15 登上领奖台 2 5 亚军 1 4 冠军 3 6 季军/);
+  assert.match(tiles[8].join(" "), /小郭 ×4 小林 ×3 Lee ×2/);
+  assert.doesNotMatch(tiles[8].join(" "), /Hidden Player|Fourth/);
+});
+
 test("the share grid downloads nine ordered square PNGs, individually or together, and replaces the QR when hidden", async (t) => {
   const { page, report } = await setup(t, undefined, 390, recapPeriod());
   await page.goto(`${entry}?id=${other}&year=2025&theme=doodle`);

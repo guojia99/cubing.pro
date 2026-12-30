@@ -37,6 +37,9 @@ export type Observation = {
   activity?: { upper: number; lower: number };
 };
 
+// Keep tinted white separate until the grid scale is known. Neither white
+// label contributes to the saturated component used to find the cube.
+const tintedWhite = -2;
 function colour(r: number, g: number, b: number, warm: boolean) {
   const hi = Math.max(r, g, b),
     lo = Math.min(r, g, b),
@@ -44,7 +47,7 @@ function colour(r: number, g: number, b: number, warm: boolean) {
   if (hi > 150 && delta < hi * 0.27 && b >= r * 0.94 && g >= r * 0.96) return 1;
   // Warm indoor lighting and chroma subsampling tint small white stickers.
   // Exclude the more strongly red/orange skin tones from this extra band.
-  if (warm && lo >= 144 && hi - lo <= 56 && g >= r * 0.87 && b >= r * 0.74) return 1;
+  if (lo >= 144 && hi - lo <= 56 && g >= r * 0.87 && b >= r * 0.74) return warm ? 1 : tintedWhite;
   if (hi < 70 || delta < hi * 0.48) return -1;
   if (hi === b && g < b * 0.82 && r < b * 0.66) return 5;
   if (hi === g && b < 0.78 * g && r < 0.73 * g) return 2;
@@ -136,10 +139,18 @@ const directions = Array.from({ length: 60 }, (_, i) => ({
 }));
 type Lines = Point & { start: number; pitch: number; score: number };
 
+// A single sticker can have stronger borders than the whole face in a
+// close-up. Penalise sub-grids in both the line and the final grid rankings.
+function gridScale(n: number, length: number, close: boolean) {
+  if (close) return { span: length * 0.72, side: length * 0.72, penalty: 0.72 };
+  if (n >= 5 || (n === 3 && length < 96)) return { span: length * 0.58, side: length * 0.59, penalty: 0.4 };
+  return { span: 0, side: 0, penalty: 0 };
+}
+
 // A restricted Hough transform. Only vote near the normal of the strongest
 // RGB gradient. Look for n + 1 regularly spaced lines, allowing missing edges
 // where adjacent stickers share a colour. This also works on stickerless cubes.
-function gridLines({ data, width: w, height: h }: Pixels, box: Box, n: number) {
+function gridLines({ data, width: w, height: h }: Pixels, box: Box, n: number, span: number) {
   const length = Math.max(box.w, box.h),
     offset = length * 2;
   const cx = box.x + box.w / 2,
@@ -198,7 +209,7 @@ function gridLines({ data, width: w, height: h }: Pixels, box: Box, n: number) {
         }
         // Interpolated harmonic grids have weak support on their invented inner lines.
         const lineSupport = supported / Math.max(1, n - 1);
-        const coverage = n >= 5 || (n === 3 && length < 96) ? Math.min(1, (b - a) / (length * 0.58)) : 1;
+        const coverage = span ? Math.min(1, (b - a) / span) : 1;
         options.push({
           ...directions[j],
           pitch,
@@ -218,22 +229,25 @@ function intersect(a: Lines, b: Lines, i: number, j: number): Point {
   return { x: (u * b.y - v * a.y) / det, y: (v * a.x - u * b.x) / det };
 }
 
-function readFace(n: number, w: number, colours: Int8Array, corners: Point[], minimum = 5): Face {
+function readFace(n: number, w: number, colours: Int8Array, corners: Point[], minimum = 5, close = false): Face {
   const [a, b, c, d] = corners,
     cells: number[] = [],
     counts = new Uint8Array(6);
+  // With at least 40 pixels per sticker on both axes, even the tighter
+  // nine-point sample covers 12 pixels and avoids fingers along the seams.
+  const radius = close ? 0.15 : n >= 3 && minimum === 8 ? 0.22 : 0.29;
   let quality = 0;
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       counts.fill(0);
       for (let row = -1; row <= 1; row++)
         for (let col = -1; col <= 1; col++) {
-          const radius = n >= 3 && minimum === 8 ? 0.22 : 0.29;
           const u = (i + 0.5 + col * radius) / n,
             v = (j + 0.5 + row * radius) / n;
           const x = Math.round((a.x * (1 - u) + b.x * u) * (1 - v) + (d.x * (1 - u) + c.x * u) * v);
           const y = Math.round((a.y * (1 - u) + b.y * u) * (1 - v) + (d.y * (1 - u) + c.y * u) * v);
-          const label = colours[y * w + x];
+          const raw = colours[y * w + x];
+          const label = close && raw === tintedWhite ? 1 : raw;
           if (x >= 0 && x < w && label >= 0) counts[label]++;
         }
       let top = 0;
@@ -249,8 +263,8 @@ function readFace(n: number, w: number, colours: Int8Array, corners: Point[], mi
 // satisfy uuᵀ + vvᵀ + ddᵀ = s² I. The two signs of d expose opposite edges.
 // Fit one common depth to both neighbours using actual sticker samples. Never
 // paint in a missing colour from the model or fit geometry to a candidate.
-function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[], box?: Box): Face[] {
-  const anchor = readFace(n, w, colours, corners, 8);
+function neighbourhood(n: number, w: number, colours: Int8Array, corners: Point[], box?: Box, close = false): Face[] {
+  const anchor = readFace(n, w, colours, corners, 8, close);
   if (anchor.quality < 0.49) return [anchor];
   const [a, b, c, d] = corners;
   const ux = (b.x - a.x + c.x - d.x) / 2,
@@ -364,8 +378,54 @@ function searchWindow(box: Box, time: number, prior?: Observation, scale?: numbe
   return { last, window: { x: Math.round(last.x - r), y: Math.round(last.y - r), w: 2 * r, h: 2 * r } };
 }
 
+function closeSupport(face: Face) {
+  const known = face.cells.filter((c) => c >= 0);
+  return known.length >= 6 && new Set(known).size >= 3;
+}
+
+// Sample only the current frame, at the original corners. Every previously
+// observed sticker must survive, including those near the grid boundary.
+function readCloseAnchor(face: Face, width: number, colours: Int8Array) {
+  const [a, b, , d] = face.corners;
+  if (Math.min(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - a.x, d.y - a.y)) < 120) return;
+  const tight = readFace(3, width, colours, face.corners, 8, true);
+  if (closeSupport(tight) && face.cells.every((c, i) => c < 0 || tight.cells[i] === c))
+    return { ...tight, gridQuality: face.gridQuality };
+}
+
 export function detect(frame: Pixels, n: number, time: number, prior?: Observation, scale?: number): Observation {
-  return detectGrid(frame, n, time, segment(frame, n >= 4, n >= 5), prior, scale);
+  const region = segment(frame, n >= 4, n >= 5);
+  const sample = detectGrid(frame, n, time, region, prior, scale);
+  const { box } = region;
+  if (n !== 3 || !box || Math.max(box.w, box.h) < 180 || Math.min(box.w, box.h) < 144) return sample;
+  const face = sample.faces[0];
+  const area = box.w * box.h;
+  const clipped = Math.min(box.w, box.h) < 180;
+  let subgrid = false;
+  if (face) {
+    const grid = extent(face.corners);
+    const visible = face.cells.filter((c) => c >= 0);
+    if (grid.area >= area * 0.35 && sample.faces.length === 1 && visible.length >= 4 && visible.length < 6) {
+      const tight = readCloseAnchor(face, frame.width, region.colours);
+      if (tight) return { ...sample, faces: [tight] };
+    }
+    const diversity = new Set(visible).size;
+    if (grid.area >= area * 0.2 || diversity >= 3) return sample;
+    // A cube projects to at most sqrt(3) edge lengths in weak perspective.
+    // Allow extra margin for perspective and segmentation. Preserve uniform
+    // solved views: a single-colour face alone is not evidence of a bad fit.
+    subgrid =
+      grid.size * 2.1 < Math.max(box.w, box.h) &&
+      diversity === 1 &&
+      sample.faces.slice(1).some((side) => new Set(side.cells.filter((c) => c >= 0)).size >= 2);
+  }
+  if (clipped && !subgrid) return sample;
+  // A previous bad scale can lock onto one sticker. Refit from the current
+  // image alone, and keep the larger grid only with independent colour support.
+  const retry = detectGrid(frame, n, time, region, undefined, undefined, true);
+  const anchor = retry.faces[0];
+  if (anchor && extent(anchor.corners).area >= area * 0.35 && closeSupport(anchor)) return retry;
+  return subgrid ? { time, box, faces: [] } : sample;
 }
 
 // Measure scale over several frames. Otherwise each newly clipped view can
@@ -406,6 +466,7 @@ function detectGrid(
   { box, colours }: ReturnType<typeof segment>,
   prior?: Observation,
   scale?: number,
+  close = false,
 ): Observation {
   const faces: Face[] = [];
   if (!box || !n) return { time, box, faces };
@@ -419,12 +480,14 @@ function detectGrid(
     }
   }
   const search = tracking?.window ?? box;
-  const lines = gridLines(frame, search, n);
+  const { span, side, penalty } = gridScale(n, Math.max(search.w, search.h), close);
+  const lines = gridLines(frame, search, n, span);
   const grids: { corners: Point[]; score: number; gridQuality: number }[] = [];
   for (let i = 0; i < lines.length; i++)
     for (let j = i + 1; j < lines.length; j++) {
       let a = lines[i],
         b = lines[j];
+      if (close && Math.min(a.pitch, b.pitch) < 40) continue;
       const det = a.x * b.y - b.x * a.y;
       if (Math.abs(det) < 0.56 || Math.max(a.pitch / b.pitch, b.pitch / a.pitch) > 2.4) continue;
       if (det < 0) [a, b] = [b, a];
@@ -462,7 +525,7 @@ function detectGrid(
           continue;
         drift = 0.38 * Math.abs(Math.log(sizeRatio)) + (scale ? 0.09 : 0.3) * Math.abs(Math.log(areaRatio));
       }
-      const face = readFace(n, frame.width, colours, corners);
+      const face = readFace(n, frame.width, colours, corners, 5, close);
       if (face.quality < 0.39) continue;
       let transitions = 0;
       face.cells.forEach((v, k, arr) => {
@@ -474,17 +537,14 @@ function detectGrid(
       // A cube always has a relatively front-facing face, so prefer balanced
       // line spacing and break close ties with evidence on both shared edges.
       const aspect = Math.min(a.pitch, b.pitch) / Math.max(a.pitch, b.pitch);
-      const coverage =
-        n >= 5 || (n === 3 && Math.max(search.w, search.h) < 96)
-          ? Math.min(1, (Math.sqrt(a.pitch * b.pitch) * n) / (0.59 * Math.max(search.w, search.h)))
-          : 1;
+      const coverage = side ? Math.min(1, (Math.sqrt(a.pitch * b.pitch) * n) / side) : 1;
       const gridQuality = Math.min(a.score, b.score) / Math.max(lines[0].score, 1),
         score =
           face.quality * (0.75 + 0.25 * gridQuality) +
           (transitions / (n * n)) * 0.1 -
           0.17 * (1 - aspect) -
           drift -
-          0.4 * (1 - coverage);
+          penalty * (1 - coverage);
       grids.push({ score, corners, gridQuality });
     }
   grids.sort((a, b) => b.score - a.score);
@@ -493,7 +553,7 @@ function detectGrid(
     selected: Face[] = [];
   for (const { corners, score, gridQuality } of grids.slice(0, 4)) {
     if (score < grids[0].score - 0.045) break;
-    const group = neighbourhood(n, frame.width, colours, corners, box);
+    const group = neighbourhood(n, frame.width, colours, corners, box, close);
     const support = group
       .slice(1)
       .reduce((sum, f) => sum + Math.min(0.4, f.cells.filter((c) => c >= 0).length / (n * n)), 0);

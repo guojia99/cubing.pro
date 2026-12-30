@@ -49,3 +49,13 @@ test("the share grid keeps the player at the center, with eight real metrics and
   story.p.attempts = 0;
   assert.equal(gridStats(story)[7]?.value, "—");
 });
+
+test("only the eighth share tile switches from success rate to podiums", () => {
+  const story = fixture();
+  story.p.podiums = 0;
+  const expected = gridStats(story);
+  assert.deepEqual(expected[7], { key: "rate", name: "复原成功率", value: "81.3%" });
+  story.p.podiums = 1;
+  expected[7] = { key: "podiums", name: "登上领奖台", value: "1" };
+  assert.deepEqual(gridStats(story), expected);
+});

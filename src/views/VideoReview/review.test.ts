@@ -366,6 +366,69 @@ function sequence(n: number) {
   ];
 }
 
+const closeCells = [1, 0, 3, 5, 1, 5, 4, 2, 4];
+function closeGrid(mask: (k: number, u: number, v: number) => number[] | undefined) {
+  const width = 320,
+    height = 320,
+    data = new Uint8ClampedArray(width * height * 4);
+  const pitch = 72;
+  for (let y = 0; y < 3 * pitch; y++)
+    for (let x = 0; x < 3 * pitch; x++) {
+      const k = 3 * Math.floor(y / pitch) + Math.floor(x / pitch);
+      const u = x % pitch,
+        v = y % pitch;
+      const pixel = ((y + 32) * width + x + 32) * 4;
+      const colour = closeCells[k] === 1 ? [218, 205, 179] : syntheticPalette[closeCells[k]];
+      if (u && v) data.set(mask(k, u, v) ?? colour, pixel);
+    }
+  return { width, height, data };
+}
+
+test("a 3x3 close-up recovers the full grid, not a small grid inside one red sticker", () => {
+  const input = closeGrid((k, u, v) => {
+    if (k === 3 || k === 4) return [145, 113, 109];
+    if (k === 1 && (u === 24 || u === 48 || v === 24 || v === 48)) return [42, 21, 21];
+  });
+  const measured = detect(input, 3, 0);
+  assert.equal(measured.faces.length, 1);
+  assert.deepEqual(measured.faces[0].cells, [1, 0, 3, -1, -1, 5, 4, 2, 4]);
+  const initial = prepareCube(3, base);
+  assert.equal(calibrate(3, facelets(initial), measured.faces), orientations(3)[4]);
+  const second = detect(input, 3, 0.1, measured);
+  assert.deepEqual(resumeMoves(initial, [measured, second], windowRange, 0), []);
+  input.data.fill(0);
+  assert.deepEqual(detect(input, 3, 0.15, measured).faces, []);
+});
+
+test("tighter close-up sampling can recover clipped stickers but cannot replace an observed colour", () => {
+  const shot = (conflict: boolean) =>
+    closeGrid((k, u, v) => {
+      if ((k === 3 || k === 8) && Math.abs(u - 36) > 14) return [145, 113, 109];
+      // Red specks cover the inner sampling points of an otherwise yellow sticker.
+      const inner = (x: number) => [25, 36, 47].some((p) => Math.abs(x - p) <= 3);
+      if (conflict && k === 6 && inner(u) && inner(v)) return syntheticPalette[0];
+    });
+  const clear = detect(shot(false), 3, 0).faces[0];
+  assert.deepEqual(clear.cells, closeCells);
+  const noisy = detect(shot(true), 3, 0).faces[0];
+  assert.deepEqual(noisy.corners, clear.corners);
+  assert.deepEqual(noisy.cells, [-1, 0, 3, -1, -1, 5, 4, 2, -1]);
+});
+
+test("stationary three-face views and rigid regrips never add a layer turn on orders 2 to 7", () => {
+  for (let n = 2; n <= 7; n++) {
+    const initial = prepareCube(n, base);
+    const frames = orientations(n).map((_, i) => sample(n, i / 24, base, i));
+    for (const frame of frames) frame.faces[0].gridQuality = 1;
+    const range = { ...windowRange, end: 1 };
+    assert.deepEqual(resumeMoves(initial, frames, range, 0), []);
+    const result = recognize(n, base, frames, range, passingRate);
+    assert.equal(result.failure, "unfinished");
+    assert.equal(result.visual?.resolvedTurns, 0);
+    assert.deepEqual(result.moves, []);
+  }
+});
+
 test("calibrate one shared orientation across three faces, including masked cells and inspection regrips", () => {
   const cube = prepareCube(5, scramble);
   const state = facelets(cube);
