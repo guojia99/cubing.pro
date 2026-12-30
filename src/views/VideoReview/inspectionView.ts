@@ -13,9 +13,9 @@ type Key = { time: number; view: Quaternion };
 
 // Keep the same view if WebGL is unavailable or its context is lost.
 export function cameraAxes(view: Quaternion): ViewAxes {
-  const matrix = new Matrix4().makeRotationFromQuaternion(view);
-  const row = (i: number) => new Vector3().setFromMatrixRow(matrix, i).toArray();
-  return [row(0), row(1), row(2)];
+  const inverse = new Matrix4().makeRotationFromQuaternion(view).transpose();
+  const axis = (i: number) => new Vector3().setFromMatrixColumn(inverse, i).toArray();
+  return [axis(0), axis(1), axis(2)];
 }
 
 // The anchor's columns and rows project two perpendicular cube axes. A

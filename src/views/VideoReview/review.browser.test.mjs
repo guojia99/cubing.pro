@@ -549,6 +549,33 @@ try {
     buffer: Buffer.from(JSON.stringify(project)),
   });
   await stats.getByText("全程 TPS").waitFor();
+  // Compare the composited model only, not video pixels, text or the timer.
+  // The normal overlay must animate between states and be seek-independent.
+  const animation = await preview.evaluate(async (canvas) => {
+    const video = document.querySelector("video");
+    const ctx = canvas.getContext("2d"), draw = ctx.drawImage;
+    let model;
+    ctx.drawImage = function (source, ...args) {
+      if (source instanceof HTMLCanvasElement && source.width === 512 && source.height === 512) model = source;
+      return draw.call(this, source, ...args);
+    };
+    try {
+      const poses = [];
+      for (const time of [1.35, 1.39, 1.43, 1.47, 1.5, 1.43]) {
+        model = undefined;
+        await new Promise((resolve) => {
+          video.addEventListener("seeked", () => requestAnimationFrame(resolve), { once: true });
+          video.currentTime = time;
+        });
+        if (!model) throw Error("No 3D cube in overlay");
+        poses.push(model.toDataURL());
+      }
+      return { distinct: new Set(poses).size, sameOnRewind: poses[2] === poses[5] };
+    } finally {
+      delete ctx.drawImage;
+    }
+  });
+  assert.deepEqual(animation, { distinct: 5, sameOnRewind: true });
   await button("识别校正").click();
   const intervalOnly = page.getByLabel("仅分析选定片段");
   await intervalOnly.check();

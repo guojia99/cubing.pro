@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Vector3 } from "three/src/math/Vector3.js";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { reviewFormats } from "./measurements";
 import { prepareCube } from "../Wca/Summary/cube";
+import { camera, turnAt } from "../Wca/Summary/puzzle3d";
 import {
   gridTracker,
   detect,
@@ -27,6 +29,7 @@ import {
   nearest,
 } from "./recognition";
 import { alignedFaces, calibrate, orientations, unfolded } from "./pose";
+import { cameraAxes, inspectionView } from "./inspectionView";
 import { corroborateTurn, corroborateTurns } from "./turnEvidence";
 import { fingerStrokes, handDirection, handMotion, markOcclusion, strokeDirection } from "./motion";
 import { fingerDistance, handDetector, handTracker } from "./hands";
@@ -61,7 +64,7 @@ import { activity, motionBounds, placement, videoPickup } from "./solveMotion";
 import { uprightGrid } from "./uprightGrid";
 import { alignReference, compareReference, stateRecord } from "./reference";
 import { atTime, framing, panelPosition, scanFrame, srt, type Scene } from "./overlay";
-import { prepareReplay, replayLayout, replayStep, scramblePages } from "./replay";
+import { cubeProgress, prepareReplay, replayLayout, replayStep, scramblePages } from "./replay";
 import { analyzeSolve, longGaps, phaseAt, selectSteps, share, statisticsCsv } from "./statistics";
 import { adjacentFrame, averageFps, checkFrameRate, frameIndex, minimumFps, type RateCheck } from "./frameRate";
 
@@ -350,6 +353,41 @@ function inspectionViews(n: number, alg: string, single = true) {
     return [still, { ...still, time: still.time + 0.03 }];
   }).flat();
 }
+
+test("the inspection cube follows supported rigid poses without warping, spinning through gaps or mutating evidence", () => {
+  const range = { inspection: 0, start: 1, end: 2 };
+  for (const n of [3, 5]) {
+    const model = prepareCube(n, base);
+    const frame = (time: number, pose: number) => {
+      const s = sample(n, time, base, pose);
+      s.faces.length = 2;
+      s.faces[0].corners = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 100 }, { x: 0, y: 100 }];
+      s.faces[1].corners = [{ x: 80, y: 100 }, { x: 80, y: 0 }, { x: 140, y: 0 }, { x: 140, y: 100 }];
+      return s;
+    };
+    const frames = [frame(0.1, 0), frame(0.14, 0), frame(0.4, 9), frame(0.84, 1), frame(0.88, 1)];
+    const original = structuredClone(frames);
+    const view = inspectionView(model, frames, range)!;
+    const first = view(0.1), last = view(0.88);
+    const { normal, down } = orientations(n)[0];
+    const projected = new Vector3(...normal).applyQuaternion(first);
+    assert.ok(projected.distanceTo(new Vector3(-0.6, 0, 0.8)) < 1e-6);
+    // The software 3D fallback sees the same face and screen up direction.
+    const fallback = camera(n, 0, "right", cameraAxes(first));
+    assert.ok(fallback.visible(normal) && fallback.project(normal)[0] < 0 && fallback.project(down)[1] > 0);
+    assert.ok(first.angleTo(view(0.4)) < 1e-6); // no support for the outlier
+    assert.ok(Math.abs(first.angleTo(last) - Math.PI / 2) < 1e-6);
+    const halfway = view(0.69);
+    assert.ok(Math.abs(first.angleTo(halfway) - Math.PI / 4) < 1e-6);
+    assert.ok(Math.abs(last.angleTo(halfway) - Math.PI / 4) < 1e-6);
+    assert.ok(last.angleTo(view(1)) < 1e-6);
+    assert.ok(halfway.equals(view(0.69)));
+    assert.deepEqual(frames, original);
+    assert.equal(inspectionView(model, frames.slice(0, 1), range), undefined);
+    assert.equal(inspectionView(model, inspectionViews(n, base), range), undefined);
+    assert.equal(inspectionView(prepareCube(n, "U"), frames, range), undefined);
+  }
+});
 
 test("reconstruct a unique pre-solve state from separate faces and multi-face views, without any candidates", () => {
   for (let n = 2; n <= 7; n++) {
@@ -2001,6 +2039,33 @@ test("3D replay seeks from the scrambled pose through a turn to solved without c
   assert.ok(Math.abs(halfway.progress - 0.5 / 3) < 1e-8);
   assert.deepEqual(step(2), { active: 1, count: 1, progress: 0 });
   assert.deepEqual(step(1.93), halfway);
+});
+
+test("the overlay and replay animate the same setup, regrip, quick turns and half turn in source time", () => {
+  const scene = replayScene("D' z2", [
+    { time: 0.5, move: "y" },
+    { time: 1.04, move: "U" },
+    { time: 1.12, move: "R" },
+    { time: 2, move: "F2" },
+  ]);
+  const replay = prepareReplay(scene, "D'", "auto", "z2")!;
+  const at = (t: number) => {
+    const moment = atTime(scene, t);
+    const progress = cubeProgress(replay.model, scene.moves.length, moment);
+    assert.equal(progress, replayStep(replay, moment).progress);
+    return turnAt(progress, replay.model.turns.length);
+  };
+  assert.equal(at(0).index, 2); // scramble and starting grip already applied
+  assert.equal(at(0.99).fraction, 0); // the first layer cannot turn in inspection
+  for (const [index, t] of [0.38, 1.02, 1.08, 1.9].entries()) {
+    const half = at(t);
+    assert.equal(half.index, index + 2);
+    assert.ok(Math.abs(half.fraction - 0.5) < 1e-6);
+  }
+  assert.ok(at(1.85).fraction > 0 && at(1.85).fraction < 0.25);
+  assert.ok(at(1.95).fraction > 0.75 && at(1.95).fraction < 1);
+  assert.equal(at(2).index, 6);
+  assert.equal(at(1.02).index, 3);
 });
 
 test("the title keeps the original scramble separate from the initial pose and filmed inspection rotations", () => {
