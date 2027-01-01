@@ -1,6 +1,9 @@
+import { Quaternion } from "three/src/math/Quaternion.js";
 import { prepareCube } from "../Wca/Summary/cube";
 import { normalizeTurns } from "../Wca/Summary/specialPuzzles";
 import { absoluteTurn } from "./actionCheck";
+import { snapGrips, trackViews } from "./heldView";
+import { rotationOf, type ViewKey } from "./inspectionView";
 import { gripContact } from "./hands";
 import { calibrate, facelets, orientations, usable, type Pose } from "./pose";
 import { verifySolution, type Range, type TimedMove } from "./recognition";
@@ -61,7 +64,7 @@ function centresOf(algorithm: string) {
   const state = facelets(prepareCube(3, algorithm));
   return Array.from({ length: 6 }, (_, i) => state[9 * i + 4]);
 }
-type Grip = { colours: number[]; turns: string[]; pose: Pose };
+type Grip = { colours: number[]; turns: string[]; pose: Pose; rotation: Quaternion; map: number[] };
 function rotationGroup() {
   const singles = ["x", "y", "z"]
     .flatMap((axis) => [axis, axis + "'", axis + "2"])
@@ -70,7 +73,12 @@ function rotationGroup() {
   function add(colours: number[], turns: string[]) {
     if (group.some((g) => g.colours[U] === colours[U] && g.colours[F] === colours[F])) return;
     const pose = orientations(3).find((p) => colours[side(3, p, 0)] === F && colours[side(3, p, 1)] === U)!;
-    group.push({ colours, turns, pose });
+    const cube = prepareCube(3, turns.join(" "));
+    const byPosition = new Map(cube.states.at(-1)!.map((t, i) => [t.center.join(), i]));
+    const map = cube.states[0].map((t) => byPosition.get(t.center.join())!);
+    const rotation = new Quaternion();
+    for (const turn of cube.turns) rotation.premultiply(rotationOf(turn));
+    group.push({ colours, turns, pose, rotation, map });
   }
   add(centresOf(""), []);
   for (const g of group)
@@ -94,7 +102,7 @@ export function readGrip(faces: Face[]) {
   return group.find((g) => reads.every((f) => g.colours[side(3, view, (f.edge ?? -1) + 1)] === f.cells[4]));
 }
 
-export type Hold = { first: number; last: number; grip: Grip; count: number; hands: number };
+export type Hold = { first: number; last: number; grip: Grip; count: number; hands: number; visible?: number[] };
 type Reading = { time: number; hand: number; grip?: Grip; single?: Grip[]; frontal?: number };
 const changeGap = 0.45;
 
@@ -121,7 +129,7 @@ export function stableHolds(samples: Observation[], from: number, to: number) {
   );
 }
 
-function stableRuns(readings: Reading[]) {
+function stableRuns(readings: Reading[], minDuration = 0.05) {
   const runs: Hold[] = [];
   for (const { time, grip, hand } of readings) {
     if (!grip) continue;
@@ -134,7 +142,7 @@ function stableRuns(readings: Reading[]) {
   }
   const holds: Hold[] = [];
   for (const run of runs) {
-    if (run.count < 3 || run.last - run.first < 0.05 - 1e-6) continue;
+    if (run.count < 3 || run.last - run.first < minDuration - 1e-6) continue;
     const prev = holds.at(-1);
     if (prev && prev.grip === run.grip && run.first - prev.last <= 2 * changeGap) {
       prev.last = run.last;
@@ -214,14 +222,21 @@ export function verifiedHolds(samples: Observation[], scramble: string, moves: T
   return stableRuns(readings);
 }
 
-export function gripChanges(holds: Hold[]) {
+export function gripChanges(holds: Hold[], keys: ViewKey[] = []) {
   const rotations: TimedMove[] = [];
   for (let i = 1; i < holds.length; i++) {
     const a = holds[i - 1],
       b = holds[i];
     const change = between(a.grip.colours, b.grip.colours);
     // Two different axes cannot be ordered from just the endpoints.
-    if (b.first - a.last > changeGap || change?.turns.length !== 1) continue;
+    if (change?.turns.length !== 1) continue;
+    // A moving wrist may stay between two snap regions. Only bridge this
+    // when the continuous track itself has no long break in observations.
+    if (b.first - a.last > changeGap) {
+      if (b.first - a.last > 2 * changeGap) continue;
+      const times = [a.last, ...keys.filter((k) => a.last < k.time && k.time < b.first).map((k) => k.time), b.first];
+      if (times.some((t, j) => j > 0 && t - times[j - 1] > changeGap)) continue;
+    }
     rotations.push({ time: (a.last + b.first) / 2, move: change.turns[0] });
   }
   return rotations;
@@ -258,23 +273,24 @@ export function actionTurns(n: number, action: VideoAction) {
   return handTurns(n, action.candidates, view);
 }
 
-// Only re-express a verified outer-layer 3x3 sequence. The initial attitude
-// is part of the model setup, NOT a turn that the player was seen making.
-export function heldReplay(scramble: string, moves: TimedMove[], holds: Hold[], range: Range) {
-  if (
-    !moves.length ||
-    !holds.length ||
-    !holds.some((h) => h.hands >= 2) ||
-    holds[0].first > moves[0].time + 0.12 ||
-    holds[0].first < range.inspection ||
-    holds.at(-1)!.last < moves.at(-1)!.time - changeGap ||
-    moves.some((m) => !/^[RUFLDB]2?'?$/.test(m.move))
-  )
-    return;
-  const rotations = gripChanges(holds);
-  if (rotations.length !== holds.length - 1) return;
+// Never infer a regrip by solving: the fixed-frame solution has to exist
+// first. Keep its complete path to check the change of basis at every step.
+function verifiedPath(scramble: string, moves: TimedMove[]) {
+  if (!moves.length || moves.some((m) => !/^(?:[RUFLDB]|2[RUF])2?'?$/.test(m.move))) return;
   const initial = normalizeTurns(scramble);
-  const colours = centresOf(initial);
+  const model = prepareCube(3, [initial, ...moves.map((m) => m.move)].join(" "));
+  if (!verifySolution(model, moves)) return;
+  const offset = model.turns.length - moves.length;
+  const states = Array.from({ length: moves.length + 1 }, (_, i) => facelets(model, offset + i));
+  return { initial, states, colours: centresOf(initial) };
+}
+type Path = NonNullable<ReturnType<typeof verifiedPath>>;
+
+// The initial attitude belongs in setup, NOT in the timed move list. An
+// inner slice changes visible centres, but never rotates our coordinate axes.
+function remap(path: Path, moves: TimedMove[], holds: Hold[], rotations: TimedMove[]) {
+  if (!holds.length || rotations.length !== holds.length - 1) return;
+  const { initial, states, colours } = path;
   const views = holds.map((h) => between(colours, h.grip.colours));
   const setup = views[0]?.turns.join(" ");
   if (setup == null || [initial, setup].join(" ").trim().split(/\s+/).length + moves.length + rotations.length > 1500)
@@ -285,23 +301,120 @@ export function heldReplay(scramble: string, moves: TimedMove[], holds: Hold[], 
     while (i < rotations.length && rotations[i].time < time) result.push(rotations[i++]);
     if (rotations[i]?.time === time) return;
     const pose = views[i]?.pose;
-    const mapped = pose && absoluteTurn(3, move, pose);
+    const mapped = pose && absoluteTurn(3, move.replace(/2'$/, "2"), pose);
     if (!mapped) return;
     result.push({ time, move: mapped.move });
   }
   result.push(...rotations.slice(i));
   const replay = prepareCube(3, [initial, setup, ...result.map((m) => m.move)].join(" "));
+  const offset = replay.turns.length - result.length;
+  let step = 0,
+    grip = 0;
+  for (let j = 0; j <= result.length; j++) {
+    if (j && replay.turns[offset + j - 1].width === replay.size) grip++;
+    else if (j) step++;
+    const state = facelets(replay, offset + j);
+    if (!views[grip]?.map.every((src, dest) => states[step][src] === state[dest])) return;
+  }
   if (!verifySolution(replay, result)) return;
   return { setup, moves: result, rotations };
 }
 
-export function reviewHolding(samples: Observation[], scramble: string, moves: TimedMove[], range: Range) {
-  if (moves.length && samples.some((s) => s.hands?.length)) {
-    const holds = verifiedHolds(samples, scramble, moves, range);
-    const replay = heldReplay(scramble, moves, holds, range);
-    if (replay) return { holds, replay, rotations: replay.rotations };
-  }
-  const holds = stableHolds(samples, range.inspection, range.end);
-  return { holds, rotations: gripChanges(holds), replay: undefined };
+function strictReplay(path: Path, moves: TimedMove[], holds: Hold[], range: Range) {
+  if (
+    !holds.some((h) => h.hands >= 2) ||
+    holds[0].first > moves[0].time + 0.12 ||
+    holds[0].first < range.inspection ||
+    holds.at(-1)!.last < moves.at(-1)!.time - changeGap
+  )
+    return;
+  return remap(path, moves, holds, gripChanges(holds));
 }
-export type Holding = ReturnType<typeof reviewHolding>;
+
+export function heldReplay(scramble: string, moves: TimedMove[], holds: Hold[], range: Range) {
+  const path = verifiedPath(scramble, moves);
+  return path && strictReplay(path, moves, holds, range);
+}
+
+function trackedHolds(samples: Observation[], keys: ViewKey[], path: Path, moves: TimedMove[], range: Range) {
+  const from = range.execution ?? range.start,
+    to = moves.at(-1)!.time;
+  const snapped = snapGrips(
+    keys,
+    group.map((g) => g.rotation),
+    from,
+    to,
+  );
+  const frames = new Map(samples.map((s) => [s.time, s]));
+  const grips = group.map(({ colours }) =>
+    group.find((g) => g.colours.every((c, k) => path.colours[colours[k]] === c)),
+  );
+  const readings: Reading[] = [];
+  for (const { time, index } of snapped) {
+    if (time < from - 1.2 || time > to + 0.12) continue;
+    const s = frames.get(time)!;
+    const hand = handAtGrid(s.faces, s.hands) || handAtGrid(s.projection?.faces ?? [], s.hands);
+    readings.push({ time, grip: grips[index], hand });
+  }
+  // Inspection is rendered from the continuous trajectory. Only the grip
+  // at pickup and changes during execution belong in the solve notation.
+  const holds: Hold[] = [];
+  for (const h of stableRuns(readings, 0.09)) {
+    if (h.last < from - 0.15 || h.first > to) continue;
+    // A brief tilt over a snap boundary and back is still visible in Q(t).
+    // Don't report two cancelling regrips unless a layer used that basis.
+    const prior = holds.at(-2);
+    if (
+      prior?.grip === h.grip &&
+      h.first - prior.last <= changeGap &&
+      !moves.some((m) => m.time > prior.last && m.time < h.first)
+    ) {
+      holds.pop();
+      prior.last = h.last;
+      prior.count += h.count;
+      prior.hands += h.hands;
+    } else holds.push(h);
+  }
+  if (!holds.some((h) => h.hands >= 2) || holds[0].first > moves[0].time + 0.7 || holds.at(-1)!.last < to - changeGap)
+    return;
+  const rotations = gripChanges(holds, keys);
+  if (rotations.length !== holds.length - 1) return;
+  // With frame-quantised timestamps a midpoint can land exactly on a
+  // layer's completion. Keep it inside the two observed endpoints.
+  for (const [i, r] of rotations.entries()) {
+    if (moves.some((m) => Math.abs(m.time - r.time) < 1e-6)) r.time = (r.time + holds[i + 1].first) / 2;
+  }
+  const replay = remap(path, moves, holds, rotations);
+  if (replay) return { holds, rotations, replay };
+}
+
+export type Holding = {
+  holds: Hold[];
+  rotations: TimedMove[];
+  replay?: ReturnType<typeof heldReplay>;
+  keys?: ViewKey[];
+};
+
+export function reviewHolding(samples: Observation[], scramble: string, moves: TimedMove[], range: Range): Holding {
+  const path = verifiedPath(scramble, moves);
+  const keys = path && trackViews(samples, path.states, moves, range);
+  if (path && samples.some((s) => s.hands?.length)) {
+    const tracked =
+      keys?.length && samples.some((s) => s.projection || s.hypotheses?.length)
+        ? trackedHolds(samples, keys, path, moves, range)
+        : undefined;
+    const holds = tracked?.holds ?? verifiedHolds(samples, scramble, moves, range);
+    const replay = tracked?.replay ?? strictReplay(path, moves, holds, range);
+    if (replay) {
+      for (const h of holds) {
+        const step = moves.filter((m) => m.time <= h.first).length;
+        const view = between(path.colours, h.grip.colours)!;
+        h.visible = view.colours.map((i) => path.states[step][9 * i + 4]);
+      }
+      return { holds, replay, rotations: replay.rotations, keys };
+    }
+  }
+  // A missing or ambiguous change of grip must not erase reliable poses.
+  const holds = stableHolds(samples, range.inspection, range.end);
+  return { holds, rotations: gripChanges(holds), keys };
+}

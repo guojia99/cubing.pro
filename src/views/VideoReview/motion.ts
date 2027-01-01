@@ -1,7 +1,7 @@
 import { rotates, type Cube } from "../Wca/Summary/cube";
 import { dot, type Vec } from "../Wca/Summary/puzzle3d";
 import type { Pose } from "./pose";
-import type { Observation, Pixels, Point } from "./vision";
+import type { Face, Observation, Pixels, Point } from "./vision";
 import { cellPosition } from "./highOrderGrid";
 import { fingerDistance, fingertips, type Hand } from "./hands";
 
@@ -107,28 +107,37 @@ function fingerAt(hands: Hand[], x: number, y: number) {
   return second - closest > 0.025 ? finger : undefined;
 }
 
+export function stickerPoint(face: Face, n: number, cell: number, du = 0, dv = 0) {
+  const p = gridPoint(face.corners, n, cell, du, dv, face.rim);
+  const site = face.sites?.[cell];
+  if (!site) return p;
+  if (!du && !dv) return site;
+  const center = gridPoint(face.corners, n, cell, 0, 0, face.rim);
+  return { x: site.x + p.x - center.x, y: site.y + p.y - center.y };
+}
+
 // A finger behind the cube can project onto its front face. Require local
 // foreground pixels as well, and never erase a saturated sticker reading.
 export function markOcclusion(frame: Pixels, sample: Observation, n: number) {
   const hands = sample.hands;
   if (!hands?.length) return;
-  for (const group of [sample.faces, ...(sample.alternates ?? [])]) {
-    for (const face of group) {
-      for (const [cell, colour] of face.cells.entries()) {
-        if (colour >= 0 && colour !== 1) continue;
-        const center = gridPoint(face.corners, n, cell, 0, 0, face.rim);
-        if (!fingerAt(hands, center.x, center.y)) continue;
-        let support = 0;
-        for (const [du, dv] of probes) {
-          const { x, y } = gridPoint(face.corners, n, cell, du, dv, face.rim);
-          if (skin(frame, Math.round(x), Math.round(y))) support++;
-        }
-        if (support < (colour === 1 ? 5 : 3)) continue;
-        (face.occluded ??= []).push(cell);
-        if (colour === 1) {
-          face.cells[cell] = -1;
-          face.quality = Math.max(0, face.quality - 1 / (n * n));
-        }
+  const groups = [sample.faces, ...(sample.alternates ?? []), sample.projection?.faces ?? [],
+    ...(sample.hypotheses ?? []).map((p) => p.faces)];
+  for (const face of new Set(groups.flat())) {
+    for (const [cell, colour] of face.cells.entries()) {
+      if (colour >= 0 && colour !== 1) continue;
+      const center = stickerPoint(face, n, cell);
+      if (!fingerAt(hands, center.x, center.y)) continue;
+      let support = 0;
+      for (const [du, dv] of probes) {
+        const { x, y } = stickerPoint(face, n, cell, du, dv);
+        if (skin(frame, Math.round(x), Math.round(y))) support++;
+      }
+      if (support < (colour === 1 ? 5 : 3)) continue;
+      (face.occluded ??= []).push(cell);
+      if (colour === 1) {
+        face.cells[cell] = -1;
+        face.quality = Math.max(0, face.quality - 1 / (n * n));
       }
     }
   }
@@ -170,7 +179,7 @@ export function handMotion(a: Pixels, before: Observation, b: Pixels, after: Obs
           ];
     for (let cell = 0; cell < n * n; cell++) {
       if (face.cells[cell] >= 0) continue;
-      const center = gridPoint(face.corners, n, cell, 0, 0, face.rim);
+      const center = stickerPoint(face, n, cell);
       for (const [du, dv] of probes) {
         const point = du || dv ? gridPoint(face.corners, n, cell, du, dv, face.rim) : center;
         if (point !== center && Math.hypot(point.x - center.x, point.y - center.y) < 2) continue;
@@ -213,6 +222,28 @@ export function handDirection(sample: Observation, pose: Pose, cube: Cube, turn:
   return projectedDirection(sample, pose, cube, turn, 2);
 }
 
+// Express a tracked fingertip in the first palm's axes and pixel scale.
+export function palmFrame(hand: Hand) {
+  const wrist = hand.points[0],
+    palm = hand.points[9];
+  const u = palm.x - wrist.x,
+    v = palm.y - wrist.y;
+  if (Math.hypot(u, v) < hand.span * 0.45) return;
+  return function relative(h: Hand, tip: number) {
+    const p = h.points[tip],
+      root = h.points[9];
+    const x = p.x - root.x,
+      y = p.y - root.y;
+    const r = root.x - h.points[0].x,
+      s = root.y - h.points[0].y,
+      norm = r * r + s * s;
+    if (norm < (0.45 * h.span) ** 2) return;
+    const along = (r * x + s * y) / norm,
+      across = (r * y - s * x) / norm;
+    return { x: u * along - v * across, y: v * along + u * across };
+  };
+}
+
 // One uninterrupted finger can also provide a weak vote when both halves
 // of a stroke agree after removing palm translation, rotation and zoom.
 export function fingerStrokes(a: Observation, mid: Observation, b: Observation, n = 3): Contact[] {
@@ -223,24 +254,8 @@ export function fingerStrokes(a: Observation, mid: Observation, b: Observation, 
     const m = mid.hands?.find((h) => h.id === hand.id),
       end = b.hands?.find((h) => h.id === hand.id);
     if (!m || !end) continue;
-    const wrist = hand.points[0],
-      palm = hand.points[9];
-    const u = palm.x - wrist.x,
-      v = palm.y - wrist.y;
-    if (Math.hypot(u, v) < hand.span * 0.45) continue;
-    function relative(h: Hand, tip: number) {
-      const p = h.points[tip],
-        root = h.points[9];
-      const x = p.x - root.x,
-        y = p.y - root.y;
-      const r = root.x - h.points[0].x,
-        s = root.y - h.points[0].y,
-        norm = r * r + s * s;
-      if (norm < (0.45 * h.span) ** 2) return;
-      const along = (r * x + s * y) / norm,
-        across = (r * y - s * x) / norm;
-      return { x: u * along - v * across, y: v * along + u * across };
-    }
+    const relative = palmFrame(hand);
+    if (!relative) continue;
     for (const tip of fingertips) {
       const p = relative(hand, tip),
         q = relative(m, tip),

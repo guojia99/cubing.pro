@@ -49,7 +49,7 @@ export function validGrids(n: number, faces: Face[]) {
   if (!faces.length || faces[0].edge != null || faces.length > 3) return false;
   const edges = new Set<number>();
   for (const [i, f] of faces.entries()) {
-    if (f.cells.length !== n * n) return false;
+    if (f.cells.length !== n * n || f.cells.some((c) => !Number.isInteger(c) || c < -1 || c > 5)) return false;
     if (i) {
       if (f.edge == null || !(f.edge >= 0 && f.edge < 4) || !Number.isInteger(f.edge) || edges.has(f.edge % 2))
         return false;

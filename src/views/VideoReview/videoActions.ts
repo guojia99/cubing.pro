@@ -15,6 +15,7 @@ export type VideoAction = {
   basis?: Observation;
   evidence: "flow" | "stickers" | "both" | "alignment" | "motion" | "gesture";
   cross?: CrossCheck;
+  stroke?: Observation["stroke"];
   alignedWindow?: boolean;
   finger?: { hand: number; tip: number };
   before: Observation;
@@ -56,7 +57,18 @@ export function videoActions(n: number, samples: Observation[], alignment?: numb
     const a = samples[i],
       b = samples[i + 1],
       dt = b.time - a.time;
-    if (dt <= 0 || dt > 0.09 || !a.faces.length) continue;
+    if (dt <= 0 || dt > 0.09) continue;
+    if (a.stroke && a.contactTime === b.time && dt <= 0.05) {
+      const { hand, tip, strength } = a.stroke;
+      peaks.push({
+        score: Math.min(0.12, strength),
+        action: {
+          before: a, after: b, start: a.time, end: b.time, time: (a.time + b.time) / 2,
+          candidates: [], finger: { hand, tip }, stroke: a.stroke, evidence: "motion",
+        },
+      });
+    }
+    if (!a.faces.length) continue;
     const flow = a.contactTime === b.time ? a.flow : undefined;
     const finger = contact(a, b);
     const direct = transitions(n, a, b);
@@ -146,10 +158,14 @@ export function videoActions(n: number, samples: Observation[], alignment?: numb
         before,
         after,
       };
-      if (observed?.finger && observed.time >= start) action.finger = observed.finger;
+      if (observed?.finger && observed.time >= start && !observed.stroke) action.finger = observed.finger;
       if (observed?.cross && (!turns.length || (observed.cross.stickers && turns.includes(observed.cross.move)))) {
         Object.assign(action, observed, { start, end, time: start, alignedWindow: true });
       } else if (observed && !turns.length) {
+        if (observed.stroke) {
+          action.stroke = observed.stroke;
+          action.finger = observed.finger;
+        }
         action.candidates = observed.candidates;
         action.basis = observed.basis ?? observed.before;
         action.evidence = observed.evidence;

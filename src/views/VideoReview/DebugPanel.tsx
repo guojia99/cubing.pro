@@ -8,7 +8,7 @@ import {
   LuScrollText,
   LuTriangleAlert,
 } from "react-icons/lu";
-import { previewSample, type AnalysisLog, type RunCode } from "./diagnostics";
+import { previewGrids, previewSample, type AnalysisLog, type RunCode } from "./diagnostics";
 import { frameIndex } from "./frameRate";
 import { isRotation, turnCount } from "./project";
 import { download, type Scan } from "./media";
@@ -31,7 +31,6 @@ type Props = LogProps & {
   time: number;
   times: number[];
   progress: number | null;
-  selecting: boolean;
   skeleton: boolean;
   tracks: boolean;
   guide: boolean;
@@ -63,13 +62,6 @@ function logRows({ log, tr, percent, failureText }: LogProps) {
     complete: tr("扫描完成", "Scan complete"),
     cancelled: tr("扫描已停止", "Scan stopped"),
     "scan-error": tr("读取画面失败", "Frame analysis failed"),
-    "model-rejected": tr("手部模型文件无效", "Invalid hand model file"),
-    "camera-rejected": tr("视觉证据校验未通过", "Camera evidence rejected"),
-    "camera-imported": tr("视觉证据已校验", "Camera evidence checked"),
-    "camera-removed": tr("视觉证据已移除", "Camera evidence removed"),
-    "alignment-rejected": tr("对齐证据校验未通过", "Alignment rejected"),
-    "alignment-imported": tr("对齐证据已校验", "Alignment checked"),
-    "alignment-removed": tr("对齐证据已移除", "Alignment removed"),
   };
   const rows: Row[] = log.events.map(({ code, elapsedMs, time, progress, samples }) => ({
     text:
@@ -84,9 +76,6 @@ function logRows({ log, tr, percent, failureText }: LogProps) {
       "hand-lost",
       "cancelled",
       "scan-error",
-      "model-rejected",
-      "camera-rejected",
-      "alignment-rejected",
     ].includes(code),
   }));
   const { review, scan } = log;
@@ -103,8 +92,8 @@ function logRows({ log, tr, percent, failureText }: LogProps) {
   for (const { frames, peakTime, peakCells } of scan?.occlusions ?? [])
     rows.push({
       text: tr(
-        `魔方被遮挡 · ${frames} 帧，最多 ${peakCells} 格`,
-        `Cube obscured · ${frames} frame${frames === 1 ? "" : "s"}, up to ${peakCells} sticker${peakCells === 1 ? "" : "s"}`,
+        `疑似指尖遮挡 · ${frames} 帧，最多 ${peakCells} 格`,
+        `Possible fingertip occlusion · ${frames} frame${frames === 1 ? "" : "s"}, up to ${peakCells} sticker${peakCells === 1 ? "" : "s"}`,
       ),
       attention: true,
       occluded: true,
@@ -226,7 +215,6 @@ export function DebugPanel({
   time,
   times,
   progress,
-  selecting,
   skeleton,
   tracks,
   guide,
@@ -238,6 +226,7 @@ export function DebugPanel({
   const { log, tr, preciseSeconds, seek, percent } = props;
   const [open, setOpen] = useState(false);
   const sample = previewSample(scan, times, time);
+  const { faces } = previewGrids(sample);
   const frame = sample && "aligned" in sample ? (sample as CameraFrame) : undefined;
   const hands = sample?.hands;
   const best = log.scan?.hands?.bestTime;
@@ -245,7 +234,7 @@ export function DebugPanel({
   const steps = log.review?.steps;
   const last = steps?.findLastIndex((step) => step.time <= time + 1e-6) ?? -1;
   const step = steps?.[last];
-  const showFrame = !selecting && scan && (guide || (!!scan.size && (skeleton || tracks)));
+  const showFrame = scan && (guide || (!!scan.size && (skeleton || tracks)));
   return (
     <section className={s.debug} aria-label={tr("画面调试", "Preview diagnostics")}>
       <div className={s.debugTools}>
@@ -277,7 +266,6 @@ export function DebugPanel({
         )}
         {best != null && (
           <button
-            disabled={selecting}
             onClick={() => {
               setSkeleton(true);
               seek(best);
@@ -320,8 +308,8 @@ export function DebugPanel({
               )}
               {!!scan.size && (
                 <span>
-                  {tr("可见面", "Faces")} {sample.faces.length} · {tr("实测色格", "Stickers")}{" "}
-                  {sample.faces.map((f) => f.cells.filter((c) => c >= 0).length).join(" + ") || 0}
+                  {tr("可见面", "Faces")} {faces.length} · {tr("实测色格", "Stickers")}{" "}
+                  {faces.map((f) => f.cells.filter((c, i) => c >= 0 && !f.occluded?.includes(i)).length).join(" + ") || 0}
                 </span>
               )}
               {sample.contacts && (

@@ -1,7 +1,8 @@
 import { prepareCube, type Cube } from "../Wca/Summary/cube";
 import { agrees, calibrate, facelets, orientations, usable, type Pose } from "./pose";
+import { projectedTurns } from "./projectedTurns";
 import { firstLayerTurn } from "./turnStart";
-import { motionBounds, placement } from "./solveMotion";
+import { motionBounds, overheadPickup, placement, videoPickup } from "./solveMotion";
 import { absoluteTurn, corroborateTurn, turnTable, type Turn } from "./turnEvidence";
 export { turnTable } from "./turnEvidence";
 import { handDirection } from "./motion";
@@ -16,13 +17,15 @@ export type { Candidate };
 export type Match = { candidate: Candidate; consistent: boolean; frames: number; bestTime?: number; partial?: boolean; exact?: boolean; confidence?: number };
 type Inspection = Match & { inspection: number; start: number; next?: number };
 export type TimedMove = { time: number; move: string };
-export type Range = { inspection: number; start: number; end: number };
+// start is always the clock start; execution excludes timed memorisation.
+export type Range = { inspection: number; start: number; execution?: number; end: number };
 export const events = ["222", "333", "444", "555", "666", "777", "333oh", "333bf", "444bf", "555bf"];
 export const cubeSize = (event: string) => events.includes(event) ? Number(event[0]) : 0;
 export const scanMode = cubeSize;
 
 const inspectionWindow = (n: number) => (n >= 6 ? 20 : 15);
 export function inspectionEnd(n: number, range: Range) {
+  if (range.execution != null) return range.execution;
   if (range.start > range.inspection) return range.start;
   // Include setting the puzzle down after a long introduction/inspection.
   return Math.min(range.inspection + inspectionWindow(n), range.end);
@@ -216,7 +219,14 @@ export function indexScrambles(n: number, candidates: Candidate[], samples: Obse
   const ids = new Map(candidates.map((c, i) => [c, i]));
   if (matchers.length)
     for (const raw of samples) {
-      const sample = unmasked(raw);
+      let sample = unmasked(raw);
+      const projection = n === 3 && raw.projection;
+      if (projection && projection.score >= 6.5) {
+        const projected = { ...raw, faces: projection.faces };
+        // One vote per source frame. Prefer a rigid, multi-face reading
+        // over a single grid when it agrees with a published candidate.
+        if (evidenceCount(n, projected) >= 11 && matchers.some((m) => m?.(projected))) sample = projected;
+      }
       const known = evidenceCount(n, sample);
       if (known) views.push({ sample, known });
       if (!known && (n < 3 || !usable(n, sample.faces))) continue;
@@ -287,7 +297,7 @@ export function indexScrambles(n: number, candidates: Candidate[], samples: Obse
       // Moving the pickup time must never silently change the suggestion.
       const checked = recommendation(rank(inspection, proposed.start));
       if (checked?.candidate !== candidate || checked.bestTime == null) return fallback;
-      return { range: proposed, time: checked.bestTime, pendingStart: firstTurn == null };
+      return { range: proposed, time: checked.bestTime, pendingStart: firstTurn == null && !videoPickup(clip, n, 0, end - inspection) };
     },
     inspections() {
       // Separate attempts only across a sustained absence of ANY match.
@@ -402,7 +412,11 @@ export function recognize(
   } catch {
     return rate.failure ? blocked : { moves: [], failure: "initial" };
   }
-  const result = track(initial, samples, range);
+  const tracking = range.execution == null ? range : { ...range, start: range.execution };
+  const direct = track(initial, samples, tracking);
+  const projected = n === 3 && direct.failure && !rate.failure && samples.some((s) => s.projection || s.hypotheses?.length)
+    ? projectedTurns(facelets(initial), samples, tracking) : undefined;
+  const result = projected || direct;
   if (!result.failure) {
     const replay = prepareCube(n, [normalizeTurns(scramble), ...result.moves.map((m) => m.move)].join(" "));
     if (!verifySolution(replay, result.moves)) {
@@ -412,7 +426,7 @@ export function recognize(
   }
   // Diagnose the first visual break even on low-rate recordings. Never
   // publish an unverified prefix as a timeline, including on a rate failure.
-  const visual = { failure: result.failure, time: result.time, resolvedTurns: result.moves.length };
+  const visual = { failure: result.failure, time: result.time, resolvedTurns: projected && result.failure ? 0 : result.moves.length };
   if (rate.failure) return { ...blocked, visual };
   return result.failure ? { ...result, moves: [], visual } : result;
 }
@@ -543,8 +557,8 @@ function track(initial: Cube, samples: Observation[], range: Range, resumeFrom?:
     )
       continue;
     if (!usable(n, faces)) continue;
-    if (!previous || time <= start) {
-      if (time > start + 0.05) return fail("initial", start);
+    if (!previous || time <= start || (sample.parked && previous.parked && time - start < maxGap)) {
+      if (!previous && time > start + 0.05) return fail("initial", start);
       const pose = calibrate(n, state, faces);
       if (pose) {
         previousIndex = i;
@@ -630,6 +644,11 @@ export function suggestRange(
 ): Range {
   const clear = samples.filter((s) => usable(n, s.faces));
   const range = { inspection: 0, start: 0, end: duration };
+  const pickup = n >= 4 ? overheadPickup(samples, n, duration) : n === 3 && samples.some((s) => s.projection || s.closeSide) ? videoPickup(samples, n, 0, duration) : undefined;
+  if (pickup) {
+    const end = pickup.end ?? motionBounds(samples, pickup.start, duration, n, pickup.start)?.end ?? duration;
+    return { inspection: 0, start: pickup.start, end };
+  }
   if (!clear.length || !n) return range;
   // Require several near-solid observations in the final run, then a loss of
   // the tracked area. A single grid on the timer or mat must not extend a solve.

@@ -80,10 +80,10 @@ const white = "#f8fafc",
   muted = "#a9bbce",
   mint = "#6ff1d7",
   ink = "#09151e";
-const mono = 'ui-monospace, "SFMono-Regular", Consolas, monospace';
+export const mono = 'ui-monospace, "SFMono-Regular", Consolas, monospace';
 type Context = CanvasRenderingContext2D;
 
-function text(
+export function text(
   c: Context,
   value: string,
   x: number,
@@ -163,7 +163,9 @@ export function paintTitle(c: Context, scene: Scene, renderer: Renderer, page: n
     muted,
     "right",
   );
-  paintCube(c, model, renderer, wide ? 263 : 360, wide ? 350 : 295, wide ? 490 : 455, moves.length / model.turns.length);
+  const progress = moves.length / model.turns.length;
+  const view = scene.modelView?.(scene.range.inspection, progress);
+  paintCube(c, model, renderer, wide ? 263 : 360, wide ? 350 : 295, wide ? 490 : 455, progress, view);
   text(c, label, x, y + 55, 62, 610, white, "left", 800);
   c.fillStyle = mint;
   c.fillRect(x, y + 126, 40, 5);
@@ -179,7 +181,7 @@ export function paintReplay(c: Context, scene: Scene, replay: Replay, moment: Mo
   const { side, rail, model, total } = replay;
   const { elapsed, index, fraction, label } = moment;
   const { active, count, progress } = replayStep(replay, moment);
-  const finished = index === moves.length && complete;
+  const finished = index === moves.length && complete && moment.time >= scene.range.end;
   const vertical = side === "right";
   const w = vertical ? 360 : 720,
     h = vertical ? 720 : 264;
@@ -193,7 +195,8 @@ export function paintReplay(c: Context, scene: Scene, replay: Replay, moment: Mo
     text(c, "CUBING PRO", 28, 43, 19, 180, mint, "left", 800);
     text(c, `${model.size}×${model.size}`, 332, 43, 21, 86, muted, "right");
   }
-  paintCube(c, model, renderer, vertical ? 180 : 132, vertical ? 240 : 132, vertical ? 342 : 253, progress);
+  const view = scene.modelView?.(moment.time, progress);
+  paintCube(c, model, renderer, vertical ? 180 : 132, vertical ? 240 : 132, vertical ? 342 : 253, progress, view);
   c.translate(vertical ? 26 : 269, vertical ? 426 : 0);
   const span = vertical ? 308 : 423;
   const phase = !complete ? tr("录入片段", "Partial") : finished ? tr("已还原", "Solved") : label;

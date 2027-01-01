@@ -1,8 +1,14 @@
+import { liftTracker } from "./liftTrack";
+import { surfaceGrid } from "./surfaceGrid";
+import { stickerTracker } from "./stickerTrack";
+import { projectionTracker, type Camera, type Projection } from "./cubeProjection";
+import { closeTracker } from "./closeTrack";
+import { tintedWhite, whiteAnchor } from "./whiteFace";
 import { uprightGrid } from "./uprightGrid";
 import { contrastMeter, correctCast, frontalGrid, cellPosition, outerWidth } from "./highOrderGrid";
 import type { Contact } from "./motion";
 import { gripContact, type Hand } from "./hands";
-import type { Flow } from "./flow";
+import type { Flow, Stroke } from "./flow";
 // Coordinates are in analysis pixels. Facelets use the same RUFLDB palette as
 // the site's 3D model. -1 means occluded/unreadable, never a seventh colour.
 export type Pixels = Pick<ImageData, "width" | "height" | "data"> & { hsv?: Uint8Array };
@@ -27,11 +33,19 @@ export type Face = {
   edge?: number;
   gridQuality?: number;
   rim?: number;
+  // True per-sticker image sites when the layer is not in a single plane.
+  sites?: Point[];
   occluded?: number[];
 };
 export type Observation = {
   time: number;
   marked?: boolean;
+  surface?: boolean;
+  parked?: boolean;
+  lifted?: boolean;
+  projection?: Projection;
+  hypotheses?: Projection[];
+  closeSide?: number;
   box?: Box;
   faces: Face[];
   // Secondary geometric fits are only for comparing an entered solution.
@@ -39,6 +53,7 @@ export type Observation = {
   // [] = measured, no hand present. undefined = detector unavailable.
   hands?: Hand[];
   flow?: Flow;
+  stroke?: Stroke;
   contacts?: Contact[];
   contactTime?: number;
   activity?: { upper: number; lower: number };
@@ -46,8 +61,7 @@ export type Observation = {
 
 // Keep tinted white separate until the grid scale is known. Neither white
 // label contributes to the saturated component used to find the cube.
-const tintedWhite = -2;
-function colour(r: number, g: number, b: number, warm: boolean) {
+export function colour(r: number, g: number, b: number, warm: boolean) {
   const hi = Math.max(r, g, b),
     lo = Math.min(r, g, b),
     delta = hi - lo;
@@ -113,7 +127,7 @@ function segment(frame: Pixels, recoverShadows = false, warm = false, grip?: Gri
   const patches = components(frame, colours, mask, step, recoverShadows ? 0.19 : 0.28);
   if (fine) patches.push(...components(frame, colours, fine, fineStep, 0.2));
   const box = grip ? gripBox(patches, grip) : patches[0]?.box;
-  return { colours, box };
+  return { colours, box, patches };
 }
 
 type Patch = { box: Box; score: number; seen: number };
@@ -195,6 +209,46 @@ function gripBox(patches: Patch[], { hands, previous }: Grip) {
     }
   }
   return selected;
+}
+
+// A finger can split the visible stickers into separate islands, or join
+// them to a saturated sleeve. Re-measure their extent around the last grip
+// before a tiny island becomes the next frame's scale reference. This mask
+// is only a box proposal: all grid colours are still read from this frame.
+function gripExtent(frame: Pixels, colours: Int8Array, last: Box, hands: Hand[]): Box | undefined {
+  const gripping = hands.filter(hand => gripContact(hand, last));
+  if (!gripping.length) return;
+  const span = Math.min(Math.max(last.w, last.h), 1.32 * Math.max(...gripping.map(hand => hand.span)));
+  const cx = last.x + last.w / 2, cy = last.y + last.h / 2;
+  const radius = Math.ceil(span * 0.78), left = Math.round(cx) - radius, top = Math.round(cy) - radius;
+  const xs = new Uint16Array(radius * 2), ys = new Uint16Array(radius * 2);
+  const { width, height, data } = frame;
+  let count = 0;
+  for (let y = Math.max(0, top); y < Math.min(height, top + ys.length); y++) {
+    for (let x = Math.max(0, left); x < Math.min(width, left + xs.length); x++) {
+      const i = y * width + x, c = colours[i];
+      if (c < 0) continue;
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      // Exclude dark fabric, skin, and desaturated reflections.
+      if (c === 1 ? Math.min(r, g, b) < 190 : Math.max(r, g, b) < (c === 5 ? 175 : 135) || Math.min(r, g, b) > 83) continue;
+      xs[x - left]++;
+      ys[y - top]++;
+      count++;
+    }
+  }
+  if (count < span * span * 0.16) return;
+  function bounds(histogram: Uint16Array) {
+    let lo = 0, hi = histogram.length - 1, a = count * 0.035, b = a;
+    while (a >= histogram[lo]) a -= histogram[lo++];
+    while (b >= histogram[hi]) b -= histogram[hi--];
+    return [lo, hi - lo + 1];
+  }
+  const [x, w] = bounds(xs), [y, h] = bounds(ys);
+  const box = { x: x + left, y: y + top, w, h };
+  if (Math.max(w, h) < 0.74 * span || Math.min(w, h) < 0.48 * span || Math.max(w, h) > 1.35 * span ||
+      Math.hypot(box.x + w / 2 - cx, box.y + h / 2 - cy) > span * 0.45 ||
+      count < w * h * 0.32 || !gripping.some(hand => gripContact(hand, box))) return;
+  return box;
 }
 
 const directions = Array.from({ length: 60 }, (_, i) => ({
@@ -510,8 +564,8 @@ export function detect(
   prior?: Observation,
   scale?: number,
   grip?: Grip,
+  region = segment(frame, n >= 4, n >= 5, grip),
 ): Observation {
-  const region = segment(frame, n >= 4, n >= 5, grip);
   const { box } = region;
   if (n >= 4 && box && correctCast(frame, box, region.colours)) {
     const grid = frontalGrid(frame, n, box);
@@ -598,28 +652,183 @@ function checkGrip(sample: Observation, hands: Hand[]): Observation {
   return sample;
 }
 
+// A second, parked puzzle should not take over a clearly held multicolour grid.
+function lightFace(frame: Pixels, region: ReturnType<typeof segment>, hands?: Hand[]) {
+  const anchor = whiteAnchor(frame, region.colours);
+  if (!anchor) return;
+  const { box, patches } = region;
+  if (box && hands?.length && !hands.some(h => gripContact(h, anchor.box)) &&
+      patches.some(p => p.box === box && p.seen >= 3) && hands.some(h => gripContact(h, box))) return;
+  return anchor;
+}
+
+// On the timer the hands are too far away to localise the puzzle. Keep a
+// bounded strip of colour masks until first contact, then measure the grid
+// backwards. The grip supplies geometry only: never copy its stickers, or
+// select a fit using a scramble. A spare puzzle must not become the anchor.
+export function parkedGrids(n: number, samples: Observation[]) {
+  const pending: { index: number; time: number; colours: Int8Array }[] = [];
+  return (frame: Pixels, colours: Int8Array, sample: Observation, hands?: Hand[], cut = false) => {
+    const { time, box, faces: [face] } = sample;
+    const last = samples.at(-1);
+    if (cut || !last || time <= last.time || time - last.time > 0.065 || (last.activity?.upper ?? 0) >= 0.65)
+      pending.length = 0;
+    if (!box && hands?.length === 2) {
+      pending.push({ index: samples.length, time, colours });
+      while (pending.length > 24 || pending.length * colours.length > 12e6 ||
+             (pending.length && time - pending[0].time > 0.6)) pending.shift();
+      return;
+    }
+    const history = pending.splice(0);
+    if (history.length < 3 || !box || !hands?.some(h => gripContact(h, box)) ||
+        !face || face.quality < 0.85 || !face.gridQuality || face.gridQuality < 0.65 ||
+        new Set(face.cells.filter(c => c >= 0)).size < 4) return;
+    const measured: { index: number; face: Face; box: Box; sides: Face[] }[] = [];
+    let corners = face.corners;
+    for (const { index, colours } of history.reverse()) {
+      // A finger beside a parked puzzle may enter the rectangular search
+      // box before actually covering any of the measured stickers.
+      let best = readFace(n, frame.width, colours, corners, 8, false, face.rim);
+      // The camera can drift a few pixels before the hands reach the cube.
+      for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) {
+        const shifted = corners.map(p => ({ x: p.x + x, y: p.y + y }));
+        const fit = readFace(n, frame.width, colours, shifted, 8, false, face.rim);
+        if (fit.quality > best.quality) best = fit;
+      }
+      if (best.quality < 0.8 || best.cells.filter((c, k) => c >= 0 && c === face.cells[k]).length < 0.75 * n * n ||
+          best.cells.some((c, k) => c >= 0 && face.cells[k] >= 0 && c !== face.cells[k])) break;
+      corners = best.corners;
+      const x = box.x + corners[0].x - face.corners[0].x;
+      const y = box.y + corners[0].y - face.corners[0].y;
+      const shifted = { ...box, x, y };
+      const sides = neighbourhood(n, frame.width, colours, corners, shifted, false, face.rim).slice(1);
+      measured.push({ index, face: best, box: shifted, sides });
+    }
+    if (measured.length < 3) return;
+    // A narrow neighbour can shift a full sticker between depth fits. Use
+    // only cells also seen at pickup. A biased depth on a static shot can
+    // give the same bad reading on every frame before contact.
+    // Do not transfer a colour to a frame where the cell was unreadable.
+    const stable = new Map<number, number[]>();
+    for (const side of sample.faces.slice(1)) {
+      const peers = measured.map(m => m.sides.find(f => f.edge === side.edge));
+      const support = side.cells.map((contact, k) => {
+        if (contact < 0) return -1;
+        let count = 0;
+        for (const peer of peers) {
+          const c = peer?.cells[k] ?? -1;
+          if (c < 0) continue;
+          if (contact !== c) return -1;
+          count++;
+        }
+        return count >= Math.max(3, measured.length / 2) ? contact : -1;
+      });
+      stable.set(side.edge!, support);
+    }
+    // Replace entries instead of mutating observations in preview snapshots.
+    for (const { index, face, box, sides } of measured) {
+      const faces = [face];
+      for (const side of sides) {
+        const labels = stable.get(side.edge!);
+        if (!labels) continue;
+        const cells = side.cells.map((c, k) => c === labels[k] ? c : -1);
+        if (new Set(cells.filter(c => c >= 0)).size >= 2) faces.push({ ...side, cells });
+      }
+      samples[index] = { ...samples[index], parked: true, faces, box };
+    }
+  };
+}
+
 // Measure scale over several frames. Otherwise each newly clipped view can
 // shrink the next search until a few adjacent stickers look like a cube.
-// Keep no pixels or sticker labels in the history. Cuts reset the estimate.
-export function gridTracker(n: number) {
+// The scale history holds no pixels or sticker labels. Cuts reset the estimate.
+export function gridTracker(n: number, project = false, samples?: Observation[]) {
+  const parked = n >= 4 && samples ? parkedGrids(n, samples) : undefined;
+  const projectCube = n === 3 && project ? projectionTracker() : undefined;
+  const lift = projectCube && liftTracker();
+  const close = projectCube && closeTracker();
+  const stickers = projectCube && stickerTracker();
+  let target: { box: Box; time: number } | undefined;
   let prior: Observation | undefined;
   let held: { time: number; box: Box } | undefined;
   const history: { time: number; size: number }[] = [];
-  return (frame: Pixels, time: number, hands?: Hand[]) => {
+  return (frame: Pixels, time: number, hands?: Hand[], cut = false): Observation => {
     while (history.length && time - history[0].time > 0.55) history.shift();
     const sizes = history.map((s) => s.size).sort((a, b) => a - b);
     const scale = sizes.length >= 3 ? sizes[Math.floor(sizes.length / 2)] : undefined;
     const previous = held && time > held.time && time - held.time <= 0.2 ? held.box : undefined;
     const grip = hands && (hands.length || previous) ? { hands, previous } : undefined;
-    let sample = detect(frame, n, time, prior, scale, grip);
-    if (hands?.length && sample.box) {
-      held = { time, box: sample.box };
+    const region = segment(frame, n >= 4, n >= 5, grip);
+    if (projectCube && frame.width >= 960) {
+      const surface = surfaceGrid(frame, region.colours);
+      const lifted = lift?.(frame, time, surface?.projection);
+      if (surface) return { time, ...surface, surface: true };
+      if (lifted) {
+        const { box, projection, hypotheses } = lifted;
+        target = { time, box };
+        const seeds = [projection.camera, ...hypotheses.map(q => q.camera)];
+        const layers = stickers?.(frame, time, box, region.colours, seeds, 3*projection.camera[2]);
+        for (const q of layers ?? []) if (q.layer) hypotheses.push(q);
+        return { time, box, lifted: true, faces: projection.faces, projection, hypotheses };
+      }
+    }
+    const anchor = projectCube && lightFace(frame, region, hands);
+    const seeds: Camera[] = [];
+    const tracked = close?.(frame, time, region.colours, anchor, hands);
+    if (tracked) {
+      const { box, side } = tracked;
+      target = { time, box };
+      held = prior = undefined;
+      history.length = 0;
+      const projection = anchor || tracked.partial ? undefined : projectCube?.(frame, time, box, region.colours, side, seeds);
+      const hypotheses = stickers?.(frame, time, box, region.colours, seeds, side);
+      return { time, box, closeSide: side, faces: anchor?.faces ?? projection?.faces ?? [], projection, hypotheses };
+    }
+    // Keep following the same colourful component when landmarks blink or
+    // the hands move back to the timer. Never reuse a previous frame's grid.
+    let visualOnly = false, fragment = false;
+    if (projectCube && target && time > target.time && time - target.time <= 0.24) {
+      const last = target.box, span = Math.max(last.w, last.h);
+      // The timer can be in contact with the other hand, especially while
+      // the turning hand is blurred. Do not switch to a small distant patch
+      // as long as the previous object is still visible at the same scale.
+      const distance = (b: Box) => Math.hypot(b.x + (b.w - last.w) / 2 - last.x, b.y + (b.h - last.h) / 2 - last.y);
+      const jumped = region.box && distance(region.box) > span && Math.max(region.box.w, region.box.h) < 0.65 * span;
+      const patch = (!region.box || jumped) && region.patches.find(({ box, seen }) => {
+        const size = Math.max(box.w, box.h);
+        return seen >= 2 && size >= 0.6 * span && size <= 1.5 * span &&
+          distance(box) <= span * 0.65;
+      });
+      if (patch) {
+        region.box = patch.box;
+        visualOnly = true;
+      }
+      // Only apply the fragmented-mask guard to small, hand-held puzzles.
+      // A landmark may blink on one hand while the other maintains contact.
+      const box = region.box;
+      if (span < 120 && hands?.length && hands.some(hand => hand.span < 80 && gripContact(hand, last)) &&
+          (!box || Math.max(box.w, box.h) < span * 0.75 || Math.min(box.w, box.h) < span * 0.48 ||
+            Math.max(box.w, box.h) > span * 1.35)) {
+        fragment = true;
+        const extent = gripExtent(frame, region.colours, last, hands);
+        if (extent) {
+          region.box = extent;
+          fragment = visualOnly = false;
+        }
+      }
+    }
+    if (projectCube && region.box && !fragment) target = { time, box: region.box };
+    let sample = detect(frame, n, time, prior, scale, grip, region);
+    if (hands?.length && sample.box && !visualOnly) {
+      if (!fragment) held = { time, box: sample.box };
       sample = checkGrip(sample, hands);
     }
+    parked?.(frame, region.colours, sample, hands, cut);
+    if (projectCube) sample.projection = projectCube(frame, time, region.box, region.colours, undefined, seeds);
     const face = sample.faces[0];
     // Without recent hands only a clear multicolour grid can establish a
     // parked puzzle. A missing model (undefined) keeps the visual-only path.
-    if (hands && !hands.length && !previous) {
+    if (hands && !hands.length && !previous && !visualOnly) {
       // Require one readable face. A solved face may be uniform, so use
       // the adjacent faces for colour diversity, never for filling gaps.
       if (!face || face.quality < 0.65 || face.cells.filter((c) => c >= 0).length < n * n * 0.65)
@@ -627,6 +836,7 @@ export function gridTracker(n: number) {
       const colours = new Set(sample.faces.flatMap((f) => f.cells.filter((c) => c >= 0)));
       if (colours.size < 3) return { time, faces: [] };
     }
+    if (stickers && region.box) sample.hypotheses = stickers(frame, time, region.box, region.colours, seeds);
     if (face?.quality >= 0.56) {
       const current = extent(face.corners);
       if (prior) {
@@ -851,6 +1061,8 @@ export function estimateFrameSize(frame: Pixels & { hands?: Hand[] }) {
   // orders at the fingers rather than on the largest patch in the room.
   const { hands } = frame;
   const region = segment(frame, false, false, hands?.length ? { hands } : undefined);
+  if (frame.width >= 960 && surfaceGrid(frame, region.colours)) return 3;
+  if (lightFace(frame, region, hands)) return 3;
   const { box } = region;
   if (!box) return 0;
   const candidates = [];

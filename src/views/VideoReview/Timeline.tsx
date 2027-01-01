@@ -1,9 +1,10 @@
-import { memo, useState } from "react";
+import { memo, useId, useState } from "react";
 import { useI18n } from "@/contexts/I18nProvider";
 import { reviewFormats } from "./measurements";
 import { stageLabel, stages, type Stage, type Marker, type Note, type Translate } from "./stages";
 import { cubeSize, type Range, type TimedMove } from "./recognition";
 import { byTime, parseMoves } from "./project";
+import { parseSolveTime, type TimingAnchor } from "./solveTiming";
 import s from "./studio.module.css";
 
 type Props = {
@@ -15,6 +16,7 @@ type Props = {
   duration: number;
   seek: (t: number) => void;
   setRange: (range: Range, key: keyof Range) => void;
+  applySolveTime: (seconds: number, anchor: TimingAnchor) => boolean;
   resetRange: () => void;
   markers: Marker[];
   setMarkers: (markers: Marker[] | null) => void;
@@ -24,8 +26,52 @@ type Props = {
   setNotes: (notes: Note[]) => void;
   confirmed: boolean;
   auto: boolean;
-  resume?: () => TimedMove[];
 };
+
+function SolveTimeForm({ tr, range, pendingStart, applySolveTime }: Pick<Props, "tr" | "range" | "pendingStart" | "applySolveTime">) {
+  const id = useId();
+  const { seconds, preciseSeconds } = reviewFormats(useI18n().locale);
+  const elapsed = range.end - range.start;
+  const format = Math.round(elapsed * 1000) % 10 ? preciseSeconds : seconds;
+  const [value, setValue] = useState("");
+  const [anchor, setAnchor] = useState<TimingAnchor>(pendingStart ? "end" : "auto");
+  const [error, setError] = useState<"format" | "range">();
+  return (
+    <form className={s.solveTime} onSubmit={(e) => {
+      e.preventDefault();
+      const total = parseSolveTime(value);
+      if (total == null) return setError("format");
+      if (!applySolveTime(total, anchor)) return setError("range");
+      setError(undefined);
+      setValue("");
+    }}>
+      <div className={s.row}>
+        <label htmlFor={id}>{tr("实际用时", "Actual solve time")}</label>
+        <small aria-live="polite">{!pendingStart && `${tr("当前用时", "Current time")} ${format(elapsed)}`}</small>
+      </div>
+      <div className={s.row}>
+        <input id={id} type="text" value={value} placeholder="23.25 / 1:23.45" autoComplete="off"
+          aria-invalid={!!error} aria-describedby={`${id}-help`}
+          onChange={(e) => { setValue(e.target.value); setError(undefined); }} />
+        <select aria-label={tr("校准方式", "Timing anchor")} value={anchor} disabled={pendingStart}
+          onChange={(e) => { setAnchor(e.target.value as TimingAnchor); setError(undefined); }}>
+          <option value="auto">{tr("自动对齐", "Auto align")}</option>
+          <option value="start">{tr("固定起点", "Keep start")}</option>
+          <option value="end">{tr("固定终点", "Keep stop")}</option>
+        </select>
+        <button type="submit" disabled={!value.trim()}>{tr("按用时校准", "Apply time")}</button>
+      </div>
+      <small id={`${id}-help`} role={error ? "alert" : undefined}>
+        {error === "format" ? tr("请输入正数秒或分:秒，例如 23.25 或 1:23.45。", "Enter positive seconds or m:ss, e.g. 23.25 or 1:23.45.")
+          : error ? tr("区间超出原片或无法保留所有动作和阶段，请核对用时或校准方式。", "The interval must fit the video, moves and phases. Check the time or anchor.")
+          : pendingStart ? tr("起点待定。请先确认下方的计时结束，再按用时反推起点。", "Start unknown. Check the stop below before calculating the start.")
+          : anchor === "auto" ? tr("优先保留起点，必要时平移区间以保留所有动作。", "Keeps the start when possible and shifts the interval to include all moves.")
+          : tr("只调整计时区间，不移动原片中的动作。", "Only the timer changes. Moves stay on their original frames.")}
+      </small>
+    </form>
+  );
+}
+
 export function Timeline({
   event,
   tr,
@@ -35,6 +81,7 @@ export function Timeline({
   duration,
   seek,
   setRange,
+  applySolveTime,
   resetRange,
   markers,
   setMarkers,
@@ -44,7 +91,6 @@ export function Timeline({
   setNotes,
   confirmed,
   auto,
-  resume,
 }: Props) {
   const options = stages(event);
   const [stage, setStage] = useState<Stage>(options[0]);
@@ -57,6 +103,7 @@ export function Timeline({
     if (key === "inspection") next.start = Math.max(next.start, next.inspection);
     if (key === "start") next.inspection = Math.min(next.inspection, next.start);
     if (key === "end" && pendingStart && next.end <= next.start) next.start = next.inspection;
+    if (next.execution != null && (next.execution <= next.start || next.execution >= next.end)) delete next.execution;
     if (next.start < next.end) setRange(next, key);
   };
   function record(batch: boolean) {
@@ -86,6 +133,8 @@ export function Timeline({
         <h2>{tr("时间轴与标注", "Timeline & annotations")}</h2>
         <button onClick={resetRange}>{tr("重估区间", "Estimate timing")}</button>
       </div>
+      <SolveTimeForm key={`${range.inspection}:${range.start}:${range.end}:${pendingStart}`}
+        {...{ tr, range, pendingStart, applySolveTime }} />
       <div className={s.times}>
         {(["inspection", "start", "end"] as const).map((key, i) => {
           const value = key === "start" && pendingStart ? "" : range[key].toFixed(3);
@@ -103,7 +152,7 @@ export function Timeline({
                   placeholder={!value ? tr("待确认", "Unconfirmed") : undefined}
                   onBlur={(e) => {
                     const v = e.target.valueAsNumber;
-                    if (Number.isFinite(v)) pin(key, v);
+                    if (Number.isFinite(v) && (!value || v !== Number(value))) pin(key, v);
                     e.target.value = value;
                   }}
                   onKeyDown={(e) => {
@@ -186,10 +235,9 @@ export function Timeline({
         />
         <button disabled={!confirmed || !move.trim()}>{tr("记录转动", "Record move")}</button>
       </form>
-      {resume && <ResumeTracking {...{ resume, moves, setMoves, seek, tr, setInvalid }} />}
       {confirmed && (
         <details>
-          <summary>{tr("批量校正转动", "Edit timed moves")}</summary>
+          <summary>{tr("批量录入转动", "Edit timed moves")}</summary>
           <small>
             {tr(
               "每行填写秒数和一步转动。应用后替换转动列表，并保留字幕。",
@@ -241,75 +289,6 @@ export function Timeline({
     </section>
   );
 }
-
-const ResumeTracking = memo(function ResumeTracking({
-  tr,
-  resume,
-  moves,
-  setMoves,
-  seek,
-  setInvalid,
-}: Pick<Props, "tr" | "moves" | "setMoves" | "seek"> & {
-  resume: () => TimedMove[];
-  setInvalid: (value: boolean) => void;
-}) {
-  const { seconds } = reviewFormats(useI18n().locale);
-  const [preview, setPreview] = useState<{ source: typeof resume; turns: TimedMove[]; count: number }>();
-  // Changing the model, time range or sampled frames invalidates this preview.
-  if (!preview || preview.source !== resume)
-    return (
-      <button
-        onClick={() => {
-          const turns = resume();
-          setPreview({ source: resume, turns, count: turns.length ? 1 : 0 });
-          if (turns.length) seek(turns[0].time);
-        }}
-      >
-        {tr("从末步继续识别", "Continue from last move")} · {seconds(moves.at(-1)!.time)}
-      </button>
-    );
-
-  const { turns, count } = preview;
-  return (
-    <div className={s.hint}>
-      <small role="status">
-        {turns.length
-          ? tr(
-              "点击转动可定位视频并选中到这一步。核对后再追加到校正记录。",
-              "Select a move to seek and include all moves through it. Review before appending.",
-            )
-          : tr(
-              "末步附近没有匹配到连续转动。请核对已有记录，或手动补到下一个清晰画面。",
-              "No continuous match near the last move. Check your edits or add moves up to a clear frame.",
-            )}
-      </small>
-      {!!turns.length && (
-        <div className={s.list}>
-          {turns.map(({ time, move }, i) => (
-            <button
-              key={time}
-              aria-pressed={i < count}
-              onClick={() => {
-                setPreview({ ...preview, count: i + 1 });
-                seek(time);
-              }}
-            >
-              {i < count ? "✓" : "○"} {seconds(time)} · {move}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className={s.row}>
-        <button onClick={() => setPreview(undefined)}>{tr("取消", "Cancel")}</button>
-        {!!count && (
-          <button className={s.primary} onClick={() => setInvalid(!setMoves([...moves, ...turns.slice(0, count)]))}>
-            {tr(`追加已核对的 ${count} 步`, `Append ${count} reviewed moves`)}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-});
 
 // Keep long move lists out of the per-frame playback updates.
 const Entries = memo(function Entries({

@@ -4,6 +4,9 @@ import { fingerStrokes, strokeDirection, type Contact } from "./motion";
 import type { Observation, Face } from "./vision";
 
 export type Turn = { move: string; turn: Cube["turns"][number]; map: number[] };
+// Include the slice index: 2R and 2F are distinct, and neither is R.
+export const layerOf = (move: string) => move.replace(/[2']$/, "");
+
 // Pre-compute exact sticker permutations for legal turns via the same engine
 // used for rendering. No inverse-scramble animation stands in for the solve.
 const turnTables = new Map<number, Turn[]>();
@@ -32,7 +35,7 @@ export function turnTable(n: number, cameraRelative = false) {
     }
   // Number each internal interval once, counting from R, U or F. For
   // example, 2L' and 4R describe the very same slice on a 5×5.
-  if (n >= 4)
+  if (n >= 4 || (cameraRelative && n === 3))
     for (const side of "RUF")
       for (let first = 2; first < n; first++)
         for (let last = first; last < n; last++) add(first === last ? `${first}${side}` : `${first}-${last}${side}w`);

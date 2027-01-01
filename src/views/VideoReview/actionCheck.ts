@@ -22,6 +22,10 @@ export function actionCheckRange(
   to: number,
   manual = false,
 ) {
+  if (range.execution != null) {
+    const { inspection, execution: start, end } = range;
+    return { source: manual ? "manual" : "video", range: { inspection, start, end } } as const;
+  }
   if (manual || !pickup) return { source: manual ? "manual" : "scramble", range } as const;
   return { source: "video", range: { inspection: from, start: pickup.start, end: pickup.end ?? to } } as const;
 }

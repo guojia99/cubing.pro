@@ -7,12 +7,14 @@ import {
   type Observation,
   type Pixels,
 } from "./vision";
+import { pictureBand, stableBand } from "./contentBand";
 import { activity } from "./solveMotion";
 import { createConverter } from "./opencv";
 import { handMotion, markOcclusion } from "./motion";
-import { handDetector } from "./hands";
+import { handDetector, handsAtCube } from "./hands";
 import { flowTracker } from "./flow";
 import { paint, type Scene, type Renderer } from "./overlay";
+import { finishFrames } from "./finish";
 import { pageSeconds, paintTitle } from "./replay";
 
 export type Scan = {
@@ -35,8 +37,7 @@ export type ScanOptions = {
   onPreview?: (snapshot: Scan, progress: number) => void;
 };
 
-// The user marks corners relative to the displayed source, independent of
-// preview zoom or output framing. Both decoders use the same pixel edges.
+// Both decoders and the overlay use the same source-relative edges.
 export function sourceBox(source: Pick<Source, "width" | "height">, region?: Box): Box {
   const { width, height } = source;
   if (region === undefined) return { x: 0, y: 0, w: width, h: height };
@@ -53,6 +54,15 @@ export function sourceBox(source: Pick<Source, "width" | "height">, region?: Box
 
 type DecodeWindow = { from: number; to: number; width: number; height: number; crop: Box };
 
+// An MP4 edit list can leave decode-only preroll at negative PTS. It is
+// needed for inter-frame decoding, but is not part of the player's timeline.
+// Use the same origin for packet navigation, dense scans and sparse probes.
+export function presentationTimes(packets: Iterable<number>) {
+  const sorted = [...new Set(packets)].filter(Number.isFinite).sort((a, b) => a - b);
+  const origin = Math.max(0, sorted[0] ?? 0);
+  return sorted.filter(time => time >= origin).map(time => time - origin);
+}
+
 // Read only packet headers for playback controls and the early source-rate
 // display. B-frames may be stored out of presentation order. Automatic review
 // separately checks the timestamps actually delivered by the decoder.
@@ -63,13 +73,12 @@ export async function sourceFrameTimes(file: File, signal: AbortSignal) {
     const track = await input.getPrimaryVideoTrack();
     if (!track) return [];
     const sink = new EncodedPacketSink(track);
-    const times = new Set<number>();
+    const times: number[] = [];
     for await (const packet of sink.packets(undefined, undefined, { metadataOnly: true })) {
       signal.throwIfAborted();
-      if (Number.isFinite(packet.timestamp)) times.add(packet.timestamp);
+      times.push(packet.timestamp);
     }
-    const sorted = Array.from(times).sort((a, b) => a - b);
-    return sorted.map((time) => time - sorted[0]);
+    return presentationTimes(times);
   } finally {
     input.dispose();
   }
@@ -135,22 +144,55 @@ async function* seekFrames(
 
 async function* frames(source: Source, times: number[] | null, window: DecodeWindow, signal: AbortSignal) {
   const { width, height, from, to, crop } = window;
-  const { Input, BlobSource, ALL_FORMATS, CanvasSink } = await import("mediabunny");
+  const { Input, BlobSource, ALL_FORMATS, CanvasSink, VideoSampleSink } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(source.file), formats: ALL_FORMATS });
   let count = 0;
   try {
     const track = await input.getPrimaryVideoTrack();
     if (track && (await track.canDecode())) {
+      const first = Math.max(0, await track.getFirstTimestamp());
+      const rect = { left: crop.x, top: crop.y, width: crop.w, height: crop.h };
+      // At native scale the GPU's chroma smoothing moves sticker edges by
+      // a pixel compared with CPU readback. Keep the unscaled analysis on
+      // a single readback surface; never seek or resample the source PTS.
+      if (((width === crop.w && height === crop.h) || width >= 960) && typeof OffscreenCanvas !== "undefined") {
+        try {
+          const ctx = new OffscreenCanvas(width, height).getContext("2d", { alpha: false, willReadFrequently: true });
+          if (!ctx) throw Error("No CPU readback context");
+          const native = new VideoSampleSink(track, { hardwareAcceleration: "prefer-software" });
+          const decoded = times
+            ? native.samplesAtTimestamps(times.map(t => first + t))
+            : native.samples(first + from, first + to);
+          let last = -Infinity;
+          for await (const frame of decoded) {
+            if (!frame) continue;
+            try {
+              signal.throwIfAborted();
+              const time = frame.timestamp - first;
+              if (!Number.isFinite(time) || time < from || time >= to || time <= last) continue;
+              last = time;
+              frame.drawWithFit(ctx, { fit: "fill", crop: rect });
+              count++;
+              yield { time, pixels: ctx.getImageData(0, 0, width, height), native: true };
+            } finally {
+              frame.close();
+            }
+          }
+          if (count) return;
+        } catch (error) {
+          // Some platforms only provide a hardware decoder for this codec.
+          if (count || signal.aborted) throw error;
+        }
+      }
       const sink = new CanvasSink(track, {
         width,
         height,
         fit: "fill",
         poolSize: 2,
-        crop: { left: crop.x, top: crop.y, width: crop.w, height: crop.h },
+        crop: rect,
       });
-      const first = await track.getFirstTimestamp();
       // Sequential decode preserves fast turns, including in long compilations.
-      // Sparse requests are used only for order detection.
+      // Sparse requests are used for order detection and diagnostic stills.
       const decoded = times
         ? sink.canvasesAtTimestamps(times.map((t) => first + t))
         : sink.canvases(first + from, first + to);
@@ -158,8 +200,8 @@ async function* frames(source: Source, times: number[] | null, window: DecodeWin
       for await (const frame of decoded) {
         signal.throwIfAborted();
         if (!frame) continue;
-        const time = Math.max(0, frame.timestamp - first);
-        if (!Number.isFinite(time) || time <= last) continue;
+        const time = frame.timestamp - first;
+        if (!Number.isFinite(time) || time < from || time >= to || time <= last) continue;
         last = time;
         count++;
         yield { time, pixels: frame.canvas.getContext("2d")!.getImageData(0, 0, width, height), native: true };
@@ -180,6 +222,34 @@ async function* frames(source: Source, times: number[] | null, window: DecodeWin
   yield* seekFrames(source, times, window, signal);
 }
 
+// An independent decoder keeps the player paused on the user's chosen frame.
+// Match by original PTS, not yield order: a skipped frame must never shift a
+// red warning onto its neighbour. Seek-only scans use the same fallback again.
+export async function captureStills(
+  source: Source, scan: Scan, samples: Observation[], crop: Box, signal: AbortSignal,
+) {
+  const scale = 320 / Math.max(crop.w, crop.h);
+  const window = {
+    crop, width: Math.max(1, Math.round(crop.w * scale)), height: Math.max(1, Math.round(crop.h * scale)),
+    from: 0, to: source.duration,
+  };
+  const times = samples.map(s => s.time);
+  const native = scan.frameTimes?.length === scan.samples.length;
+  // Request just inside each frame so timestamp rounding cannot select its predecessor.
+  const probes = times.map((time, i) => time + Math.min(0.0001, ((times[i + 1] ?? source.duration) - time) / 2));
+  const stream = native ? frames(source, probes, window, signal) : seekFrames(source, times, window, signal);
+  const stills = new Map<number, ImageData>();
+  for await (const frame of stream) {
+    if (native && !frame.native) throw Error("Cannot verify captured frame timestamps");
+    stills.set(frame.time, frame.pixels);
+  }
+  return times.map(time => {
+    const pixels = stills.get(time);
+    if (!pixels) throw Error("Missing captured frame");
+    return pixels;
+  });
+}
+
 export async function scan(
   source: Source,
   size: number | null,
@@ -188,8 +258,19 @@ export async function scan(
   { region, from = 0, to = source.duration, handModel, onPreview }: ScanOptions = {},
 ): Promise<Scan> {
   if (!(from >= 0 && to > from && to <= source.duration + 0.001)) throw Error("Invalid scan interval");
+  if (size !== 0 && !region && source.height > source.width) {
+    const height = Math.min(source.height, 1440);
+    const times = Array.from({ length: 5 }, (_, i) => from + ((i + 0.5) * (to - from)) / 5);
+    const bands = [];
+    const full = { from, to, width: 128, height, crop: sourceBox(source) };
+    for await (const { pixels } of frames(source, times, full, signal)) bands.push(pictureBand(pixels));
+    region = stableBand(bands, height);
+  }
   const crop = sourceBox(source, region);
-  const scale = Math.min(1, 640 / Math.max(crop.w, crop.h));
+  // A distant cube in a wide UHD view can lose the entire end row of
+  // the foreshortened top face at 640px. Retain a quarter of the source.
+  const maxEdge = crop.w >= 3000 && crop.w > crop.h ? 960 : source.height > source.width && crop.w > crop.h ? 720 : 640;
+  const scale = Math.min(1, maxEdge / Math.max(crop.w, crop.h));
   const width = Math.max(1, Math.round(crop.w * scale)),
     height = Math.max(1, Math.round(crop.h * scale));
   const window = { width, height, crop, from, to };
@@ -212,14 +293,28 @@ export async function scan(
     if (size === null) {
       // Keep only votes, then decode from the beginning with the chosen order.
       // A title or empty mat must not discard early inspection evidence.
-      const times = Array.from({ length: Math.ceil(Math.min(duration, 15) * 5) }, (_, i) => from + i / 5);
+      const first = Math.min(duration, 15);
       const votes: number[] = [];
-      detector = handDetector(width, height, signal, handModel);
-      for await (const { pixels, time } of frames(source, times, window, signal)) {
-        const pendingHands = detector.detect(pixels, time);
-        const hsv = converter?.hsv(pixels);
-        votes.push(estimateFrameSize({ width, height, data: pixels.data, hsv, hands: await pendingHands }));
-        await report((10 * votes.length) / times.length);
+      detector = handDetector(width, height, signal, handModel, 3);
+      // Keep the short-clip fast path. If it sees only a title, a covered
+      // puzzle or a solved warm-up cube, sample the remaining timeline too.
+      // Limit work for long compilations; never count the same picture twice.
+      let previousProbe = -Infinity;
+      for (const [offset, span, count, base, weight] of [
+        [0, first, Math.ceil(first * 5), 0, 5],
+        [first, duration - first, Math.min(180, Math.ceil((duration - first) * 2)), 5, 5],
+      ]) {
+        if (!count || consensusSize(votes)) break;
+        const times = Array.from({ length: count }, (_, i) => from + offset + i * span / count);
+        let seen = 0;
+        for await (const { pixels, time } of frames(source, times, window, signal)) {
+          if (time <= previousProbe) continue;
+          previousProbe = time;
+          const pendingHands = detector.detect(pixels, time);
+          const hsv = converter?.hsv(pixels);
+          votes.push(estimateFrameSize({ width, height, data: pixels.data, hsv, hands: await pendingHands }));
+          await report(base + weight * ++seen / count);
+        }
       }
       // The video model requires monotonic timestamps. The dense scan
       // restarts at the beginning and must not inherit the probe's tracks.
@@ -233,24 +328,25 @@ export async function scan(
     const frameTimes: number[] = [];
     let lastPreview = -1;
     let previous: Pixels | undefined;
-    const trackGrid = gridTracker(n);
+    const trackGrid = gridTracker(n, true, samples);
     const trackFlow = flowTracker(width, height, n);
-    detector = handDetector(width, height, signal, handModel);
+    detector = handDetector(width, height, signal, handModel, n === 3 ? 3 : 2);
     for await (const { pixels, time, native } of frames(source, null, window, signal)) {
       if (native) frameTimes.push(time);
       const pendingHands = detector.detect(pixels, time);
-      const before = samples.at(-1);
-      const flow = trackFlow(pixels, time, before);
-      if (before && flow) before.flow = flow;
       const hsv = converter?.hsv(pixels);
       const movement = previous ? activity(previous, pixels) : undefined;
       const hands = await pendingHands;
-      const sample = trackGrid({ width, height, data: pixels.data, hsv }, time, hands);
+      const sample = trackGrid({ width, height, data: pixels.data, hsv }, time, hands, (movement?.upper ?? 0) >= 0.65);
+      const before = samples.at(-1); // first contact can refine the preceding grid
       if (hands) {
-        sample.hands = hands;
+        sample.hands = handsAtCube(hands, sample.box);
         markOcclusion(pixels, sample, n);
       }
+      const motion = trackFlow(pixels, sample, previous, before);
       if (previous && before) {
+        if (motion?.flow) before.flow = motion.flow;
+        if (motion?.stroke) before.stroke = motion.stroke;
         sample.activity = movement;
         before.contacts = handMotion(previous, before, pixels, sample, n);
         before.contactTime = time;
@@ -297,6 +393,7 @@ export async function exportVideo(
 ) {
   const {
     Conversion,
+    EncodedPacketSink,
     VideoSample,
     Input,
     BlobSource,
@@ -323,14 +420,20 @@ export async function exportVideo(
   try {
     const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
     const audio = keepAudio ? await input.getPrimaryAudioTrack() : null;
-    let trim;
-    if (intro) {
+    let trim, lastTimestamp: number | undefined;
+    if (intro || scene.finish) {
       const video = await input.getPrimaryVideoTrack();
       if (!video) throw Error("No video track");
       // Match the converter's normal origin, including files whose first
       // timestamp is positive. Shift all tracks together for the title.
       const start = Math.max(0, await input.getFirstTimestamp(audio ? [video, audio] : [video]));
-      trim = { start: start - intro };
+      if (intro) trim = { start: start - intro };
+      if (scene.finish) {
+        // Find the last presentation timestamp, not the last decode-order
+        // packet or the audio track's end. WebCodecs rounds to microseconds.
+        const last = await new EncodedPacketSink(video).getPacket(Infinity, { metadataOnly: true });
+        if (last) lastTimestamp = last.timestamp - start;
+      }
     }
     const conversion = await Conversion.init({
       input,
@@ -359,7 +462,19 @@ export async function exportVideo(
               })
             : undefined;
           firstFrame = false;
-          paint(c, scene, sample.timestamp - intro, renderer, (x, y, w, h) => sample.draw(c, x, y, w, h));
+          const time = sample.timestamp - intro;
+          const draw = (x: number, y: number, w: number, h: number) => sample.draw(c, x, y, w, h);
+          const last = lastTimestamp !== undefined && Math.abs(time - lastTimestamp) < 2e-6;
+          const frames = scene.finish && finishFrames(scene.finish, time, sample.duration, last);
+          if (frames) {
+            const samples = titles ?? [];
+            for (const { timestamp, duration, renderTime } of frames) {
+              paint(c, scene, renderTime, renderer, draw);
+              samples.push(new VideoSample(canvas, { timestamp: intro + timestamp, duration }));
+            }
+            return samples;
+          }
+          paint(c, scene, time, renderer, draw);
           if (titles) return [...titles, canvas];
           return canvas;
         },

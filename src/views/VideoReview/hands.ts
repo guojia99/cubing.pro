@@ -21,6 +21,14 @@ export function nearestFingertip(hand: Hand, box: Box) {
   return { point, gap };
 }
 
+// A judge can occupy one detector slot for the entire solve. Locate the
+// puzzle with all the palms first, then keep the two closest to that box.
+export function handsAtCube(hands: Hand[], box?: Box) {
+  if (hands.length <= 2) return hands;
+  if (!box) return hands.slice(0, 2);
+  return hands.slice().sort((a, b) => nearestFingertip(a, box).gap - nearestFingertip(b, box).gap).slice(0, 2);
+}
+
 // Allow for the finger pad and landmark noise, but not a wrist or sleeve.
 export function gripContact(hand: Hand, box: Box) {
   const side = Math.max(box.w, box.h);
@@ -59,7 +67,7 @@ export function handTracker(width: number, height: number) {
     id = 0;
   return (landmarks: Point[][], time: number) => {
     const hands: Hand[] = [];
-    for (const raw of landmarks.slice(0, 2)) {
+    for (const raw of landmarks.slice(0, 3)) {
       if (raw.length !== 21 || raw.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;
       const points = raw.map(({ x, y }) => ({ x: Math.round(x * width * 4) / 4, y: Math.round(y * height * 4) / 4 }));
       const span = Math.max(distance(points[0], points[9]), distance(points[5], points[17]));
@@ -105,7 +113,7 @@ export function fingerDistance(hand: Hand, tip: number, x: number, y: number) {
 
 // At most one inference in flight. Terminating a private worker also frees
 // its WASM heap on cancellation, including while loading or inside detect().
-export function handDetector(width: number, height: number, signal: AbortSignal, model?: Uint8Array) {
+export function handDetector(width: number, height: number, signal: AbortSignal, model?: Uint8Array, numHands = 2) {
   const track = handTracker(width, height);
   let worker: Worker | undefined;
   let pending: ((data?: Point[][]) => void) | undefined;
@@ -115,7 +123,7 @@ export function handDetector(width: number, height: number, signal: AbortSignal,
     worker = undefined;
     pending?.();
   }
-  function request(data: { pixels: ImageData; time: number } | { model?: Uint8Array }) {
+  function request(data: { pixels: ImageData; time: number } | { model?: Uint8Array; numHands: number }) {
     return new Promise<Point[][] | undefined>((resolve) => {
       if (!worker) return resolve(undefined);
       const timeout = setTimeout(dispose, "pixels" in data ? 5000 : 30000);
@@ -145,7 +153,7 @@ export function handDetector(width: number, height: number, signal: AbortSignal,
     dispose();
   }
   let loading = true;
-  const ready = request({ model }).then(() => {
+  const ready = request({ model, numHands }).then(() => {
     loading = false;
   });
   return {

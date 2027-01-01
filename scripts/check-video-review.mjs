@@ -19,7 +19,7 @@ if (only)
     "Invalid video number",
   );
 const vision = "/vendor/mediapipe/1.5.0/";
-if (cases.some(({ event }, i) => (!only || only.includes(i + 1)) && /^([2-7])\1\1/.test(event))) {
+if (cases.some(({ event }, i) => (!only || only.includes(i + 1)) && (!event || /^([2-7])\1\1/.test(event)))) {
   await access(resolve("public" + vision + "hand_landmarker.task")).catch(() => {
     throw Error("Missing hand model. Run npm run setup:video-review:hands before cube footage tests.");
   });
@@ -82,7 +82,7 @@ const bundle = await build({
       export {readCamera} from './cameraEvidence';
       export {cameraAnchor, recognizeCamera} from './cameraSearch';
       export {videoActions} from './videoActions';
-      export {videoPickup} from './solveMotion';
+      export {videoPickup, videoAttempts} from './solveMotion';
       export {firstLayerTurn} from './turnStart';
       export {solveHandUsage, turnHandUsage} from './handUsage';
       export {reconstructInitial} from './initialState';
@@ -134,7 +134,10 @@ try {
       starts.every((t, i) => Number.isFinite(t) && t >= 0 && (!i || t > starts[i - 1])),
       "Invalid clip boundaries",
     );
-    const candidates = await loadRound(item);
+    // A file-only manifest exercises the same size probe and automatic
+    // segmentation as direct review. Do not silently ignore any hints.
+    if (event == null) assert.deepEqual(Object.keys(item), ["file"], "File-only review takes no event, clips or candidates");
+    const candidates = event == null ? [] : await loadRound(item);
     await page.locator("#video").setInputFiles(resolve(dirname(manifest), file));
     await page.locator("#camera").setInputFiles(item.camera ? resolve(dirname(manifest), item.camera) : []);
     const results = await page.evaluate(
@@ -151,8 +154,8 @@ try {
           });
           const { duration, videoWidth: width, videoHeight: height } = video;
           if (!Number.isFinite(duration) || starts.at(-1) >= duration) throw Error("Clip outside video");
-          const mode = review.scanMode(event);
-          if (!mode) throw Error("Unsupported event");
+          const mode = event == null ? null : review.scanMode(event);
+          if (event != null && !mode) throw Error("Unsupported event");
           const signal = new AbortController().signal;
           const sourceTimes = await review.sourceFrameTimes(file, signal).catch(() => []);
           const scan = await review.scan({ file, url, duration, width, height }, mode, signal, () => {}, { region });
@@ -168,6 +171,10 @@ try {
           if (samples.some((s) => !Array.isArray(s.hands)))
             throw Error("Hand detector unavailable or interrupted");
           if (saveSamples) window.scanData = { samples, frameTimes, duration, width, height, scanWidth, scanHeight };
+          const n = scan.size;
+          if (!n) throw Error("Could not detect the cube size");
+          const detected = mode == null ? review.videoAttempts(samples, n, duration) : [];
+          if (detected.length) starts = detected.map((r) => r.inspection);
           return await Promise.all(starts.map(async (from, i) => {
             const end = starts[i + 1] ?? duration;
             const clip = samples
@@ -177,29 +184,37 @@ try {
                 time: s.time - from,
                 contactTime: s.contactTime == null ? undefined : s.contactTime - from,
               }));
-            const n = mode;
             const actions = review.videoActions(n, clip);
-            const pickup = review.videoPickup(clip, n, 0, end - from);
-            const firstTurn = review.firstLayerTurn(clip, n);
-            const estimated = review.suggestRange(clip, end - from, n, undefined, firstTurn ?? null);
-            const usage = n !== 3 ? undefined : firstTurn != null ? review.turnHandUsage(clip, firstTurn, estimated.end)
-              : pickup && review.solveHandUsage(clip, 0, end - from, pickup);
-            const recovered = n ? review.reconstructInitial(n, clip, 0, firstTurn ?? pickup?.start) : undefined;
+            const attempt = detected[i];
+            const pickup = attempt ? { start: attempt.start - from, end: attempt.end - from } : review.videoPickup(clip, n, 0, end - from);
+            const execution = attempt?.execution == null ? undefined : attempt.execution - from;
+            const firstTurn = review.firstLayerTurn(attempt ? clip.filter(s => s.time >= (execution ?? 0) && s.time <= pickup.end) : clip, n);
+            // Studio keeps the bounds detected on the entire compilation.
+            // Re-detecting on the cropped clip can lose the placement cue.
+            const rangeFor = (moves) => attempt
+              ? { inspection: 0, start: attempt.start - from, execution, end: attempt.end - from }
+              : review.suggestRange(clip, end - from, n, moves, firstTurn ?? null);
+            const estimated = rangeFor();
+            const usage = n !== 3 ? undefined : pickup ? review.solveHandUsage(clip, 0, end - from, pickup)
+              : firstTurn == null ? undefined : review.turnHandUsage(clip, firstTurn, estimated.end);
+            const detectedEvent = execution != null ? "333bf" : n === 3 ? usage?.event ?? "333" : String(n).repeat(3);
+            const recovered = n ? review.reconstructInitial(n, clip, 0, execution ?? pickup?.start ?? firstTurn, pickup && (pickup.end ?? end - from)) : undefined;
             const equivalent = recovered?.state
               ? await review.equivalentScramble(n, recovered.state, await review.loadSearch()) : undefined;
             const events = saveEvents
-              ? actions.map(({ start, time, end, candidates, evidence, finger, cross }) => ({
+              ? actions.map(({ start, time, end, candidates, evidence, finger, cross, stroke }) => ({
                   start: from + start,
                   time: from + time,
                   end: from + end,
                   candidates,
                   evidence,
                   finger,
+                  stroke: stroke && { dx: stroke.dx, dy: stroke.dy, strength: stroke.strength },
                   gesture: cross && { frames: cross.frames, occluded: cross.occluded, stickers: cross.stickers, inFlight: cross.inFlight },
                 }))
               : undefined;
-            const to = review.inspectionEnd(mode, estimated);
-            const matches = candidates.length ? review.indexScrambles(mode, candidates, clip).rank(0, to, recovered?.state) : [];
+            const to = review.inspectionEnd(n, estimated);
+            const matches = candidates.length ? review.indexScrambles(n, candidates, clip).rank(0, to, recovered?.state) : [];
             const observed = camera?.filter(f => f.time >= from && f.time < end).map(f => ({...f, time:f.time-from}));
             const anchors = observed && candidates.flatMap(candidate => {
               const anchor = review.cameraAnchor(observed, candidate.moves, 0);
@@ -208,7 +223,7 @@ try {
             const match = anchors ? (anchors.length === 1 ? anchors[0] : undefined) : review.recommendation(matches);
             const candidate = match?.candidate;
             const setup = candidate?.moves ?? (observed ? undefined : equivalent);
-            const range = observed ? {inspection:0, start:0, end:end-from} : review.suggestRange(clip, end - from, n, setup, firstTurn ?? null);
+            const range = observed ? {inspection:0, start:0, end:end-from} : rangeFor(setup);
             const { range: actionRange, source } = review.actionCheckRange(range, pickup, 0, end - from);
             const { checks, stop } = review.checkActions(n, actions, setup ?? "", actionRange);
             const initial = setup && review.checkInspection(
@@ -217,10 +232,22 @@ try {
               setup,
             );
             const times = frameTimes.filter((t) => t >= from && t < end).map((t) => t - from);
-            const rate = review.checkFrameRate(event, times, range);
+            const rate = review.checkFrameRate(event ?? detectedEvent, times, range);
             const cameraResult = observed && review.recognizeCamera(event, setup ?? "", observed, range);
             const result = cameraResult ?? (setup && n ? review.recognize(n, setup, clip, range, rate) : undefined);
+            // Report the no-candidate route independently. Derive this range
+            // and rate from the video setup, never from a competition match.
+            const directRange = !observed && equivalent && rangeFor(equivalent);
+            const direct = directRange && (setup === equivalent ? result : review.recognize(
+              n, equivalent, clip, directRange, review.checkFrameRate(event ?? detectedEvent, times, directRange),
+            ));
             return {
+              videoOnly: observed ? undefined : {
+                complete: !!direct && !direct.failure,
+                failure: direct ? direct.failure ?? null : "no-initial",
+                solution: direct && !direct.failure ? direct.moves.map((m) => m.move).join(" ") : null,
+                moves: direct && !direct.failure ? direct.moves.map((m) => ({ ...m, time: from + m.time })) : undefined,
+              },
               camera: cameraResult && {
                 quality: cameraResult.quality, windows: cameraResult.windows,
                 steps: cameraResult.steps.map(s => ({ ...s, time: from + s.time })),
@@ -230,10 +257,12 @@ try {
               sourceFps,
               minimumFps: rate.minimum || null,
               slowestFps: rate.fps,
+              dropped: rate.dropped,
               rateFailure: rate.failure ?? null,
+              sourceFrames: frameTimes.length,
               decodedFrames: n ? times.length : null,
               firstLayerTurn: firstTurn == null ? null : from + firstTurn,
-              detectedEvent: n === 3 ? usage?.event ?? "333" : undefined,
+              detectedEvent: n === 3 || mode == null ? detectedEvent : undefined,
               recovered: recovered && { ...recovered, equivalent, exactCandidates: matches.filter((m) => m.exact).length },
               handUsage: usage && { ...usage, start: from + usage.start, end: from + usage.end },
               videoPickup: pickup && {
@@ -253,6 +282,7 @@ try {
                     stickers: actions.filter((a) => a.evidence === "stickers").length,
                     both: actions.filter((a) => a.evidence === "both").length,
                     motion: actions.filter((a) => a.evidence === "motion").length,
+                    strokes: actions.filter((a) => a.stroke).length,
                     gesture: actions.filter((a) => a.evidence === "gesture").length,
                     fingers: actions.filter((a) => a.finger).length,
                     checkRange: setup ? source : null,
@@ -278,6 +308,7 @@ try {
               recommendedRound: candidate?.round || null,
               partial: match?.partial ?? false,
               suggestedStart: from + range.start,
+              executionStart: attempt?.execution,
               suggestedEnd: from + range.end,
               visualFailure: result?.visual?.failure ?? null,
               visualTime: result?.visual?.time == null ? null : from + result.visual.time,
@@ -307,7 +338,7 @@ try {
       await writeFile(resolve(cache, `${index}.json`), data);
     }
     for (const [i, row] of results.entries()) {
-      const { expected, expectedRound, expectedEvent, solution, rateFailure } = attempts[i];
+      const { expected, expectedRound, expectedEvent, solution, rateFailure } = attempts[i] ?? {};
       const checked = [expected, expectedRound, expectedEvent, solution, rateFailure].some((v) => v !== undefined);
       const mismatch = !checked
         ? null

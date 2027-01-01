@@ -5,6 +5,7 @@ import type { Observation } from "./vision";
 // fingertip motion in a palm-relative basis, so entire-hand translation,
 // in-plane rotation and scale do not produce a stroke by themselves.
 function motion(a: Observation, b: Observation) {
+  if (a.closeSide || b.closeSide) return 0;
   const box = a.box ?? b.box;
   const dt = b.time - a.time;
   if (!box || !a.hands?.length || !b.hands?.length || !b.activity || dt <= 0 || dt > 0.05) return 0;

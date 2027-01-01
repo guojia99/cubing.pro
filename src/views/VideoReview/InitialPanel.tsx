@@ -9,10 +9,11 @@ type Props = {
   tr: Translate;
   size: number;
   initial: InitialState;
-  confirm: (moves: string, name: string) => void;
+  automatic: boolean;
+  confirm: (moves: string, name: string, derived?: boolean) => void;
 };
 
-function Setup({ tr, size, state, confirm }: Omit<Props, "initial"> & { state: number[] }) {
+function Setup({ tr, size, state, confirm, automatic }: Omit<Props, "initial"> & { state: number[] }) {
   const [moves, setMoves] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -30,6 +31,11 @@ function Setup({ tr, size, state, confirm }: Omit<Props, "initial"> & { state: n
     solve().catch(() => { if (!disposed) setFailed(true); });
     return () => { disposed = true; };
   }, [size, state, retry]);
+  useEffect(() => {
+    // Only a unique, sticker-verified initial state may start direct review.
+    // Never replace a chosen scramble, a timeline edit, or a selected clip.
+    if (automatic && moves) confirm(moves, tr("视频等价打乱", "Video-derived setup"), true);
+  }, [automatic, moves, confirm, tr]);
   if (failed) return (
     <div className={s.row} role="alert">
       {tr("未能生成并核验等价打乱。", "Could not generate and verify a setup.")}
@@ -51,12 +57,12 @@ function Setup({ tr, size, state, confirm }: Omit<Props, "initial"> & { state: n
   );
 }
 
-export function InitialPanel({ tr, size, initial, confirm }: Props) {
-  const { state, status, readings, marked, measured, filtered } = initial;
+export function InitialPanel({ tr, size, initial, confirm, automatic }: Props) {
+  const { state, status, readings, measured, filtered } = initial;
   const title = tr("起手前配色", "Pre-solve colours");
   const source = [
     readings && `${tr("采用读数", "Readings used")} ${readings}`,
-    marked && `${tr("手选主面", "Marked faces")} ${marked}`,
+    state && initial.opening && tr("观察期与起手帧共同确认", "Confirmed by inspection and opening frames"),
     filtered && `${tr("三面复测筛除", "Filtered by repeat check")} ${filtered}`,
   ].filter(Boolean).join(" · ");
   if (!state) {
@@ -85,7 +91,7 @@ export function InitialPanel({ tr, size, initial, confirm }: Props) {
           </div>
         ))}
       </div>
-      <Setup key={state.join("")} {...{ tr, size, state, confirm }} />
+      <Setup key={state.join("")} {...{ tr, size, state, confirm, automatic }} />
     </div>
   );
 }

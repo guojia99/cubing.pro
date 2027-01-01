@@ -4,11 +4,13 @@ import type { Scan } from "./media";
 import { nearest, type Range, type TimedMove } from "./recognition";
 import { stageLabel, type Marker, type Model, type Note, type Translate } from "./stages";
 import { phaseAt, type Analysis } from "./statistics";
-import { gridPoint } from "./motion";
+import { stickerPoint } from "./motion";
+import { previewGrids } from "./diagnostics";
 import { fingertips } from "./hands";
 import { calibrate, facelets } from "./pose";
-import type { InspectionView } from "./inspectionView";
+import type { ModelView } from "./inspectionView";
 import { cubeProgress, paintCube, paintReplay, pageSeconds, type Replay } from "./replay";
+import { layoutFinish, paintFinish, type Finish } from "./finish";
 import type { Point, Observation } from "./vision";
 
 export type Renderer = ReturnType<typeof createPuzzleRenderer>;
@@ -20,7 +22,7 @@ export type Scene = {
   zoom: number;
   range: Range;
   model?: Model;
-  inspectionView?: InspectionView;
+  modelView?: ModelView;
   moves: TimedMove[];
   markers: Marker[];
   notes: Note[];
@@ -34,7 +36,10 @@ export type Scene = {
   analysis?: Analysis;
   panel?: Point;
   replay?: Replay;
+  finish?: Finish;
 };
+const overlayScale = ({ width, height }: Scene) => Math.min(width / 680, height / 720);
+const panelHeight = 234;
 export function framing(scene: Scene) {
   const { ratio, fill, zoom } = scene;
   const width = scene.replay?.video.w ?? scene.width,
@@ -65,10 +70,10 @@ export function scanFrame(scene: Scene) {
 // corners in output coordinates so reframing and portrait crops also work.
 export function panelPosition(scene: Scene) {
   const { width, height, scan, model, showModel } = scene;
-  const scale = Math.min(width / 680, height / 720);
+  const scale = overlayScale(scene);
   const cardWidth = showModel && (model || scan?.size) ? 492 : 306;
   const right = width / scale - 26 - cardWidth,
-    bottom = height / scale - 260;
+    bottom = height / scale - 26 - panelHeight;
   const positions = [
     { x: 26, y: bottom },
     { x: right, y: bottom },
@@ -89,11 +94,25 @@ export function panelPosition(scene: Scene) {
       bottom = Math.max(...ys);
     for (const [i, p] of positions.entries()) {
       const dx = Math.min(right, p.x + cardWidth) - Math.max(left, p.x);
-      const dy = Math.min(bottom, p.y + 234) - Math.max(top, p.y);
+      const dy = Math.min(bottom, p.y + panelHeight) - Math.max(top, p.y);
       if (dx > 0 && dy > 0) overlap[i] += dx * dy;
     }
   }
   return positions[overlap.indexOf(Math.min(...overlap))];
+}
+
+export function prepareFinish(scene: Scene) {
+  if (!scene.complete || scene.pendingStart || !scene.analysis?.complete) return;
+  // Stay inside the footage, clear of the caption row, timer and 3D rail.
+  const scale = overlayScale(scene);
+  const sw = (scene.replay?.video.w ?? scene.width) / scale;
+  const sh = (scene.replay?.video.h ?? scene.height) / scale;
+  const panel = !scene.replay && scene.showPanel ? scene.panel ?? panelPosition(scene) : undefined;
+  const top = panel && panel.y < sh / 2 ? panel.y + panelHeight + 14 : 98;
+  const bottom = panel && panel.y >= sh / 2 ? panel.y - 14 : sh - 26;
+  const w = Math.min(sw - 52, Math.max(960, sw * 0.75));
+  const h = Math.min(bottom - top, Math.max(348, Math.min(590, sh * 0.52)));
+  return layoutFinish(scene.analysis, { x: sw - 26 - w, y: bottom - h, w, h });
 }
 
 export function atTime(scene: Scene, time: number) {
@@ -120,12 +139,14 @@ export function atTime(scene: Scene, time: number) {
         ? scene.complete
           ? stageLabel("finish", tr)
           : tr("计时结束", "Timer stopped")
-        : marker
-          ? (marker.estimated ? "≈ " : "") + stageLabel(marker.stage, tr)
-          : stageLabel("solve", tr);
+        : marker?.stage === "finish"
+          ? tr("等待停表", "Awaiting stop")
+          : marker
+            ? (marker.estimated ? "≈ " : "") + stageLabel(marker.stage, tr)
+            : stageLabel("solve", tr);
   const note = notes.filter((n) => n.time <= time && time < n.time + 3).at(-1)?.text;
   const phase = marker?.stage === "finish" ? undefined : phaseAt(scene.analysis, time);
-  return { label, elapsed, index, fraction, note, last, phase };
+  return { time, label, elapsed, index, fraction, note, last, phase };
 }
 
 // The model is sampled by timestamp, so seeking and export share the exact
@@ -151,7 +172,7 @@ export function paint(
     c.restore();
     if (scene.showPanel) paintReplay(c, scene, replay, moment, renderer);
   } else draw(x, y, w, h);
-  const scale = Math.min(width / 680, height / 720);
+  const scale = overlayScale(scene);
   c.save();
   c.scale(scale, scale);
   const sw = (replay?.video.w ?? width) / scale;
@@ -172,6 +193,7 @@ export function paint(
     text(note, sw / 2, 65, 30, "white", sw - 82);
     c.textAlign = "left";
   }
+  if (scene.finish) paintFinish(c, scene.finish, time, tr);
   if (!replay && scene.showPanel) {
     const panel = scene.panel ?? panelPosition(scene);
     c.translate(panel.x, panel.y);
@@ -179,7 +201,7 @@ export function paint(
     const unavailable = scene.auto && !!model && !scene.complete && time > scene.range.start;
     const live = unavailable || !model;
     const show = scene.showModel && (!!model || !!scan?.size);
-    bg(0, 0, show ? 492 : 306, 234);
+    bg(0, 0, show ? 492 : 306, panelHeight);
     text("CUBING PRO", 22, 33, 18, "#78e5ee", 180, 800);
     text(label, 22, 69, 25, "#fff", phase?.tps != null ? 139 : 249);
     if (phase?.tps != null) {
@@ -195,7 +217,7 @@ export function paint(
         ? tr("全程核验未通过", "Sequence unverified")
         : tr("无法识别", "Unable to recognize")
       : gap
-        ? tr("记录不全 · 待校正", "Incomplete · review")
+        ? tr("记录不全", "Incomplete · review")
         : !moves.length
           ? tr("待标注转动", "Add moves")
           : `${count} ${tr("步", "moves")}${scene.complete && elapsed > 0.2 ? `  ·  ${(count / elapsed).toFixed(2)} TPS` : ""}`;
@@ -221,7 +243,7 @@ export function paint(
         c.textAlign = "left";
       } else if (model) {
         const progress = cubeProgress(model, moves.length, moment);
-        paintCube(c, model, renderer, px, py, 204, progress, scene.inspectionView?.(time));
+        paintCube(c, model, renderer, px, py, 204, progress, scene.modelView?.(time, progress));
         // Calibration can confirm the state, but never replace the mesh with
         // measured polygons or snap a partly rotated layer back into place.
         const observed = !fraction && !gap && scan?.size && time >= scene.range.inspection
@@ -229,7 +251,7 @@ export function paint(
           : undefined;
         if (observed?.length && calibrate(model.size, facelets(model, model.turns.length - moves.length + index), observed))
           caption = !index
-            ? tr("初态已校准", "Calibrated")
+            ? tr("初态与画面匹配", "Initial state matched")
             : scene.auto
               ? tr("已核验 · 状态相符", "Verified · Matched")
               : tr("录入解法 · 状态相符", "Entered · Matched");
@@ -330,18 +352,19 @@ export function drawHands(
 
 // Preview only. Project the covered sticker itself, not the hand bounding box.
 export function drawOcclusion(c: CanvasRenderingContext2D, scene: Scene, sample?: Observation) {
-  if (!scene.scan?.size || !sample?.faces.some((f) => f.occluded?.length)) return;
+  const { faces } = previewGrids(sample);
+  if (!scene.scan?.size || !faces.some((f) => f.occluded?.length)) return;
   const { x, y, w, h } = scanFrame(scene);
   const { width, height, size } = scene.scan;
   c.save();
   c.lineJoin = "round";
   c.fillStyle = "rgba(240, 15, 47, 0.38)";
   c.beginPath();
-  for (const { corners, rim, occluded } of sample.faces) {
-    for (const cell of occluded ?? []) {
+  for (const face of faces) {
+    for (const cell of face.occluded ?? []) {
       for (let i = 0; i < 4; i++) {
         const du = i === 1 || i === 2 ? 0.45 : -0.45;
-        const p = gridPoint(corners, size, cell, du, i < 2 ? -0.45 : 0.45, rim);
+        const p = stickerPoint(face, size, cell, du, i < 2 ? -0.45 : 0.45);
         const u = x + (p.x * w) / width,
           v = y + (p.y * h) / height;
         if (!i) c.moveTo(u, v);
@@ -360,15 +383,12 @@ export function drawOcclusion(c: CanvasRenderingContext2D, scene: Scene, sample?
   c.restore();
 }
 
-export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, sample: Observation | undefined, points: Point[] | null) {
+export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, sample: Observation | undefined) {
   if (!scene.scan) return;
   const { x, y, w, h } = scanFrame(scene),
     { width, height } = scene.scan;
-  const faces = points
-    ? [points]
-    : sample && sample.faces[0]?.quality >= 0.56
-      ? sample.faces.map((f) => f.corners)
-      : [];
+  const { faces: grids, partial } = previewGrids(sample);
+  const faces = !partial && grids[0]?.quality >= 0.56 ? grids.map((f) => f.corners) : [];
   c.save();
   c.strokeStyle = c.fillStyle = "#4debd5";
   c.lineWidth = 3;
@@ -391,26 +411,28 @@ export function drawGuide(c: CanvasRenderingContext2D, scene: Scene, sample: Obs
       c.lineTo(u, v);
       c.fillRect(u - 5, v - 5, 10, 10);
     }
-    if (!points) c.closePath();
+    c.closePath();
     c.stroke();
   }
-  if (!points && sample && faces.length) {
+  if (partial || faces.length) {
     const n = scene.scan.size;
     c.lineWidth = 1.6;
     c.strokeStyle = "#0c203a";
-    for (const f of sample.faces)
+    for (const f of grids)
       for (const [i, colour] of f.cells.entries()) {
         if (colour < 0) continue;
-        const p = gridPoint(f.corners, n, i, 0, 0, f.rim);
+        const p = stickerPoint(f, n, i);
         c.beginPath();
         c.arc(x + (p.x * w) / width, y + (p.y * h) / height, 3.4, 0, 2 * Math.PI);
         c.fillStyle = ["#ff3232", "#fff", "#35e37e", "#ff9014", "#ffdf27", "#369bff"][colour];
         c.fill();
         c.stroke();
       }
-    c.strokeStyle = "#ffe968";
+  }
+  if (sample && (partial || faces.length || sample.stroke)) {
+    c.strokeStyle = sample.stroke ? "#6fe8ff" : "#ffe968";
     c.lineWidth = 3;
-    for (const p of sample.contacts ?? []) {
+    for (const p of sample.stroke ? [sample.stroke] : sample.contacts ?? []) {
       const a = x + (p.x * w) / width,
         b = y + (p.y * h) / height;
       c.save();

@@ -32,7 +32,7 @@ self.onmessage = async ({ data }) => {
         {
           baseOptions: { ...model, delegate: "CPU" },
           runningMode: "VIDEO",
-          numHands: 2,
+          numHands: data.numHands === 3 ? 3 : 2,
           minHandDetectionConfidence: 0.35,
           minHandPresenceConfidence: 0.4,
         },

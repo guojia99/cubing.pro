@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { chromium } from "playwright";
@@ -81,7 +80,7 @@ async function makeClip(page, kind = "cube", fps = 60) {
         const hold = Math.round(((index ? 8 : 48) * fps) / 30);
         for (let j = 0; j < hold; j++) {
           // The same four-frame gap, on opposite sides of the first turn.
-          const gap = kind === "drop" ? 30 : kind === "solve-drop" ? 130 : Infinity;
+          const gap = Math.round(((kind === "drop" ? 30 : kind === "solve-drop" ? 130 : Infinity) * fps) / 60);
           if (frame < gap || frame >= gap + 4) await source.add(frame / fps, 1 / fps);
           frame++;
         }
@@ -141,6 +140,9 @@ async function analyzeVideo(event) {
   if (event) await page.getByLabel("项目", { exact: true }).selectOption(event);
   await button("开始分析").click();
   assert.equal(await currentStep(), "分析与复盘");
+  // The review step mounts before its scan effect starts. The retry button
+  // can already be visible on that first, unanalysed render.
+  await page.getByText(/可读帧 \d+ \/ \d+/).waitFor();
 }
 const debug = page.getByRole("region", { name: "画面调试" });
 const log = debug.getByRole("region", { name: "分析日志" });
@@ -161,8 +163,7 @@ try {
   assert.equal(await page.getByLabel("项目", { exact: true }).count(), 0);
   assert.equal(await button("导出复盘视频").count(), 0);
   const buffer = await makeClip(page);
-  // Reproduce a static deployment: the runtime is available but the user
-  // must supply their own local model. Failed import leaves the scan intact.
+  // A missing hand model must not block colour tracking.
   await page.route(`**/${modelPath}`, (route) => route.fulfill({ status: 404 }));
   await page
     .locator("input[type=file][accept*=video]")
@@ -185,14 +186,18 @@ try {
   await button("重新分析").waitFor();
   assert.match(await text(), /自动识别项目 · 三阶/);
   assert.match(await text(), /可读帧 \d+ \/ 256/);
-  assert.match(await text(), /最低 60 fps/);
+  assert.match(await text(), /最低 30 fps/);
   assert.match(await text(), /计时区间帧率达标/);
   const position = page.getByLabel("播放进度");
   const timeline = page.getByRole("region", { name: "视频动作" });
   const tracks = page.getByRole("checkbox", { name: /手部轨迹/ });
   await tracks.check();
-  await button("识别校正").click();
-  await page.getByText(/手部模型未加载或中断/).waitFor();
+  for (const name of ["识别校正", "框选识别区域", "导入对齐证据", "手选四角", "仅分析选定片段"]) {
+    assert.equal(await page.getByText(name, { exact: true }).count(), 0);
+  }
+  for (const name of ["视觉证据文件", "对齐证据文件", "手部模型文件", "三阶视觉校准"]) {
+    assert.equal(await page.getByLabel(name).count(), 0);
+  }
   const skeleton = debug.getByRole("checkbox", { name: "手部骨骼" });
   await skeleton.check();
   assert.match(await debug.innerText(), /手部模型不可用/);
@@ -203,6 +208,9 @@ try {
   await button("去导出").click();
   assert.equal(await currentStep(), "导出视频");
   assert.equal(await debug.count(), 0);
+  const finish = page.getByRole("checkbox", { name: "片尾分段解法与 TPS" });
+  assert.ok(await finish.isDisabled());
+  assert.equal(await button("预览片尾").count(), 0);
   await button("3D 复盘").click();
   assert.ok(await button("导出复盘视频").isDisabled());
   assert.equal(await button("预览片头").count(), 0);
@@ -214,9 +222,6 @@ try {
     timeline.locator("button[aria-current], button:has(b)").evaluateAll((nodes) => nodes.map((node) => node.title));
   const raw = await snapshot();
   assert.equal(raw.length, 5);
-  const handFile = page.getByLabel("手部模型文件");
-  await handFile.setInputFiles({ name: "wrong.task", mimeType: "application/octet-stream", buffer: Buffer.alloc(7819105) });
-  await page.getByText(/模型校验失败/).waitFor();
   await button("分析日志").click();
   const unavailable = await downloadLog();
   assert.equal(unavailable.status, "waiting-for-scramble");
@@ -224,29 +229,14 @@ try {
   assert.deepEqual(unavailable.scan.occlusions, []);
   assert.equal(await page.getByRole("button", { name: /遮挡/ }).count(), 0);
   assert.ok(unavailable.events.some((e) => e.code === "hand-unavailable"));
-  assert.equal(unavailable.events.at(-1).code, "model-rejected");
   assert.doesNotMatch(JSON.stringify(unavailable), /inspection\.webm|wrong\.task|blob:/);
   await button("分析日志").click();
   assert.deepEqual(await snapshot(), raw);
-  const local = await readFile(`public/${modelPath}`).catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
-  if (local) {
-    await handFile.setInputFiles(`public/${modelPath}`);
-    await page.getByRole("checkbox", { name: /手部轨迹 · 0/ }).waitFor();
-    await button("重新分析").waitFor();
-    assert.match(await debug.innerText(), /当前帧未检出手/);
-    assert.equal(await handFile.count(), 0);
-    assert.deepEqual(await snapshot(), raw);
-  }
   await tracks.uncheck();
   await page.unroute(`**/${modelPath}`);
   await page.setViewportSize({ width: 385, height: 850 });
   const title = timeline.locator("strong");
   assert.ok(await title.evaluate((el) => el.scrollWidth <= el.clientWidth));
-  const heading = await title.boundingBox();
-  const upload = await timeline.getByRole("button", { name: "导入对齐证据" }).boundingBox();
-  assert.ok(heading.y + heading.height <= upload.y);
   await page.setViewportSize(desktop);
   await timeline.getByTitle("下一动作").click();
   const at = Number(await position.inputValue());
@@ -256,62 +246,6 @@ try {
   await timeline.getByTitle("上一动作").click();
   assert.equal(Number(await position.inputValue()), at);
   await position.press("Home");
-  const evidence = page.getByLabel("对齐证据文件");
-  const importSignal = (sha256) =>
-    evidence.setInputFiles({
-      name: "signal.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          schema: "cube-alignment/1",
-          sha256,
-          frames: Array.from({ length: 256 }, (_, i) => [i / 60, i >= 15 && i <= 18 ? 0.01 : 0.99]),
-        }),
-      ),
-    });
-  await importSignal("0".repeat(64));
-  await timeline.getByRole("alert").waitFor();
-  assert.deepEqual(await snapshot(), raw);
-  await importSignal(createHash("sha256").update(buffer).digest("hex"));
-  await timeline.getByTitle("移除对齐证据").waitFor();
-  assert.match(await timeline.innerText(), /待定/);
-  await timeline.getByTitle("移除对齐证据").click();
-  assert.deepEqual(await snapshot(), raw);
-  const calibration = page.getByRole("region", { name: "三阶视觉校准" });
-  const importCamera = (sha256) =>
-    calibration.getByLabel("视觉证据文件").setInputFiles({
-      name: "camera.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          schema: "cube-camera/1",
-          sha256,
-          width: 420,
-          height: 360,
-          region: null,
-          frames: Array.from({ length: 256 }, (_, i) => [i / 60, 1, []]),
-        }),
-      ),
-    });
-  await importCamera("0".repeat(64));
-  await calibration.getByText(/证据无效/).waitFor();
-  assert.deepEqual(await snapshot(), raw);
-  await importCamera(createHash("sha256").update(buffer).digest("hex"));
-  await calibration.getByText(/在画率低于 98%/).waitFor();
-  assert.match(await calibration.innerText(), /在画 0(?:\.0)?% · 清晰帧 0 \/ 256/);
-  assert.equal(await timeline.count(), 0);
-  await button("分析日志").click();
-  await log.getByRole("button", { name: /需核对/ }).click();
-  assert.match(await log.innerText(), /视觉证据校验未通过/);
-  assert.match(await log.innerText(), /首次未确认在画/);
-  const rejected = await downloadLog();
-  assert.equal(rejected.status, "failed");
-  assert.equal(rejected.review.failure, "visibility");
-  assert.equal(rejected.review.firstMissing, 0);
-  assert.equal(rejected.events.at(-1).code, "camera-imported");
-  await button("分析日志").click();
-  await button("移除视觉证据").click();
-  assert.deepEqual(await snapshot(), raw);
   await button("下一帧").click();
   assert.ok(Math.abs(Number(await position.inputValue()) - 1 / 60) < 0.001);
   await button("上一帧").click();
@@ -341,7 +275,7 @@ try {
   assert.ok(Number(await position.inputValue()) > 0);
   await position.press("Home");
   assert.deepEqual(await snapshot(), raw);
-  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
   const stats = page.getByRole("region", { name: "速拧统计" });
   assert.match(await stats.innerText(), /全程 TPS/);
   assert.match(await stats.innerText(), /10 步 ·/);
@@ -373,10 +307,37 @@ try {
   await button("下一步").click();
   await button("上一步").click();
   await button("时间轴").click();
+  const actualTime = page.getByRole("textbox", { name: "实际用时" });
+  const anchor = page.getByLabel("校准方式");
+  const start = page.getByRole("spinbutton", { name: "计时开始" });
+  const stop = page.getByRole("spinbutton", { name: "计时结束" });
+  // Stop just after the last verified turn, before the settled tail frames.
+  const measured = Math.ceil((verified.review.steps.at(-1).time - verified.review.range.start) * 100) / 100;
+  await actualTime.fill(String(measured));
+  await button("按用时校准").click();
+  await button("分析日志").click();
+  const retimed = await downloadLog();
+  assert.equal(retimed.status, "verified");
+  assert.deepEqual(retimed.review.steps, verified.review.steps);
+  assert.ok(Math.abs(retimed.review.range.end - retimed.review.range.start - measured) < 1e-9);
+  await button("分析日志").click();
+  await button("重估区间").click();
+  assert.equal(await stop.inputValue(), verified.review.range.end.toFixed(3));
   await page.getByPlaceholder("在当前帧添加字幕，持续 3 秒").fill("检查时间轴");
   await button("添加字幕").click();
   await button("去导出").click();
   assert.equal(await button("添加字幕").count(), 0);
+  assert.ok(await finish.isEnabled());
+  assert.ok(!(await finish.isChecked()));
+  await finish.check();
+  await button("预览片尾").click();
+  assert.ok(Math.abs(Number(await position.inputValue()) - verified.review.range.end) < 0.002);
+  const finishProject = page.waitForEvent("download");
+  await button("保存复盘").click();
+  const savedFinish = JSON.parse(await readFile(await (await finishProject).path(), "utf8"));
+  assert.equal(savedFinish.view.showFinish, true);
+  assert.deepEqual(savedFinish.moves.map((m) => m.move), expected);
+  await finish.uncheck();
   const download = page.waitForEvent("download");
   await button("下载字幕 · SRT").click();
   const subtitles = await readFile(await (await download).path(), "utf8");
@@ -432,7 +393,7 @@ try {
   await button("简洁叠加").click();
   assert.equal(await rail.count(), 0);
   await button("返回复盘").click();
-  await page.getByText("批量校正转动", { exact: true }).click();
+  await page.getByText("批量录入转动", { exact: true }).click();
   await button("载入当前记录").click();
   const bulk = page.locator("details textarea");
   const original = (await bulk.inputValue()).split("\n");
@@ -444,19 +405,9 @@ try {
   assert.equal(enteredLog.status, "manual");
   assert.deepEqual(enteredLog.review.steps, []);
   await button("分析日志").click();
-  const resume = page.getByRole("button", { name: /从末步继续识别/ });
-  await resume.click();
-  await button("追加已核对的 1 步").waitFor();
-  assert.match(await text(), /2 步 · 尚未验证还原/);
-  await button("取消").click();
-  await resume.click();
-  await page.getByRole("button", { name: /· D$/ }).click();
-  await button("追加已核对的 2 步").click();
-  await button("载入当前记录").click();
-  assert.deepEqual((await bulk.inputValue()).split("\n"), original.slice(0, 4));
-  await resume.click();
-  await page.getByRole("button", { name: /· R'$/ }).click();
-  await button("追加已核对的 6 步").click();
+  assert.equal(await page.getByRole("button", { name: /从末步继续识别/ }).count(), 0);
+  await bulk.fill(original.join("\n"));
+  await button("应用").click();
   assert.match(await stats.innerText(), /10 步 ·/);
   await button("载入当前记录").click();
   assert.deepEqual((await bulk.inputValue()).split("\n"), original);
@@ -484,33 +435,15 @@ try {
   const entered = JSON.parse(await readFile(await (await enteredStates).path(), "utf8"));
   assert.equal(entered.source, "manual");
   assert.equal(entered.states[1].referenceMatch.faces, 3);
-  await button("识别校正").click();
-  await button("框选识别区域").click();
-  await button("取消框选").waitFor();
-  await button("时间轴").click();
-  await button("识别校正").click();
-  await button("框选识别区域").click();
   const preview = page.getByLabel("复盘画面");
-  const bounds = await preview.boundingBox();
-  for (const edge of [0.05, 0.95])
-    await preview.click({ position: { x: bounds.width * edge, y: bounds.height * edge } });
-  await button("恢复全画面").waitFor();
-  await button("重新分析").waitFor();
   await button("项目与打乱").click();
   assert.match(await text(), /已确认 · B 组/);
   assert.match(await stats.innerText(), /10 步 ·/);
   const saved = page.waitForEvent("download");
   await button("保存复盘").click();
-  const cropped = JSON.parse(await readFile(await (await saved).path(), "utf8"));
-  assert.equal(cropped.moves.length, 10);
-  assert.ok(Math.abs(cropped.view.region.w - 0.9) < 0.01);
-  assert.ok(Math.abs(cropped.view.region.h - 0.9) < 0.01);
-  await button("识别校正").click();
-  await button("恢复全画面").click();
-  await page.getByText(/录入解法与多面画面吻合的步骤 · 10 \/ 10/).waitFor();
-  await button("重新分析").waitFor();
-  await button("项目与打乱").click();
-  assert.match(await text(), /已确认 · B 组/);
+  const savedReview = JSON.parse(await readFile(await (await saved).path(), "utf8"));
+  assert.equal(savedReview.moves.length, 10);
+  assert.equal(savedReview.view.region, undefined);
   await openCompetition();
   await round("f").click();
   await page.getByText("全轮打乱 · 1", { exact: true }).waitFor();
@@ -529,6 +462,45 @@ try {
   await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
   await button("使用输入的打乱").click();
   assert.match(await text(), /已确认 · 手动输入/);
+  // A two-page solve with only a fraction of a second of footage after
+  // the stop. Preview can still reach page 2 without extending the editor.
+  const paged = {
+    ...savedFinish,
+    markers: ["cross", "f2l", "f2l", "f2l", "f2l", "oll", "pll"].map((stage, i) => ({
+      stage, time: i ? savedFinish.moves[i].time : savedFinish.range.start,
+    })),
+    view: { ...savedFinish.view, shape: "landscape", replayPosition: "right" },
+  };
+  await page.getByLabel("复盘工程文件").setInputFiles({
+    name: "finish.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(paged)),
+  });
+  await page.getByText(/已确认 · 复盘文件/).waitFor();
+  await button("去导出").click();
+  assert.ok(await finish.isChecked());
+  assert.equal(await button("下一页").count(), 0);
+  await button("预览片尾").click();
+  await page.getByText("分段解法 · 1 / 2").waitFor();
+  await button("下一页").click();
+  await page.getByText("分段解法 · 2 / 2").waitFor();
+  assert.ok(await button("下一页").isDisabled());
+  assert.ok(Math.abs(Number(await position.inputValue()) - 256 / 60) < 0.002);
+  await button("上一页").click();
+  assert.ok(await button("上一页").isDisabled());
+  await position.fill("0.2");
+  assert.equal(await button("下一页").count(), 0);
+  const withFinish = page.waitForEvent("download", { timeout: 90000 });
+  await button("导出复盘视频").click();
+  const finished = new Input({ formats: ALL_FORMATS, source: new BufferSource(await readFile(await (await withFinish).path())) });
+  try {
+    const sink = new EncodedPacketSink(await finished.getPrimaryVideoTrack());
+    const last = await sink.getPacket(Infinity, { metadataOnly: true });
+    // Three seconds of intro, the original stop time and two three-second pages.
+    assert.ok(Math.abs(last.timestamp - (3 + paged.range.end + 3)) < 0.002, String(last.timestamp));
+    assert.ok(Math.abs((await finished.computeDuration()) - (3 + paged.range.end + 6)) < 0.002);
+  } finally {
+    finished.dispose();
+  }
+  await button("返回复盘").click();
   // A separate solved timeline gives deterministic splits regardless of the video decoder's frame timing.
   const project = {
     version: 1,
@@ -576,12 +548,6 @@ try {
     }
   });
   assert.deepEqual(animation, { distinct: 5, sameOnRewind: true });
-  await button("识别校正").click();
-  const intervalOnly = page.getByLabel("仅分析选定片段");
-  await intervalOnly.check();
-  await page.getByText(/可读帧 \d+ \/ 21[56]/).waitFor();
-  await intervalOnly.uncheck();
-  await page.getByText(/可读帧 \d+ \/ 256/).waitFor();
   await button("速拧统计").click();
   assert.equal(await stats.locator("table").isVisible(), false);
   await button("速拧统计").click();
@@ -594,7 +560,30 @@ try {
   await button("跳转到F2L").waitFor();
   await button("自动分段").click();
   await button("跳转到PLL").waitFor();
-  const stop = page.getByRole("spinbutton", { name: "计时结束" });
+  await actualTime.fill("1:60");
+  await button("按用时校准").click();
+  await page.getByRole("alert").filter({ hasText: "请输入正数秒" }).waitFor();
+  await actualTime.fill("1.25");
+  await button("按用时校准").click();
+  await page.getByRole("alert").filter({ hasText: "无法保留所有动作" }).waitFor();
+  assert.equal(await stop.inputValue(), "3.500");
+  await actualTime.fill("0:02.75");
+  await actualTime.press("Enter");
+  assert.equal(await start.inputValue(), "0.500");
+  assert.equal(await stop.inputValue(), "3.250");
+  assert.deepEqual(await stats.locator("tbody strong").allTextContents(), ["1.00", "0.57"]);
+  await anchor.selectOption("end");
+  await actualTime.fill("2.50");
+  await button("按用时校准").click();
+  assert.equal(await start.inputValue(), "0.750");
+  assert.equal(await stop.inputValue(), "3.250");
+  const adjustedFile = page.waitForEvent("download");
+  await button("保存复盘").click();
+  const adjusted = JSON.parse(await readFile(await (await adjustedFile).path(), "utf8"));
+  assert.deepEqual(adjusted.range, { inspection: 0, start: 0.75, end: 3.25 });
+  assert.deepEqual(adjusted.moves, project.moves);
+  await start.fill("0.5");
+  await start.blur();
   await stop.fill("4");
   await stop.blur();
   assert.deepEqual(await stats.locator("tbody strong").allTextContents(), ["1.00", "0.40"]);
@@ -649,21 +638,18 @@ try {
   await round("1").click();
   await page.getByText("推荐 · B 组 · 备用 #1", { exact: true }).waitFor();
   await button("确认打乱").click();
-  assert.match(await text(), /全程核验未通过/);
-  assert.match(await text(), /原片帧率不足/);
-  assert.match(await text(), /画面检查/);
-  assert.match(await text(), /初态朝向已校准/);
-  assert.equal(await stats.count(), 0);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
+  assert.match(await text(), /打乱与画面匹配/);
+  assert.match(await stats.innerText(), /10 步 ·/);
   await button("时间轴").click();
-  await page.getByText("批量校正转动", { exact: true }).click();
+  await page.getByText("批量录入转动", { exact: true }).click();
   await bulk.fill(original.slice(0, 2).join("\n"));
   await button("应用").click();
   assert.match(await stats.innerText(), /2 步 ·/);
   assert.match(await stats.innerText(), /TPS/);
-  assert.equal(await resume.count(), 0);
   await button("恢复自动识别").click();
-  assert.match(await text(), /全程核验未通过/);
-  assert.equal(await stats.count(), 0);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
+  assert.match(await stats.innerText(), /10 步 ·/);
 
   // The same 30 fps video can be verified for OH. Switching events must
   // recompute the gate even when both events use a 3×3 grid.
@@ -673,7 +659,7 @@ try {
   assert.match(await text(), /最低 30 fps/);
   await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
   await button("使用输入的打乱").click();
-  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
   assert.match(await stats.innerText(), /10 步 ·/);
   await puzzle.selectOption("222");
   await page.getByText(/计时区间帧率不足/).waitFor();
@@ -682,7 +668,7 @@ try {
   await page.getByText(/计时区间帧率达标/).waitFor();
   assert.match(await text(), /最低 30 fps/);
   await puzzle.selectOption("333");
-  await page.getByText(/计时区间帧率不足/).waitFor();
+  await page.getByText(/计时区间帧率达标/).waitFor();
   const highRate = await makeClip(page, "cube", 120);
   await page.locator("input[type=file][accept*=video]").setInputFiles({
     name: "cube-120fps.webm",
@@ -694,36 +680,35 @@ try {
   assert.match(await text(), /计时区间帧率达标/);
   await button("下一帧").click();
   assert.ok(Math.abs(Number(await position.inputValue()) - 1 / 120) < 0.001);
-  const dropped = await makeClip(page, "drop");
+  const dropped = await makeClip(page, "drop", 30);
   await page.locator("input[type=file][accept*=video]").setInputFiles({
     name: "inspection-gap.webm",
     mimeType: "video/webm",
     buffer: dropped,
   });
-  await analyzeVideo("333");
-  await page.getByText(/可读帧 \d+ \/ 252/).waitFor();
+  await analyzeVideo("333bf");
+  await page.getByText(/可读帧 \d+ \/ 124/).waitFor();
   // The first measured layer turn now sets the boundary even without a
   // scramble. A gap confined to inspection must not fail the solve rate.
-  assert.match(await text(), /首次转层（估计） · 1\.583秒/);
-  assert.match(await text(), /计时区间帧率达标 · 60\.00 fps/);
+  assert.match(await text(), /首次转层（估计） · 1\.567秒/);
+  assert.match(await text(), /计时区间帧率达标 · 30\.00 fps/);
   await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
   await button("使用输入的打乱").click();
-  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
   await button("时间轴").click();
-  const start = page.getByRole("spinbutton", { name: "计时开始" });
   await start.fill("0");
   await start.blur();
   assert.match(await text(), /原片帧率不足/);
   assert.equal(await stats.count(), 0);
   await start.fill("1.5");
   await start.blur();
-  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
   await page.locator("input[type=file][accept*=video]").setInputFiles({
-    name: "solve-gap.webm", mimeType: "video/webm", buffer: await makeClip(page, "solve-drop"),
+    name: "solve-gap.webm", mimeType: "video/webm", buffer: await makeClip(page, "solve-drop", 30),
   });
-  await analyzeVideo("333");
-  await page.getByText(/可读帧 \d+ \/ 252/).waitFor();
-  assert.match(await text(), /首次转层（估计） · 1\.583秒/);
+  await analyzeVideo("333bf");
+  await page.getByText(/可读帧 \d+ \/ 124/).waitFor();
+  assert.match(await text(), /首次转层（估计） · 1\.567秒/);
   assert.match(await text(), /计时区间帧率不足/);
   await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
   await button("使用输入的打乱").click();
@@ -737,7 +722,7 @@ try {
   await button("重新分析").waitFor();
   await page.getByPlaceholder("粘贴完整打乱公式").fill(extra.moves);
   await button("使用输入的打乱").click();
-  assert.match(await text(), /初态朝向已校准/);
+  assert.match(await text(), /打乱与画面匹配/);
   assert.match(await text(), /全程核验未通过/);
   assert.equal(await stats.count(), 0);
   await button("时间轴").click();
@@ -757,6 +742,15 @@ try {
   assert.match(failedSrt, /观察 · 起手待定 · 无法识别/);
   assert.doesNotMatch(failedSrt, /≈|TPS|· [RUFLDB]/);
   await button("返回复盘").click();
+  await button("时间轴").click();
+  assert.equal(await anchor.inputValue(), "end");
+  assert.ok(await anchor.isDisabled());
+  await actualTime.fill("2.25");
+  await button("按用时校准").click();
+  assert.equal(await start.inputValue(), "0.950");
+  assert.equal(await stop.inputValue(), "3.200");
+  assert.equal(await stats.count(), 0);
+  await button("项目与打乱").click();
   await openCompetition();
   assert.equal(await query.inputValue(), "");
   await page.keyboard.press("Escape");
@@ -849,7 +843,7 @@ try {
   assert.equal(cvLoads, 1);
   await button("开始分析").click();
   await button("重新分析").waitFor();
-  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
   await button("选择方式").click();
   await button("直接分析视频").click();
   await button("开始分析").click();
@@ -866,7 +860,7 @@ try {
   await button("确认打乱").click();
   assert.equal(await modal.isVisible(), false);
   assert.equal(await currentStep(), "分析与复盘");
-  assert.match(await text(), /自动识别 100% · 全程核验通过/);
+  assert.match(await text(), /自动识别 · 全程核验通过/);
   // The cube path still works if the local WASM bundle cannot load.
   await page.route(opencv, (route) => route.abort());
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -875,24 +869,11 @@ try {
   await analyzeVideo();
   await button("重新分析").waitFor();
   assert.match(await text(), /自动识别项目 · 三阶/);
-  // Leave both imports pending until their original scan has been discarded.
-  for (const label of ["视觉证据文件", "对齐证据文件"]) {
-    await page.getByLabel(label).evaluate((el) => {
-      const data = new DataTransfer();
-      data.items.add(new File(["{"], "late.json", { type: "application/json" }));
-      el.files = data.files;
-      el.files[0].text = () => new Promise((resolve) => (window.finishImports ??= []).push(() => resolve("{")));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  }
-  assert.equal(await page.evaluate(() => window.finishImports.length), 2);
   await puzzle.selectOption("444");
-  await button("重新分析").waitFor();
-  await page.evaluate(() => window.finishImports.forEach((finish) => finish()));
+  await page.getByText(/可读帧 \d+ \/ 256/).waitFor();
   await button("分析日志").click();
   const fallbackLog = await downloadLog();
   assert.equal(fallbackLog.event, "444");
-  assert.ok(!fallbackLog.events.some((e) => e.code.endsWith("-rejected")));
   await button("分析日志").click();
   await page.unroute(opencv);
   // Packet metadata alone cannot certify an HTML video seek as a native frame.
@@ -911,7 +892,7 @@ try {
   await button("开始分析").click();
   await page.getByText(/无法核实原帧时间/).waitFor();
   assert.match(await text(), /原片平均 [0-9.]+ fps/);
-  assert.match(await text(), /初态朝向已校准/);
+  assert.match(await text(), /打乱与画面匹配/);
   assert.match(await text(), /全程核验未通过/);
   assert.equal(await stats.count(), 0);
   await button("分析日志").click();

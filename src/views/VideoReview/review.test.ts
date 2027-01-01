@@ -3,10 +3,12 @@ import test from "node:test";
 import { Vector3 } from "three/src/math/Vector3.js";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { reviewFormats } from "./measurements";
+import { pictureBand, stableBand } from "./contentBand";
 import { prepareCube } from "../Wca/Summary/cube";
 import { camera, turnAt } from "../Wca/Summary/puzzle3d";
 import {
   gridTracker,
+  parkedGrids,
   detect,
   consensusSize,
   estimateFrameSize,
@@ -29,16 +31,23 @@ import {
   nearest,
 } from "./recognition";
 import { alignedFaces, calibrate, orientations, unfolded } from "./pose";
-import { cameraAxes, inspectionView } from "./inspectionView";
-import { corroborateTurn, corroborateTurns } from "./turnEvidence";
+import { cameraAxes, inspectionView, interpolateViews, replayView, rotationOf } from "./inspectionView";
+import { trackViews } from "./heldView";
+import { corroborateTurn, corroborateTurns, layerOf, turnTable } from "./turnEvidence";
 import { fingerStrokes, handDirection, handMotion, markOcclusion, strokeDirection } from "./motion";
-import { fingerDistance, handDetector, handTracker } from "./hands";
+import { fingerDistance, handDetector, handTracker, handsAtCube } from "./hands";
 import { handUsage, solveHandUsage, turnHandUsage } from "./handUsage";
 import { firstLayerTurn } from "./turnStart";
+import { stickerTracker } from "./stickerTrack";
+import { evidence } from "./projectedEvidence";
+import { liftTracker } from "./liftTrack";
+import { liftEvidence } from "./liftEvidence";
+import { faceTrack } from "./faceTrack";
+import { physicalGrid, pieceGroup, possible } from "./pieceConstraints";
 import { cubeLayout } from "./cubeLayout";
 import { reconstructInitial } from "./initialState";
 import { equivalentScramble } from "./solveInitial";
-import { faceFlow, layerFlow } from "./flow";
+import { faceFlow, layerFlow, stickerStroke } from "./flow";
 import {
   actionTurns,
   gridToHand,
@@ -56,17 +65,27 @@ import { fingerPeaks } from "./fingerPeaks";
 import { alignmentWindows, readAlignment } from "./alignment";
 import { cameraQuality, readCamera, type CameraFrame, type CameraEvidence } from "./cameraEvidence";
 import { recognizeCamera } from "./cameraSearch";
-import { analysisLog, handStats, occludedCells, occlusionAlerts, occlusionWindows, previewSample, type DiagnosticInput } from "./diagnostics";
+import { analysisLog, handStats, occludedCells, occlusionAlerts, occlusionEvidence, occlusionWindows, previewSample, type DiagnosticInput } from "./diagnostics";
+import { occlusionCrop, occlusionPages } from "./occlusionFrames";
 import { cubeStage, prepareModel, modelMarkers } from "./stages";
-import { readProject, turnCount, parseMoves, type Project } from "./project";
-import { sourceBox } from "./media";
-import { activity, motionBounds, placement, videoPickup } from "./solveMotion";
+import { readProject, packViews, unpackViews, turnCount, parseMoves, type Project } from "./project";
+import { calibrateTiming, parseSolveTime } from "./solveTiming";
+import { presentationTimes, sourceBox } from "./media";
+import { activity, motionBounds, overheadPickup, placement, videoAttempts, videoPickup } from "./solveMotion";
 import { uprightGrid } from "./uprightGrid";
 import { alignReference, compareReference, stateRecord } from "./reference";
-import { atTime, framing, panelPosition, scanFrame, srt, type Scene } from "./overlay";
+import { atTime, framing, panelPosition, prepareFinish, scanFrame, srt, type Scene } from "./overlay";
 import { cubeProgress, prepareReplay, replayLayout, replayStep, scramblePages } from "./replay";
+import { finishFrames, finishPageAt, layoutFinish } from "./finish";
 import { analyzeSolve, longGaps, phaseAt, selectSteps, share, statisticsCsv } from "./statistics";
 import { adjacentFrame, averageFps, checkFrameRate, frameIndex, minimumFps, type RateCheck } from "./frameRate";
+
+test("packet navigation excludes edit-list preroll without shifting visible frames", () => {
+  assert.deepEqual(presentationTimes([-0.32, 0.043, -0.11, 0.01, 0.01, NaN, 0.077]), [0.01, 0.043, 0.077]);
+  assert.deepEqual(presentationTimes([2.25, 2, 2.5]), [0, 0.25, 0.5]);
+  assert.deepEqual(presentationTimes([-0.01, -0.04]), []);
+  assert.deepEqual(presentationTimes([]), []);
+});
 
 test("review measurements follow the selected locale and preserve timing precision", () => {
   for (const { key } of SUPPORTED_LOCALES) {
@@ -339,6 +358,488 @@ function sample(n: number, time: number, alg: string, view = 0): Observation {
     })),
   };
 }
+function projected(time: number, alg: string, view: number): Observation {
+  const { faces } = sample(3, time, alg, view);
+  return {
+    time, faces: [], box: { x: 10, y: 10, w: 90, h: 90 },
+    projection: { faces, score: 9, camera: [55, 55, 30, 0, 0, 0] },
+  };
+}
+
+test("a lift needs repeated surface measurements and never reuses old colours across missing frames", () => {
+  const cells = [0, 1, 2, 3, 4, 5, 2, 3, 4];
+  const frame = syntheticGrid(3, cells);
+  const blank = hideSyntheticCells(frame, 3, cells.map((_, i) => i));
+  const start = (count: number) => {
+    const track = liftTracker();
+    for (let i = 0; i < count; i++) track(frame, i / 60, { score: 9, camera: [90, 70, 30, 0, 0, 0], faces: [] });
+    return track;
+  };
+  assert.equal(start(2)(frame, 2 / 60), undefined);
+  const track = start(3);
+  assert.deepEqual(track(frame, 3 / 60)?.projection.faces[0].cells, cells);
+  assert.equal(track(blank, 4 / 60), undefined);
+  const changed = [5, ...cells.slice(1)];
+  assert.deepEqual(track(syntheticGrid(3, changed), 5 / 60)?.projection.faces[0].cells, changed);
+  for (let i = 6; i < 18; i++) assert.equal(track(blank, i / 60), undefined);
+  assert.equal(track(frame, 18 / 60), undefined);
+  assert.equal(start(3)(frame, 1), undefined);
+});
+
+test("lifted grids resolve a regrip in either direction from later frames without inventing hidden centres", () => {
+  const views = orientations(3), front = frontView(3);
+  const side = views.find((p) => p.down.every((v, i) => v === front.down[i]) && p.right.every((v, i) => v === -front.normal[i]))!;
+  const initial = facelets(prepareCube(3, base));
+  const samples = Array.from({ length: 17 }, (_, i) => {
+    const turned = i >= 5 && i < 11;
+    const s = projected(i / 60, base, views.indexOf(turned ? side : front));
+    s.surface = i < 3;
+    s.lifted = !s.surface;
+    s.projection!.camera[3] = turned ? -0.72 : 0.72;
+    if (i === 5 || i === 11) for (const face of s.projection!.faces) face.occluded = [4];
+    return s;
+  });
+  const read = (frames: Observation[]) => liftEvidence(initial, frames, frames.map((_, i) => evidence(frames, i, initial)));
+  assert.equal(read(samples.slice(0, 8)), undefined);
+  assert.equal(read(samples.slice(3)), undefined);
+  const aligned = read(samples)!;
+  for (const [i, frame] of aligned.entries()) {
+    const pose = i >= 5 && i < 11 ? side : front;
+    const visible = [0, 2, 3].flatMap((k) => pose.grids[k].filter((_, j) => j !== 4 || (i !== 5 && i !== 11)));
+    assert.deepEqual(frame.reads[0].poses, [visible]);
+    assert.deepEqual(frame.reads[0].colours, visible.map((k) => initial[k]));
+  }
+});
+
+test("a middle slice after lift moves the centres, not the camera, and needs a measured finish", () => {
+  const view = orientations(3).indexOf(frontView(3));
+  const moves = ["2R", "2F'", "D", "R'"];
+  const setup = "R D' 2F 2R'";
+  const samples = frameTimes(60, 0.8).map((time, i) => {
+    const s = projected(time, [setup, ...moves.slice(0, Math.floor(i / 10))].join(" "), view);
+    s.surface = i < 7;
+    s.lifted = !s.surface;
+    if (i >= 18 && i < 22) s.projection = undefined;
+    return s;
+  });
+  const run = (frames: Observation[]) => recognize(3, setup, frames, { inspection: 0, start: 0, end: 0.8 }, passingRate);
+  const result = run(samples);
+  assert.equal(result.failure, undefined);
+  assert.deepEqual(result.moves.map((m) => m.move), moves);
+  assert.deepEqual(run(samples.slice(0, 40)).moves, []);
+});
+
+test("embedded video requires persistent letterbox edges, not captions or an isolated dark frame", () => {
+  const width = 64, height = 160, data = new Uint8ClampedArray(width * height * 4);
+  for (const [a, b] of [[10, 17], [44, 117], [135, 140]]) data.fill(190, a * width * 4, b * width * 4);
+  const band = pictureBand({ width, height, data });
+  assert.deepEqual(band, { top: 44, bottom: 117 });
+  assert.deepEqual(stableBand([band, band, undefined, band, band], height), { x: 0, y: 44 / height, w: 1, h: 72 / height });
+  assert.equal(stableBand([band, band, band, { top: 31, bottom: 99 }, undefined], height), undefined);
+  assert.equal(pictureBand({ width, height, data: data.fill(75) }), undefined);
+});
+
+test("a held monochrome face can replace a fragmented mask, but the previous colours cannot fill an empty frame", () => {
+  const hand = { id: 1, span: 46, points: Array.from({ length: 21 }, () => ({ x: 85, y: 55 })) };
+  const track = gridTracker(3, true);
+  assert.ok(track(syntheticGrid(3, [0, 2, 3, 4, 5, 0, 2, 3, 4], 18), 0, [hand]).box);
+  const orange = syntheticGrid(3, Array(9).fill(3), 18);
+  const next = track(orange, 1 / 30, [hand]);
+  assert.ok(next.box && next.box.w > 40 && next.box.h > 40);
+  assert.ok(next.projection && next.projection.faces[0].cells.filter(c => c === 3).length >= 6);
+  const empty = track({ ...orange, data: new Uint8ClampedArray(orange.data.length) }, 2 / 30, [hand]);
+  assert.equal(empty.projection, undefined);
+  assert.deepEqual(empty.faces, []);
+});
+
+test("rigid tracking samples fresh pixels while the hand detector blinks", () => {
+  const cells = [0, 2, 3, 4, 5, 0, 2, 3, 4];
+  const hand = { id: 1, span: 25, points: Array.from({ length: 21 }, () => ({ x: 72, y: 42 })) };
+  const track = gridTracker(3, true);
+  const image = syntheticGrid(3, cells, 10);
+  assert.deepEqual(track(image, 0, [hand]).projection?.faces[0].cells, cells);
+  const changed = cells.slice().reverse();
+  assert.deepEqual(track(syntheticGrid(3, changed, 10), 1 / 30, []).projection?.faces[0].cells, changed);
+  assert.equal(track({ ...image, data: new Uint8ClampedArray(image.data.length) }, 2 / 30, []).projection, undefined);
+  assert.equal(gridTracker(2, true)(image, 0).projection, undefined);
+});
+
+function warmTop(order = 3): Pixels {
+  const width = 320, height = 240, data = new Uint8ClampedArray(4 * width * height);
+  function fill(x: number, y: number, w: number, h: number, rgb: number[]) {
+    for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) data.set(rgb, 4 * (v * width + u));
+  }
+  fill(90, 42, 90, 60, [224, 207, 188]);
+  fill(90, 102, 90, 60, [236, 101, 15]);
+  fill(120, 102, 30, 20, [208, 35, 32]);
+  for (let i = 1; i < order; i++) for (let j = 1; j < order; j++)
+    fill(88 + 90 * i / order, 40 + 60 * j / order, 4, 4, [42, 26, 17]);
+  if (order === 3) fill(131, 69, 8, 6, [44, 89, 199]); // centre logo
+  return { width, height, data };
+}
+
+test("a warm white 3x3 face with a logo anchors both visible sides, not just the saturated strip", () => {
+  const image = warmTop();
+  assert.equal(estimateFrameSize(image), 3);
+  const s = gridTracker(3, true)(image, 0);
+  assert.equal(s.faces.length, 2);
+  assert.deepEqual(s.faces[0].cells, Array(9).fill(1));
+  assert.deepEqual(s.faces[1].cells, [3, 0, 3, 3, 3, 3, 3, 3, 3]);
+  assert.equal(s.faces[1].edge, 2);
+  assert.deepEqual(s.faces[0].corners.slice(2).reverse(), s.faces[1].corners.slice(0, 2));
+  assert.ok(s.box && s.box.y <= 44 && s.box.y + s.box.h >= 159 && s.box.w >= 86);
+  for (const order of [1, 6]) {
+    const other = warmTop(order);
+    assert.notEqual(estimateFrameSize(other), 3);
+    assert.equal(gridTracker(3, true)(other, 0).closeSide, undefined);
+  }
+});
+
+test("a clipped row can maintain bounds but cannot shrink the face, invent colours or bridge a lost track", () => {
+  const track = gridTracker(3, true);
+  const image = warmTop();
+  const { box } = track(image, 0);
+  image.data.fill(0, 4 * 61 * image.width);
+  const strip = track(image, 0.03);
+  assert.ok(strip.closeSide && box && strip.box && strip.box.h >= box.h && strip.box.w >= box.w);
+  assert.deepEqual(strip.faces, []);
+  assert.equal(strip.projection, undefined);
+  const blank = { ...image, data: new Uint8ClampedArray(image.data.length) };
+  assert.equal(track(blank, 0.05).box, undefined);
+  blank.data.fill(230);
+  assert.equal(track(blank, 0.08).closeSide, undefined);
+  assert.equal(track(image, 0.17).closeSide, undefined);
+});
+
+test("occluded motion needs a continuous fingertip and local colour flow distinct from palm and cube motion", () => {
+  function view(time: number, shift = 0, flick = 0, id = 1): Observation {
+    const points = Array.from({ length: 21 }, (_, i) => ({ x: 100 + shift + (i === 8 ? flick : 0), y: i === 0 ? 200 : 100 }));
+    return { time, closeSide: 100, faces: [], hands: [{ id, span: 100, points }] };
+  }
+  const a = view(0), b = view(0.02, 3, 10);
+  const patches = (motion: number, colour = 2) => Array.from({ length: 18 }, (_, i) => ({
+    x: (i < 6 ? 1 : 1.7) + (i % 3) * 0.1, y: 1 + Math.floor(i / 3) * 0.1,
+    u: 0.03 + (i < 6 ? motion : 0), v: 0, colour,
+  }));
+  const tracks = patches(0.1);
+  const stroke = stickerStroke(a, b, tracks);
+  assert.ok(stroke && stroke.tip === 8 && stroke.dx === 10 && stroke.dy === 0);
+  const actions = videoActions(3, [{ ...a, stroke, contactTime: b.time }, b]);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].evidence, "motion");
+  assert.deepEqual(actions[0].candidates, []);
+  assert.deepEqual(actions[0].finger, { hand: 1, tip: 8 });
+  assert.equal(stickerStroke(a, view(0.02, 13), tracks), undefined); // rigid palm
+  assert.equal(stickerStroke(a, b, patches(0)), undefined); // moving finger over stationary stickers
+  assert.equal(stickerStroke(a, b, patches(-0.1)), undefined);
+  assert.equal(stickerStroke(a, b, patches(0.1, 1)), undefined); // warm reflections on skin
+  assert.equal(stickerStroke(a, view(0.02, 3, 10, 2), tracks), undefined);
+  assert.equal(stickerStroke(a, view(0.1, 3, 10), tracks), undefined);
+  assert.equal(stickerStroke(a, b, tracks.slice(0, 8)), undefined);
+});
+
+test("3x3 inspection votes use distinct pre-pickup images, not grids, repeats or the solve", () => {
+  const frames = Array.from({ length: 6 }, (_, i) =>
+    [0, 1, 2, 3].map((k) => projected(i * 0.2 + k / 30, base, 4 * i + (i % 4)))).flat();
+  const cell = frames[1].projection!.faces[0].cells;
+  cell[0] = (cell[0] + 1) % 6;
+  const after = frames.map((s, i) => projected(1.2 + s.time, "R U", i));
+  const result = reconstructInitial(3, [...frames, ...after], 0, 1.2);
+  assert.equal(result.status, "unique");
+  assert.deepEqual(result.state, facelets(prepareCube(3, base)));
+  const single = frames[0];
+  assert.equal(reconstructInitial(3, [single, single, ...after], 0, 1.2).status, "insufficient");
+  assert.notEqual(reconstructInitial(3, frames.map((s) => ({ ...s, time: 0 })), 0, 1.2).status, "unique");
+});
+
+test("an ambiguous inspection needs repeated, ordered opening images, not a single frame or the finish", () => {
+  const hidden = new Set(cubeLayout(3).edges.slice(0, 2).flat());
+  const inspection = Array.from({ length: 24 }, (_, i) => {
+    const s = projected(i / 30, base, i);
+    for (const face of s.projection!.faces) {
+      const grid = orientations(3)[i].grids[(face.edge ?? -1) + 1];
+      face.cells = face.cells.map((c, k) => hidden.has(grid[k]) ? -1 : c);
+    }
+    return s;
+  });
+  const rest = [0, 1, 2, 3].map((k) => projected(1 + k / 30, base, 13));
+  const turned = [0, 1, 2, 3].map((k) => projected(1.3 + k / 30, `${base} R`, 13));
+  const recover = (frames: Observation[], end?: number) => reconstructInitial(3, [...inspection, ...frames], 0, 1, end);
+  assert.equal(recover([...rest, ...turned]).status, "ambiguous");
+  assert.equal(recover(turned, 2).status, "ambiguous");
+  assert.equal(recover([...rest, turned[0], turned[0], turned[0]], 2).status, "ambiguous");
+  assert.equal(recover([...rest, ...turned.map((s) => ({ ...s, time: s.time + 1 }))], 3).status, "ambiguous");
+  const result = recover([...rest, ...turned], 2);
+  assert.equal(result.status, "unique");
+  assert.equal(result.opening, true);
+  assert.deepEqual(result.state, facelets(prepareCube(3, base)));
+});
+
+test("a sustained pickup precedes a late layer read; a flash cannot start or end a projected solve", () => {
+  const frames = frameTimes(30, 6).map((time) => ({
+    ...projected(time, time < 4 ? base : "", 0),
+    activity: { upper: time === 0.5 || (time >= 1.5 && time < 4) ? 0.06 : 0,
+      lower: time >= 4.2 && time < 4.5 ? 0.09 : 0 },
+  }));
+  const range = suggestRange(frames, 6, 3, base, 3.5);
+  assert.equal(range.start, 1.5);
+  assert.ok(range.end >= 4.2 && range.end <= 4.5);
+  assert.equal(videoPickup(frames.slice(0, 44), 3, 0, 1.45), undefined);
+  const both = [...frames.slice(0, -1), ...frames.map((s) => ({ ...s, time: s.time + 6 }))];
+  const attempts = videoAttempts(both, 3, 12);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].start, 1.5);
+  assert.ok(attempts[0].end < attempts[1].inspection);
+  assert.ok(Math.abs(attempts[1].start - 7.5) < 1e-6);
+  assert.ok(attempts[1].end >= 10.2 && attempts[1].end <= 10.5);
+  assert.deepEqual(videoAttempts(both, 4, 12), []);
+});
+
+test("a late blindfolded pickup includes memorisation on the clock, but not in action tracking", () => {
+  function attempt(height: number, lostId = false, oneView = false) {
+    const frames = frameTimes(30, 30).map((time, i) => {
+      const raised = time >= 25 && time < 25.5;
+      return {
+        ...projected(time, time < 28 ? base : "", oneView ? 0 : i % 24),
+        hands: [1, 2].map(id => ({
+          id: lostId && id === 1 && time >= 25.3 ? 3 : id, span: 52,
+          points: Array.from({ length: 21 }, () => ({ x: 60, y: raised && id === 1 ? height : 55 })),
+        })),
+        activity: { upper: time >= 21 && time < 28 ? 0.06 : 0, lower: time >= 28.2 && time < 28.5 ? 0.09 : 0 },
+      };
+    });
+    const attempts = videoAttempts(frames, 3, 30);
+    assert.equal(attempts.length, 1);
+    return attempts[0];
+  }
+  const range = attempt(-90);
+  assert.equal(range.start, 21);
+  assert.equal(range.inspection, 21);
+  assert.equal(range.execution, 25.5);
+  assert.equal(inspectionEnd(3, range), 25.5);
+  assert.equal(actionCheckRange(range, undefined, 0, 30).range.start, 25.5);
+  assert.equal(attempt(-40).execution, undefined);
+  assert.equal(attempt(-90, true).execution, undefined);
+  assert.equal(attempt(-90, false, true).execution, undefined);
+});
+
+test("a sustained change of face keeps four independent rolls but never fills missing centres or long gaps", () => {
+  const initial = cubeLayout(3).solved;
+  const held = { cells: Array(9).fill(0), quality: 0.99, corners: [] };
+  const turned = { ...held, cells: [1, 0, 5, 1, 1, 0, 4, 2, 2] };
+  const frames = Array.from({ length: 92 }, (_, index) => ({ index, time: index / 30, pulse: 0, reads: [] }));
+  const samples: Observation[] = frames.map(({ time }) => ({ time, faces: [held] }));
+  assert.equal(faceTrack(initial, samples, frames), undefined);
+  samples[20].faces = [turned];
+  samples[20].hypotheses = Array.from({ length: 30 }, () => ({ faces: [turned], score: 9, camera: [0, 0, 1, 0, 0, 0] }));
+  assert.equal(faceTrack(initial, samples, frames), undefined);
+  for (let i = 21; i < frames.length; i++) samples[i].faces = i >= 60 && i < 91 ? [] : [turned];
+  samples[24].faces = [{ ...turned, occluded: [4] }];
+  const track = faceTrack(initial, samples, frames);
+  assert.ok(track && track.from < 20);
+  const rolls = track.rotations.map(map => {
+    const read = map.get(frames[21])![0];
+    assert.equal(read.poses.length, 1);
+    assert.deepEqual(read.poses, map.get(frames[59])![0].poses);
+    assert.ok(!map.has(frames[24]) && !map.has(frames[91]));
+    return read.poses[0][0];
+  });
+  assert.equal(new Set(rolls).size, 4);
+});
+
+test("projected tracking separates regrips from turns at 30 fps and never fills a missing solution", () => {
+  const alg = "R U F' L";
+  // The extra B/B' is deliberate: applying the inverse setup would miss it.
+  const moves = ["L'", "B", "B'", "F", "U'", "R'"];
+  const range = { inspection: 0, start: 0.3, end: 2.4 };
+  const frames = frameTimes(30, range.end).map((time, i) => {
+    const step = Math.max(0, Math.floor((i - 6) / 9));
+    const s = projected(time, [alg, ...moves.slice(0, step)].join(" "), Math.floor(i / 5) % 24);
+    if (i === 33) return { time, faces: [] };
+    if (i % 7 === 0) s.projection!.faces[1].cells[2] = -1;
+    if (i === 20) s.projection!.faces[0].cells[1] = (s.projection!.faces[0].cells[1] + 1) % 6;
+    return s;
+  });
+  const check = (observations: Observation[], scramble = alg) =>
+    recognize(3, scramble, observations, range, checkFrameRate("333", frameTimes(30, range.end), range));
+  const run = check(frames);
+  assert.equal(run.failure, undefined);
+  assert.deepEqual(run.moves.map((m) => m.move), moves);
+  assert.ok(run.moves.every((m) => frames.some((s) => s.time === m.time && s.projection)));
+  assert.deepEqual(check(frames, base).moves, []);
+  assert.equal(check(frames.filter((s) => s.time < 0.8 || s.time > 1.5)).failure, "gap");
+  const oneFace = frames.map((s) => s.time < 1.8 || !s.projection ? s :
+    { ...s, projection: { ...s.projection, faces: s.projection.faces.slice(0, 1) } });
+  assert.deepEqual(check(oneFace).moves, []);
+  const unfinished = frames.map((s) => s.time < 2 ? s : projected(s.time, "R", 3));
+  assert.deepEqual(check(unfinished).moves, []);
+  assert.deepEqual(recognize(3, alg, frames, range, { minimum: 30, fps: null, failure: "unknown-fps" }).moves, []);
+});
+
+// The setup is only an initial state. The camera sees neither a turn label
+// nor the intermediate alignments; hand positions are in analysis pixels.
+test("a partially turned row follows the cylinder of rotation and never borrows its previous pixels", () => {
+  const width = 240, height = 200, angle = 0.59;
+  const frame = { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  const labels = new Int8Array(width * height).fill(-1);
+  const colours = [0, 1, 2, 3, 4, 5, 0, 1, 2];
+  // Orthographic view: rotate the top stickers at depth 1.5 pitches about
+  // the vertical axis. The trailing two rows are still aligned.
+  const offset = 1.5 * Math.sin(angle);
+  for (const [i, colour] of colours.entries()) {
+    const column = i % 3 - 1, half = i < 3 ? 9 : 11;
+    const x = Math.round(120 + 25 * (i < 3 ? column * Math.cos(angle) + offset : column));
+    const y = 75 + Math.floor(i / 3) * 25;
+    for (let row = y - 11; row <= y + 11; row++) labels.fill(colour, row * width + x - half, row * width + x + half + 1);
+  }
+  const tracker = stickerTracker();
+  const scan = (time: number) => tracker(frame, time, { x: 82, y: 62, w: 76, h: 76 }, labels, [[120, 100, 25, 0, 0, 0]], 75);
+  const match = scan(0)?.find(({ layer }) => layer?.axis === 1 && layer.sign === -1);
+  assert.ok(match?.layer && Math.abs(match.layer.angle - angle) < 0.1);
+  const face = match.faces[0];
+  assert.deepEqual(face.cells, colours);
+  assert.ok(face.sites && Math.abs(face.sites[1].x - 120 - 25 * offset) < 4 && Math.abs(face.sites[4].x - 120) < 4);
+  labels.fill(-1);
+  assert.equal(scan(1 / 30), undefined);
+});
+
+test("piece filtering preserves legal scrambled stickers in every camera orientation", () => {
+  for (let pose = 0; pose < 24; pose++) {
+    const { faces } = sample(3, 0, "U R2 B F2 D L", pose);
+    assert.equal(physicalGrid(faces), faces);
+  }
+});
+
+function hiddenTurns(count: number, distance = 14, fps = 30, corrupt = false) {
+  const setup = "R L2 U F", moves = ["F'", "U'", "L2", "R'"];
+  const left = Math.floor(fps * 0.45), right = left + distance;
+  const pulses = [left + 3, left + 7, left + 11].slice(0, count);
+  const range = { inspection: 0, start: 0.3, end: 2.4 };
+  const times = frameTimes(fps, range.end);
+  const frames = times.map((time, i) => {
+    const turns = i < right ? 0 : count + Math.floor((i - right) / (fps * 0.3));
+    const view = Math.floor(i / 6) % 24;
+    const s = projected(time, [setup, ...moves.slice(0, turns)].join(" "), view);
+    if (i > left && i < right) {
+      s.projection = corrupt && i === left + 6 ? projected(time, "D2 B L", view).projection : undefined;
+    }
+    const dx = pulses.filter((p) => i >= p).length * 11;
+    s.hands = [{ id: 1, span: 65, points: Array.from({ length: 21 }, (_, k) => ({ x: 45 + (k === 8 ? dx : 0), y: 50 })) }];
+    return s;
+  });
+  return { frames, moves, pulses, check: () => recognize(3, setup, frames, range, checkFrameRate("333", times, range)) };
+}
+
+test("two and three missing turns are realigned bidirectionally to palm-relative finger motion", () => {
+  for (const count of [2, 3]) {
+    const { check, moves, pulses, frames } = hiddenTurns(count);
+    const result = check();
+    assert.equal(result.failure, undefined);
+    assert.deepEqual(result.moves.map((m) => m.move), moves);
+    assert.deepEqual(result.moves.slice(0, count).map((m) => m.time), pulses.map((i) => frames[i].time));
+  }
+});
+
+test("one isolated incorrect alignment does not split the recovery window", () => {
+  const { check, moves } = hiddenTurns(3, 14, 30, true);
+  assert.deepEqual(check().moves.map((m) => m.move), moves);
+});
+
+test("lookahead counts all source frames at 60 Hz, not just detections", () => {
+  const boundary = hiddenTurns(2, 30, 60);
+  assert.deepEqual(boundary.check().moves.map((m) => m.move), boundary.moves);
+  const past = hiddenTurns(2, 31, 60);
+  assert.deepEqual(past.check().moves, []);
+});
+
+test("continuous finger tracks can bridge a missing box, never a handoff or a cut", () => {
+  const { check, frames, moves, pulses } = hiddenTurns(3, 24, 30);
+  for (const s of frames) if (!s.projection) delete s.box;
+  const result = check();
+  assert.deepEqual(result.moves.map((m) => m.move), moves);
+  assert.deepEqual(result.moves.slice(0, 3).map((m) => m.time), pulses.map((i) => frames[i].time));
+  const initial = facelets(prepareCube(3, "R L2 U F"));
+  const pulse = () => evidence(frames, pulses[0], initial).pulse;
+  assert.ok(pulse() > 0.19);
+  const interrupted = frames[pulses[1]].hands![0];
+  interrupted.id = 2;
+  assert.equal(pulse(), 0);
+  interrupted.id = 1;
+  frames.splice(pulses[1], 4);
+  assert.equal(pulse(), 0);
+  assert.equal(check().failure, "gap");
+});
+
+test("a moving hand cannot manufacture a change in sticker state", () => {
+  const { frames, check } = hiddenTurns(3);
+  for (const [i, s] of frames.entries()) if (s.projection) s.projection = projected(s.time, "R L2 U F", i % 24).projection;
+  assert.deepEqual(check().moves, []);
+});
+
+test("a lower scoring grid can outvote an inconsistent first choice across time", () => {
+  const setup = "R F U", moves = ["U'", "F'", "R'"];
+  const range = { inspection: 0, start: 0.3, end: 1.7 };
+  const frames = frameTimes(30, range.end).map((time, i) => {
+    const s = projected(time, [setup, ...moves.slice(0, Math.floor(i / 12))].join(" "), i % 24);
+    const actual = { ...s.projection!, score: 7 };
+    s.projection = projected(time, ["D B2", "F L", "R2 F2 B"][i % 3], i % 24).projection;
+    s.hypotheses = [actual];
+    return s;
+  });
+  assert.deepEqual(recognize(3, setup, frames, range, { minimum: 30, fps: 30 }).moves.map((m) => m.move), moves);
+});
+
+test("reject same/opposite, mirrored and duplicate pieces without discarding other stickers", () => {
+  const { corners, edges, solved } = cubeLayout(3);
+  const groups = [pieceGroup(corners, solved, 3), pieceGroup(edges, solved, 2)];
+  const [e, other] = edges, [corner] = corners;
+  for (const colours of [[0, 0], [1, 4]]) {
+    const state = solved.map(() => -1);
+    e.forEach((k, i) => { state[k] = colours[i]; });
+    assert.equal(possible(groups, state), false);
+  }
+  const reflected = solved.slice();
+  [reflected[corner[0]], reflected[corner[1]]] = [reflected[corner[1]], reflected[corner[0]]];
+  assert.equal(possible(groups, reflected), false);
+  const duplicate = solved.slice(), reject = new Set<number>();
+  other.forEach((k, i) => { duplicate[k] = solved[e[i]]; });
+  assert.equal(possible(groups, duplicate, reject), false);
+  assert.deepEqual(reject, new Set([...e, ...other]));
+  const grids = sample(3, 0, "").faces;
+  assert.equal(physicalGrid(grids), grids);
+  grids[1].cells[1] = grids[0].cells[5];
+  const filtered = physicalGrid(grids);
+  assert.equal(filtered[0].cells[5], -1);
+  assert.equal(filtered[1].cells[1], -1);
+  assert.equal(filtered[1].cells[4], grids[1].cells[4]);
+});
+
+test("a solved endpoint and a preferred block cannot decide the order of opposite layers", () => {
+  const setup = "R U L R'", moves = ["R", "L'", "U'", "R'"];
+  const range = { inspection: 0, start: 0.2, end: 1.8 };
+  const times = frameTimes(30, range.end);
+  const track = (hideOrder: boolean) => {
+    const frames = times.map((time, i) => {
+      const step = Math.max(0, Math.floor((i - 3) / 9)), view = Math.floor(i / 4);
+      const s = projected(time, [setup, ...moves.slice(0, step)].join(" "), view);
+      if (hideOrder && step === 1) {
+        // Only the stickers shared by both possible intermediate states
+        // are in view. The rest of the video is identical, including EOF.
+        const other = sample(3, time, `${setup} L'`, view);
+        s.projection!.faces.forEach((f, j) => {
+          f.cells = f.cells.map((c, k) => c === other.faces[j].cells[k] ? c : -1);
+        });
+      }
+      return s;
+    });
+    return recognize(3, setup, frames, range, checkFrameRate("333", times, range));
+  };
+  assert.deepEqual(track(false).moves.map((m) => m.move), moves);
+  const hidden = track(true);
+  assert.equal(hidden.failure, "ambiguous");
+  assert.deepEqual(hidden.moves, []);
+});
+
 function sequence(n: number) {
   return [
     sample(n, 0, base),
@@ -387,6 +888,19 @@ test("the inspection cube follows supported rigid poses without warping, spinnin
     assert.equal(inspectionView(model, inspectionViews(n, base), range), undefined);
     assert.equal(inspectionView(prepareCube(n, "U"), frames, range), undefined);
   }
+});
+
+test("separate a trailing monochrome cube only across a genuine break in inspection", () => {
+  const prefix = [sample(3, 0, ""), sample(3, 0.03, "")];
+  const next = inspectionViews(3, base).map((s) => ({ ...s, time: s.time + 1 }));
+  const result = reconstructInitial(3, [...prefix, ...next], 0, 3);
+  assert.deepEqual(result.state, reconstructInitial(3, next, 0, 3).state);
+  assert.equal(result.status, "unique");
+  assert.equal(result.filtered, 1);
+  const continuous = [...prefix, sample(3, 0.5, ""), ...next];
+  assert.equal(reconstructInitial(3, continuous, 0, 3).status, "conflict");
+  const mixed = [sample(3, 0, "R"), sample(3, 0.03, "R"), ...next];
+  assert.equal(reconstructInitial(3, mixed, 0, 3).status, "conflict");
 });
 
 test("reconstruct a unique pre-solve state from separate faces and multi-face views, without any candidates", () => {
@@ -500,6 +1014,21 @@ test("OH votes use the solve interval and nearby tracked hands, not timer touche
   assert.equal(handUsage(solveHands(() => undefined), 0, 6)?.event, "333oh");
   assert.equal(handUsage(solveHands(() => 220), 0, 6)?.event, "333oh");
   assert.equal(solveHandUsage(solveHands(() => undefined), 0, 100), undefined);
+});
+
+test("a bystander, an inspection rest and two short supporting grips are different hand evidence", () => {
+  const { box, hands } = solveHands(() => 115)[0];
+  const bystander = solveHands(() => 250)[0].hands![1];
+  assert.deepEqual(handsAtCube([{ ...bystander, id: 3 }, ...hands!], box), hands);
+  const pair = solveHands((t) => Math.abs(t - 2) <= 0.13 || Math.abs(t - 4) <= 0.13 ? 130 : undefined);
+  assert.equal(handUsage(pair, 0, 6)?.event, "333");
+  const touch = solveHands((t) => Math.abs(t - 3) <= 0.25 ? 130 : undefined);
+  assert.equal(handUsage(touch, 0, 6)?.event, "333oh");
+  const pickup = { start: 3.8, end: 5.9 };
+  const usage = solveHandUsage(solveHands((t) => t < 4 ? 220 : 115), 0, 6, pickup);
+  assert.equal(usage?.start, pickup.start);
+  assert.equal(usage?.end, pickup.end);
+  assert.equal(usage?.event, "333");
 });
 
 test("a steady hand supporting the cube is not the same as a parked hand away from the puzzle", () => {
@@ -940,6 +1469,111 @@ function holdingFrames(alg: string, from: number): Observation[] {
   }));
 }
 
+function projectedHold(alg: string, from: number): Observation[] {
+  return holdingFrames(alg, from).map((s, i) => ({
+    ...s,
+    time: from + i * 0.03,
+    projection: { faces: s.faces, score: 1, camera: [250, 150, 24, 0, -0.87, 0] },
+  }));
+}
+
+test("after a filmed y, the original blue B turns as R, only on a verified solve", () => {
+  const range = { inspection: 0, start: 0, end: 1 };
+  const frames = [...projectedHold("B'", 0), ...projectedHold("B' y", 0.28), ...projectedHold("B' y R", 0.55)];
+  const result = reviewHolding(frames, "B'", [{ time: 0.5, move: "B" }], range);
+  assert.ok(result.keys?.length);
+  assert.equal(result.replay?.setup, "");
+  assert.deepEqual(result.replay?.moves.map((m) => m.move), ["y", "R"]);
+  assert.equal(result.replay.moves[1].time, 0.5);
+  assert.equal(turnCount(result.replay.moves), 1);
+  const incomplete = reviewHolding(frames, "B'", [{ time: 0.5, move: "F" }], range);
+  assert.equal(incomplete.keys, undefined);
+  assert.equal(incomplete.replay, undefined);
+  const noHands = reviewHolding(frames.map((s) => ({ ...s, hands: [] })), "B'", [{ time: 0.5, move: "B" }], range);
+  assert.equal(noHands.replay, undefined);
+  assert.ok(noHands.keys?.length);
+});
+
+test("a short wrist motion and return without a layer turn remains visible but is not two regrips", () => {
+  const frames = [
+    ...projectedHold("B'", 0),
+    ...projectedHold("B' y", 0.2),
+    ...projectedHold("B'", 0.4),
+    ...projectedHold("", 0.68),
+  ];
+  const moves = [{ time: 0.62, move: "B" }];
+  const result = reviewHolding(frames, "B'", moves, { inspection: 0, start: 0, end: 1 });
+  assert.deepEqual(result.replay?.moves, moves);
+  assert.deepEqual(result.rotations, []);
+  const view = interpolateViews(result.keys!)!;
+  assert.ok(view(0.26).angleTo(view(0)) > 1.4);
+  assert.ok(view(0.46).angleTo(view(0)) < 0.01);
+});
+
+test("a slice moves the centres, not the grip or the physical replay camera", () => {
+  const range = { inspection: 0, start: 0, end: 1 };
+  const frames = [...projectedHold("2R' y", 0), ...projectedHold("2R' y 2F", 0.43)];
+  const result = reviewHolding(frames, "2R'", [{ time: 0.4, move: "2R" }], range);
+  assert.equal(result.replay?.setup, "y");
+  assert.deepEqual(result.replay.moves, [{ time: 0.4, move: "2F" }]);
+  assert.deepEqual(result.rotations, []);
+  assert.ok(result.keys!.at(-1)!.view.angleTo(result.keys![0].view) < 1e-6);
+});
+
+test("alternative projections before or after two fast turns do not create a false whole-cube flip", () => {
+  const range = { inspection: 0, start: 0, end: 1 };
+  const frames: Observation[] = projectedHold("", 0.25).map((s) => ({
+    time: s.time,
+    faces: [],
+    hypotheses: [s.projection!],
+  }));
+  const states = ["", "U2", "U2 D2"].map((alg) => facelets(prepareCube(3, alg)));
+  const expected = trackViews(frames, [states[0]], [], range);
+  assert.equal(expected.length, frames.length);
+  for (const [a, b] of [[0.12, 0.18], [0.41, 0.45]]) {
+    const moves = [{ time: a, move: "U2" }, { time: b, move: "D2" }];
+    const timed = trackViews(frames, a < 0.25 ? states : [...states].reverse(), moves, range);
+    assert.equal(timed.length, frames.length);
+    timed.forEach((k, i) => assert.ok(k.view.angleTo(expected[i].view) < 1e-6));
+  }
+});
+
+test("a competing denser projection cannot reset a continuous view by 180 degrees and back", () => {
+  const frames = [0, 0.15, 0.3, 0.45].flatMap((from, k) => {
+    const flipped = projectedHold("y2", from);
+    return projectedHold("", from).map((s, i) => ({
+      time: s.time,
+      faces: [],
+      projection: {
+        ...s.projection!,
+        faces: s.faces.map((f) => ({ ...f, cells: f.cells.map((c, j) => (j < 3 ? -1 : c)) })),
+      },
+      hypotheses: k === 1 || k === 2 ? [flipped[i].projection!] : [],
+    }));
+  });
+  const keys = trackViews(frames, [facelets(prepareCube(3, ""))], [], { inspection: 0, start: 0, end: 1 });
+  assert.equal(keys.length, frames.length);
+  assert.ok(keys.every((key) => key.view.angleTo(keys[0].view) < 1e-6));
+});
+
+test("the 3D camera removes setup and partial eased regrips exactly once, even when seeking backward", () => {
+  const model = prepareCube(3, "z B' x2 y 2R");
+  const [,, setup, regrip] = model.turns;
+  const keys = [
+    { time: 0, view: rotationOf(model.turns[0], 0.37) },
+    { time: 1, view: rotationOf(regrip).multiply(rotationOf(setup)) },
+  ];
+  const view = replayView(keys, model, 2, "x2")!;
+  const observed = interpolateViews(keys)!;
+  for (const step of [3, 3.25, 3.5, 4, 4.5, 5, 3.25, 3]) {
+    const progress = 1 - step / model.turns.length;
+    const { index, fraction } = turnAt(progress, model.turns.length);
+    const applied = rotationOf(regrip, index >= 4 ? 1 : fraction).multiply(rotationOf(setup));
+    const time = (step - 3) / 2;
+    assert.ok(view(time, progress).multiply(applied).angleTo(observed(time)) < 1e-6);
+  }
+});
+
 test("a filmed inspection rotation precedes the first move; initial alignment is not itself a move", () => {
   const range = { inspection: 0, start: 0.32, end: 1 };
   const moves = [{ time: 0.55, move: "D" }];
@@ -1030,9 +1664,13 @@ test("relative x/y/z use the current grip and rotations neither add steps nor ch
 });
 
 test("a physical layer is remapped under all 24 camera poses, including reversed inner intervals", () => {
-  const n = 5;
-  for (const pose of orientations(n))
-    for (const move of ["R", "U'", "F2", "3R", "2-3Uw", "Fw'"]) {
+  assert.equal(turnTable(3).length, 18);
+  assert.equal(turnTable(3, true).length, 27);
+  assert.equal(layerOf("2R2"), layerOf("2R'"));
+  assert.notEqual(layerOf("2F2"), layerOf("2R'"));
+  assert.notEqual(layerOf("R2"), layerOf("2R"));
+  for (const [n, moves] of [[3, ["2R", "2U'", "2F2"]], [5, ["R", "U'", "F2", "3R", "2-3Uw", "Fw'"]]] as const)
+    for (const pose of orientations(n)) for (const move of moves) {
       const local = absoluteTurn(n, move, frontView(n))!,
         actual = absoluteTurn(n, move, pose)!;
       assert.ok(actual, move);
@@ -1230,12 +1868,50 @@ test("warn only for sustained loss of evidence or severe occlusion, and only on 
     { start: 0.5, end: 0.5, frames: 1, peakTime: 0.5, peakCells: 6 },
   ]);
   assert.deepEqual([...alerts.times], [0, 0.08, 0.16, 0.5]);
+  assert.deepEqual(occlusionEvidence(hits[0]), { blocked: 4, area: 9, readable: 5, level: 1 });
+  assert.deepEqual(occlusionEvidence(blocked(0.5, 6)), { blocked: 6, area: 9, readable: 3, level: 2 });
   const side = { corners: [], quality: 1, cells: Array(9).fill(2), edge: 0 };
+  assert.deepEqual(occlusionEvidence({ ...hits[0], faces: [...hits[0].faces, side] }), { blocked: 4, area: 9, readable: 14, level: 0 });
   assert.deepEqual(occlusionWindows(hits.map((s) => ({ ...s, faces: [...s.faces, side] }))), []);
   const { hands, box } = solveHands(() => undefined)[0];
   const flow = { move: "U", strength: 0.08, support: 4, residual: 0.02 };
   assert.deepEqual(occlusionWindows(hits.map((s) => ({ ...s, hands, box, flow }))), []);
   assert.equal(occlusionWindows(hits.map((s) => ({ ...s, hands, box }))).length, 1);
+});
+
+test("occlusion sheets use adjacent source samples, preserve gaps and cover both clip edges", () => {
+  const blocked = { corners: [], quality: 0.4, cells: Array(9).fill(1), occluded: [0, 1, 2, 3] };
+  const severe = { ...blocked, occluded: [0, 1, 2, 3, 4, 5] };
+  const samples = Array.from({ length: 45 }, (_, i) => ({
+    time: 7 + i * 0.05 + (i % 2) * 0.007,
+    faces: i === 44 ? [severe] : [0, 2, 3].includes(i) ? [blocked] : [],
+  }));
+  const scan = { width: 320, height: 240, size: 3, samples };
+  const alerts = occlusionAlerts(samples);
+  const pages = occlusionPages(scan, alerts);
+  assert.equal(pages.length, 2);
+  assert.deepEqual(pages[0].samples, samples.slice(0, 20));
+  assert.deepEqual(pages[1].samples, samples.slice(-20));
+  assert.deepEqual(pages[0].samples.filter(s => alerts.times.has(s.time)), [samples[0], samples[2], samples[3]]);
+  assert.equal(pages[1].peak, samples[44]);
+  const short = samples.slice(-4);
+  assert.deepEqual(occlusionPages({ ...scan, samples: short }, occlusionAlerts(short))[0].samples, short);
+  assert.deepEqual(occlusionPages(scan, occlusionAlerts([])), []);
+  const long = samples.map(s => ({ ...s, faces: [blocked] }));
+  const all = occlusionPages({ ...scan, samples: long }, occlusionAlerts(long));
+  assert.deepEqual(all.map(p => p.samples.length), [20, 20, 5]);
+  assert.deepEqual(all.flatMap(p => p.samples), long);
+});
+
+test("sheet crop maps a stable cube location through the scan region and clamps at edges", () => {
+  const source = { width: 1200, height: 1000 };
+  const scan = { width: 300, height: 200, size: 3, samples: [], region: { x: 0.25, y: 0.2, w: 0.5, h: 0.4 } };
+  const near = { time: 0, faces: [], box: { x: 130, y: 80, w: 40, h: 40 } };
+  const bad = { ...near, box: { x: 0, y: 0, w: 290, h: 160 } };
+  assert.deepEqual(occlusionCrop(source, scan, [near, bad, near]), { x: 520, y: 320, w: 160, h: 160 });
+  const grid = { corners: [{ x: 270, y: 170 }, { x: 300, y: 200 }], quality: 1, cells: Array(9).fill(0) };
+  assert.deepEqual(occlusionCrop(source, scan, [{ time: 0, faces: [grid] }]), { x: 780, y: 480, w: 120, h: 120 });
+  assert.deepEqual(occlusionCrop(source, scan, [{ time: 0, faces: [] }]), sourceBox(source, scan.region));
 });
 
 test("hand diagnostics separate model outages from empty detections and prefer distinct palms", () => {
@@ -1449,7 +2125,7 @@ test("camera gate checks 98% by time and frame count, focus, distractions and or
   assert.equal(cropped.failure, "visibility");
   assert.equal(check(clip.map((f, i) => ({ ...f, clear: i >= 31 }))).failure, "clarity");
   assert.equal(check(clip.map((f, i) => ({ ...f, interference: i < 3 }))).failure, "interference");
-  assert.equal(check(clip.map((f, i) => ({ ...f, time: i / 30 }))).failure, "low-fps");
+  assert.equal(check(clip.map((f, i) => ({ ...f, time: i / 25 }))).failure, "low-fps");
 });
 
 test("camera strokes track a single continuous finger relative to the palm, abstaining on regrips", () => {
@@ -1604,10 +2280,10 @@ test("calibrate one shared orientation across three faces, including masked cell
 });
 
 test("use event-specific native frame-rate gates with NTSC tolerance", () => {
-  assert.deepEqual(["222", "333", "333bf"].map(minimumFps), [60, 60, 60]);
+  assert.equal(minimumFps("222"), 60);
   assert.deepEqual(
-    ["333oh", "444", "555", "666", "777", "444bf", "555bf"].map(minimumFps),
-    [30, 30, 30, 30, 30, 30, 30],
+    ["333", "333oh", "333bf", "444", "555", "666", "777", "444bf", "555bf"].map(minimumFps),
+    [30, 30, 30, 30, 30, 30, 30, 30, 30],
   );
   assert.equal(minimumFps("clock"), 0);
   assert.equal(averageFps([]), null);
@@ -1620,15 +2296,22 @@ test("use event-specific native frame-rate gates with NTSC tolerance", () => {
     ntsc30 = frameTimes(30000 / 1001);
   assert.equal(checkFrameRate("333", exact60, { start: 0, end: 2 }).failure, undefined);
   assert.equal(checkFrameRate("333", ntsc60, { start: 0, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("333", exact30, { start: 0, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("333", ntsc30, { start: 0, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("333", frameTimes(29), { start: 0, end: 2 }).failure, "low-fps");
   assert.equal(checkFrameRate("333oh", exact30, { start: 0, end: 2 }).failure, undefined);
   assert.equal(checkFrameRate("333oh", ntsc30, { start: 0, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("333bf", exact30, { start: 0, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("333bf", ntsc30, { start: 0, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("333bf", frameTimes(29), { start: 0, end: 2 }).failure, "low-fps");
+  assert.equal(checkFrameRate("333bf", exact30.filter((_, i) => i < 25 || i > 28), { start: 0, end: 2 }).failure, "low-fps");
   for (const fps of [24, 25, 30, 50, 59]) {
     assert.equal(checkFrameRate("222", frameTimes(fps), { start: 0, end: 2 }).failure, "low-fps");
   }
   for (const fps of [24, 25, 29]) {
     assert.equal(checkFrameRate("555", frameTimes(fps), { start: 0, end: 2 }).failure, "low-fps");
   }
-  assert.equal(checkFrameRate("333", frameTimes(59), { start: 0.016, end: 0.45 }).failure, "low-fps");
+  assert.equal(checkFrameRate("222", frameTimes(59), { start: 0.016, end: 0.45 }).failure, "low-fps");
   assert.equal(
     checkFrameRate(
       "333",
@@ -1641,11 +2324,11 @@ test("use event-specific native frame-rate gates with NTSC tolerance", () => {
   assert.equal(checkFrameRate("333", frameTimes(120), { start: 0, end: 2 }).failure, undefined);
 
   const variable = Array.from({ length: 121 }, (_, i) => i / 60 + (i >= 75 ? 0.04 : 0));
-  assert.equal(checkFrameRate("333", variable, { start: 0, end: 1.2 }).failure, undefined);
-  assert.equal(checkFrameRate("333", variable, { start: 1.3, end: 2 }).failure, undefined);
-  assert.equal(checkFrameRate("333", variable, { start: 0, end: 1.27 }).failure, "low-fps");
-  assert.equal(checkFrameRate("333", exact60, { start: 0, end: 2.08 }).failure, undefined);
-  const slowWindow = checkFrameRate("333", variable, { start: 0, end: 2 });
+  assert.equal(checkFrameRate("222", variable, { start: 0, end: 1.2 }).failure, undefined);
+  assert.equal(checkFrameRate("222", variable, { start: 1.3, end: 2 }).failure, undefined);
+  assert.equal(checkFrameRate("222", variable, { start: 0, end: 1.27 }).failure, "low-fps");
+  assert.equal(checkFrameRate("222", exact60, { start: 0, end: 2.08 }).failure, undefined);
+  const slowWindow = checkFrameRate("222", variable, { start: 0, end: 2 });
   assert.equal(slowWindow.failure, "low-fps");
   assert.ok(slowWindow.time! >= 0.2 && slowWindow.time! <= 0.3);
 
@@ -1661,10 +2344,27 @@ test("use event-specific native frame-rate gates with NTSC tolerance", () => {
   assert.equal(adjacentFrame(variable, 1.24, 1), 1.29);
 });
 
+test("only one isolated 30 Hz dropout with regular neighbours is tolerated on a 3x3", () => {
+  const range = { start: 0, end: 4 };
+  const without = (...indices: number[]) => frameTimes(30, 4).filter((_, i) => !indices.includes(i));
+  for (const event of ["333", "333oh"]) {
+    const single = checkFrameRate(event, without(60), range);
+    assert.equal(single.failure, undefined);
+    assert.equal(single.dropped, true);
+    assert.ok(single.fps! < 29.1 && single.fps! > 29);
+    assert.equal(checkFrameRate(event, without(60, 61), range).failure, "low-fps");
+    assert.equal(checkFrameRate(event, without(40, 80), range).failure, "low-fps");
+    assert.equal(checkFrameRate(event, without(15), range).failure, "low-fps");
+    assert.equal(checkFrameRate(event, without(60, 119), { start: 0, end: 3.99 }).failure, "low-fps");
+    assert.equal(checkFrameRate(event, frameTimes(29, 4), range).failure, "low-fps");
+  }
+  assert.equal(checkFrameRate("444", without(60), range).failure, "low-fps");
+});
+
 test("a failed native frame-rate check disables automatic turns", () => {
   for (const [event, n, fps] of [
     ["222", 2, 30],
-    ["333", 3, 59],
+    ["333", 3, 29],
     ["555", 5, 25],
   ] as const) {
     const frames = sequence(n);
@@ -1942,19 +2642,46 @@ const project: Project = {
   notes: [{ time: 1.125, text: "Review" }],
   view: { shape: "original", zoom: 1, fill: false, showPanel: true, showModel: true },
 };
+test("round-trip the filmed attitude on the original clock, rejecting broken or unbounded tracks", () => {
+  const keys = prepareCube(3, "x y'").turns.map((t, i) => ({ time: i + 0.125, view: rotationOf(t, 0.7) }));
+  const attitude = packViews(keys)!;
+  const saved = readProject(JSON.stringify({ ...project, attitude }), 5);
+  const loaded = unpackViews(saved.attitude)!;
+  assert.equal(loaded.length, keys.length);
+  loaded.forEach((k, i) => {
+    assert.equal(k.time, keys[i].time);
+    assert.ok(k.view.angleTo(keys[i].view) < 3e-6);
+  });
+  assert.equal(packViews([]), undefined);
+  assert.equal(unpackViews(undefined), undefined);
+  for (const bad of [[], [attitude[0], attitude[0]], [...attitude].reverse(), [[6, 0, 0, 0, 1]],
+    [[-1, 0, 0, 0, 1]], [[1, 0, 0, 0, 0]], [[1, 1, 1, 1, 1]], [[1, null, 0, 0, 1]], [[1, 0, 0, 1]]]) {
+    assert.throws(() => readProject(JSON.stringify({ ...project, attitude: bad }), 5));
+  }
+  for (const invalid of [{ moves: null }, { event: "444" }]) {
+    assert.throws(() => readProject(JSON.stringify({ ...project, attitude, ...invalid }), 5));
+  }
+});
+
 test("round-trip a review without video data and reject malformed timelines or turns", () => {
   assert.deepEqual(readProject(JSON.stringify(project), 5), project);
+  const blind = { ...project, event: "333bf", range: { ...project.range, execution: 1.75 } };
+  assert.deepEqual(readProject(JSON.stringify(blind), 5), blind);
+  for (const execution of [1, 5, null, "2"]) {
+    assert.throws(() => readProject(JSON.stringify({ ...blind, range: { ...blind.range, execution } }), 5));
+  }
   const pending = { ...project, pendingStart: true, moves: [{ time: 0.2, move: "y" }] };
   assert.deepEqual(readProject(JSON.stringify(pending), 5), pending);
   const rotated = { ...project, setup: "z2 y'", moves: [{ time: 2, move: "D" }] };
   assert.deepEqual(readProject(JSON.stringify(rotated), 5), rotated);
   for (const setup of ["U", "x2 B", "x y z", {}, ""])
     assert.throws(() => readProject(JSON.stringify({ ...project, setup }), 5));
-  const styled = { ...project, view: { ...project.view, replayPosition: "right" } };
+  const styled = { ...project, view: { ...project.view, replayPosition: "right", showFinish: true } };
   assert.deepEqual(readProject(JSON.stringify(styled), 5), styled);
   for (const bad of [
     { version: 0 },
     { pendingStart: 1 },
+    { view: { ...project.view, showFinish: "yes" } },
     { view: { ...project.view, replayPosition: "cover" } },
     { event: "oops" },
     { range: { inspection: 0, start: 5, end: 6 } },
@@ -1993,6 +2720,67 @@ function replayScene(scramble = project.scramble, moves = project.moves!): Scene
     complete: true,
   };
 }
+
+test("solve time accepts stopwatch readings, not ambiguous or non-positive input", () => {
+  assert.equal(parseSolveTime(" 23.25 "), 23.25);
+  assert.equal(parseSolveTime("1:23.45"), 83.45);
+  assert.equal(parseSolveTime("10：03.007"), 603.007);
+  assert.equal(parseSolveTime("4,8"), 4.8);
+  assert.equal(parseSolveTime("60"), 60);
+  for (const text of ["", "-1", "0.00", "0:00", "1:60", "1:3", "3.1234", "1e2", "DNF", "23.25s", "Infinity"]) {
+    assert.equal(parseSolveTime(text), undefined, text);
+  }
+});
+
+test("calibrating 23.49 to 23.25 updates the timer, TPS, subtitles and project without moving any of 87 turns", () => {
+  const moves = Array.from({ length: 87 }, (_, i) => ({ time: 10.5 + i * 0.26, move: "U" }));
+  const original = structuredClone(moves);
+  const scene = replayScene("U", moves);
+  scene.range = { inspection: 2, start: 10, end: 33.49 };
+  scene.markers = [{ stage: "finish", time: moves.at(-1)!.time }];
+  assert.equal(atTime(scene, 36).elapsed.toFixed(2), "23.49");
+  const range = calibrateTiming("333", scene.range, 36, parseSolveTime("23.25")!, "auto", moves, [])!;
+  assert.deepEqual(range, { inspection: 2, start: 10, end: 33.25 });
+  scene.range = range;
+  scene.analysis = analyzeSolve(moves, scene.markers, range, true, true);
+  assert.equal(scene.analysis?.total.duration, 23.25);
+  assert.equal(scene.analysis?.total.tps?.toFixed(2), "3.74");
+  assert.equal(atTime(scene, 33.24).label, "Awaiting stop");
+  assert.equal(atTime(scene, 33.25).label, "Finish");
+  assert.equal(atTime(scene, 36).elapsed, 23.25);
+  assert.equal(atTime(scene, 36).index, 87);
+  assert.match(srt(scene, 36), /00:00:33,250 --> 00:00:36,000\nFinish/);
+  const saved = readProject(JSON.stringify({ ...project, scramble: "U", range, moves }), 36);
+  assert.deepEqual(saved.range, range);
+  assert.deepEqual(saved.moves, original);
+});
+
+test("auto alignment protects original turns, inspection rotations and manual phases; explicit anchors stay fixed", () => {
+  const range = { inspection: 1, start: 2, end: 7 };
+  const moves = [{ time: 1.2, move: "y" }, { time: 2.5, move: "R" }, { time: 6.75, move: "U" }];
+  const align = (seconds: number, anchor: "auto" | "start" | "end" = "auto") =>
+    calibrateTiming("333", range, 8, seconds, anchor, moves, []);
+  assert.deepEqual(align(4.5), { ...range, start: 2.25, end: 6.75 });
+  assert.deepEqual(align(4.5, "end"), { ...range, start: 2.5 });
+  assert.deepEqual(align(5.5, "start"), { ...range, end: 7.5 });
+  assert.deepEqual(align(6.5), { ...range, start: 1.5, end: 8 });
+  assert.equal(align(4.5, "start"), undefined);
+  assert.equal(align(6.5, "end"), undefined);
+  assert.equal(align(4.24), undefined);
+  assert.equal(align(7.01), undefined);
+  assert.equal(align(NaN), undefined);
+  assert.equal(calibrateTiming("333", range, 8, 4.5, "auto", moves, [{ time: 2.1, stage: "cross" }]), undefined);
+  const boundary = calibrateTiming("333", { inspection: 0, start: 0.6, end: 1 }, 1, 0.3, "start", [{ time: 0.9, move: "U" }], []);
+  assert.equal(boundary?.end, 0.9);
+});
+
+test("blind timing includes memorisation and never discards the execution boundary", () => {
+  const range = { inspection: 1, start: 2, execution: 5, end: 9 };
+  const moves = [{ time: 5.5, move: "R" }, { time: 8.75, move: "U" }];
+  assert.deepEqual(calibrateTiming("333bf", range, 10, 6, "end", moves, []), { ...range, start: 3 });
+  assert.equal(calibrateTiming("333bf", range, 10, 4, "end", moves, []), undefined);
+  assert.equal(calibrateTiming("333bf", range, 10, 3.5, "auto", moves, []), undefined);
+});
 
 test("3D replay reserves a separate rail and remaps the analysis crop to the footage", () => {
   const scene = replayScene();
@@ -2097,6 +2885,87 @@ test("multi-page replay titles retain the full scramble and shift SRT, not sourc
   assert.match(text, /00:00:08,000 --> 00:00:08,650\nSolve · U · Review/);
   assert.equal(atTime(scene, 2).index, 1);
   assert.equal(atTime(scene, 2).note, "Review");
+});
+
+test("finish splits require a complete timed solve and keep rotations in notation, not TPS", () => {
+  const scene = replayScene();
+  assert.equal(prepareFinish(scene), undefined);
+  const moves = [
+    { time: 0.2, move: "y2" },
+    { time: 1.5, move: "Rw2" },
+    { time: 1.75, move: "x'" },
+    { time: 2, move: "U" },
+    { time: 3, move: "F'" },
+  ];
+  scene.markers = [{ time: 1, stage: "cross" }, { time: 2, stage: "f2l" }, { time: 3, stage: "finish" }];
+  scene.analysis = analyzeSolve(moves, scene.markers, scene.range, false, false);
+  assert.equal(prepareFinish(scene), undefined);
+  scene.analysis = analyzeSolve(moves, scene.markers, scene.range, true, false);
+  assert.equal(prepareFinish({ ...scene, complete: false }), undefined);
+  assert.equal(prepareFinish({ ...scene, pendingStart: true }), undefined);
+  const finish = prepareFinish(scene)!;
+  assert.equal(finish.start, 5); // timer stop, not the solved marker at 3
+  assert.equal(finish.total.tps, 3 / 4);
+  assert.equal(finish.pages.length, 1);
+  assert.deepEqual(finish.pages[0].rows.map(({ phase, lines }) => [phase.marker.stage, lines, phase.tps]), [
+    ["cross", ["Rw2 x' U"], 2],
+    ["f2l", ["F'"], 1 / 3],
+  ]);
+});
+
+test("a long high-order split continues without dropping or duplicating a move or its statistics", () => {
+  const moves = Array.from({ length: 96 }, (_, i) => ({ time: 1 + i / 30, move: ["3Rw2", "U'", "2L", "Fw"][i % 4] }));
+  const analysis = analyzeSolve(moves, [{ time: 1, stage: "edges8" }], project.range, true, false)!;
+  const area = { x: 0, y: 0, w: 420, h: 160 };
+  const { pages } = layoutFinish(analysis, area);
+  assert.ok(pages.length > 2);
+  assert.ok(pages.every((p) => p.height <= area.h && p.rows.length === 1));
+  const rows = pages.flatMap((page) => page.rows);
+  assert.ok(rows.every((row, i) => row.phase === analysis.phases[0] && row.continued === (i > 0)));
+  assert.equal(rows.flatMap((r) => r.lines).join(" "), moves.map((m) => m.move).join(" "));
+  assert.throws(() => layoutFinish(analysis, { ...area, h: 40 }), RangeError);
+});
+
+test("finish pages split VFR samples at the stop and extend only the last frame for missing footage", () => {
+  const analysis = analyzeSolve(
+    [{ time: 2, move: "U" }, { time: 4, move: "D" }],
+    [{ time: 1, stage: "oll" }, { time: 2, stage: "pll" }], project.range, true, false,
+  )!;
+  const finish = layoutFinish(analysis, { x: 0, y: 0, w: 620, h: 110 });
+  assert.equal(finish.end, 11);
+  assert.deepEqual([4.999, 5, 7.999, 8, 12, 2].map((t) => finishPageAt(finish, t)), [-1, 0, 0, 1, 1, -1]);
+  assert.equal(finishFrames(finish, 4.75, 0.25, false), undefined);
+  assert.equal(finishFrames(finish, 10, 2, true), undefined);
+  assert.deepEqual(finishFrames(finish, 4.75, 0.25, true), [
+    { timestamp: 4.75, duration: 0.25, renderTime: 4.75 },
+    { timestamp: 5, duration: 3, renderTime: 5 },
+    { timestamp: 8, duration: 3, renderTime: 8 },
+  ]);
+  assert.deepEqual(finishFrames(finish, 7.5, 0.75, false), [
+    { timestamp: 7.5, duration: 0.5, renderTime: 7.5 },
+    { timestamp: 8, duration: 0.25, renderTime: 8 },
+  ]);
+  const rounded = 5 - 0.0000003;
+  assert.deepEqual(finishFrames(finish, rounded, 0.25, false), [{ timestamp: rounded, duration: 0.25, renderTime: 5 }]);
+});
+
+test("finish layouts clear captions, the timer card and both replay rails in portrait and landscape", () => {
+  for (const [width, height] of [[1280, 720], [720, 1280]]) {
+    const scene: Scene = { ...replayScene(), width, height, ratio: width / height };
+    scene.analysis = analyzeSolve(scene.moves, [], scene.range, true, true);
+    const scale = Math.min(width / 680, height / 720);
+    for (const panel of [{ x: 26, y: 98 }, panelPosition(scene)]) {
+      const { area } = prepareFinish({ ...scene, panel })!;
+      assert.ok(area.y > 84 && area.y + area.h < height / scale);
+      assert.ok(area.y > panel.y + 234 || area.y + area.h < panel.y);
+    }
+    for (const side of ["bottom", "right"] as const) {
+      scene.replay = prepareReplay(scene, project.scramble, side)!;
+      const { area } = prepareFinish(scene)!;
+      assert.ok(area.x > 0 && (area.x + area.w) * scale < scene.replay.video.w);
+      assert.ok(area.y > 84 && (area.y + area.h) * scale < scene.replay.video.h);
+    }
+  }
 });
 
 test("the panel avoids the measured cube across frames and reserves the subtitle row", () => {
@@ -2688,6 +3557,72 @@ test("separate mat activity from the solve, reject isolated flicker and clip cut
   assert.equal(motionBounds(cut, 0.6, 6, 5, 6)?.end, 6);
 });
 
+function overheadHands(x: number, y: number, offset: number) {
+  return [-1, 1].map((id) => ({
+    id: id + 2,
+    span: 60,
+    points: Array.from({ length: 21 }, () => ({ x: x + id * offset, y })),
+  }));
+}
+
+test("first contact measures the parked high-order grid backwards, without copying stickers across gaps", () => {
+  const frame = { width: 140, height: 140, data: new Uint8ClampedArray(140 * 140 * 4) };
+  const cells = Array.from({ length: 16 }, (_, k) => (Math.floor(k / 4) + k % 4) % 6);
+  const corners = [{ x: 20, y: 20 }, { x: 100, y: 20 }, { x: 100, y: 100 }, { x: 20, y: 100 }];
+  const fit = (missing: number, cut = false, grip = true) => {
+    const frames: Observation[] = [];
+    const track = parkedGrids(4, frames);
+    for (let i = 0; i <= 5; i++) {
+      const mask = new Int8Array(frame.width * frame.height).fill(-1);
+      for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+        const k = Math.floor(y / 20) * 4 + Math.floor(x / 20);
+        mask[(20 + y) * frame.width + 20 + x] = i === 3 && k === 0 ? missing : cells[k];
+      }
+      const s: Observation = { time: i / 30, faces: [] };
+      if (i === 5) {
+        s.box = { x: 20, y: 20, w: 80, h: 80 };
+        s.faces = [{ cells, corners, quality: 1, gridQuality: 0.9 }];
+      }
+      track(frame, mask, s, overheadHands(60, i === 5 && grip ? 60 : 130, 36), cut && i === 4);
+      frames.push(s);
+    }
+    return frames;
+  };
+  const frames = fit(-1);
+  assert.deepEqual(frames[0].faces[0].cells, cells);
+  assert.deepEqual(frames[3].faces[0].cells, [-1, ...cells.slice(1)]);
+  assert.deepEqual(frames.filter((s) => s.parked).map((s) => s.time), frames.slice(0, 5).map((s) => s.time));
+  assert.equal(fit(5).some((s) => s.parked), false);
+  assert.equal(fit(-1, true).some((s) => s.parked), false);
+  assert.equal(fit(-1, false, false).some((s) => s.parked), false);
+});
+
+test("overhead timer pairs a two-palm departure with a lift towards the lap and a return to the same pads", () => {
+  for (const n of [4, 5, 6, 7]) {
+    const mixed = sample(n, 0, base).faces[0];
+    mixed.cells = Array.from({ length: n * n }, (_, i) => i % 5);
+    const solid = sample(n, 0, "").faces[0];
+    const frames: Observation[] = Array.from({ length: 90 }, (_, i) => {
+      const time = i / 30;
+      if (i < 10 || i >= 80) return { time, faces: [], hands: overheadHands(200, i === 9 ? 340 : 350, 80) };
+      const y = i < 16 ? 260 : i < 76 ? 460 : 440 - 30 * (i - 76);
+      return { time, hands: overheadHands(200, y, 36), box: { x: 160, y: y - 40, w: 80, h: 80 },
+        faces: i < 16 ? [mixed] : i >= 76 ? [solid] : [] };
+    });
+    const find = (s: Observation[]) => overheadPickup(s, n, 3);
+    const range = { start: 0.3, end: 80 / 30 };
+    assert.deepEqual(find(frames), range);
+    assert.deepEqual(suggestRange(frames, 3, n, undefined, 2.45), { inspection: 0, ...range });
+    assert.deepEqual(videoPickup(frames, n, 0, 3), { start: 0.3, end: 2.666667 });
+    assert.equal(find(frames.map((s) => ({ ...s, hands: s.hands?.slice(0, 1) }))), undefined);
+    assert.equal(find(frames.map((s, i) => i > 15 && i < 76 ? { ...s, box: undefined } : s)), undefined);
+    assert.equal(find(frames.map((s, i) => i >= 76 ? { ...s, faces: [] } : s)), undefined);
+    assert.equal(find(frames.map((s, i) => i >= 80 ? { ...s, hands: overheadHands(200, 150, 80) } : s)), undefined);
+    assert.equal(find(frames.map((s, i) => i === 51 ? { ...s, activity: { upper: 0.9, lower: 0.9 } } : s)), undefined);
+    assert.equal(find(frames.filter((_, i) => i !== 75)), undefined);
+  }
+});
+
 function pickupFixture(n: number): Observation[] {
   const parked = sample(n, 0, base).faces;
   parked[0].cells = Array.from({ length: n * n }, (_, k) => k % 4);
@@ -2805,7 +3740,7 @@ test("bridge one sparse automatic misfit only between strong identical stationar
 
 test("a low-rate diagnosis locates the visual failure but never releases turns", () => {
   const frames = sequence(3),
-    rate = checkFrameRate("333", frameTimes(30), windowRange);
+    rate = checkFrameRate("333", frameTimes(25), windowRange);
   const slow = recognize(3, base, frames, windowRange, rate);
   assert.equal(slow.failure, "low-fps");
   assert.equal(slow.visual?.resolvedTurns, 10);

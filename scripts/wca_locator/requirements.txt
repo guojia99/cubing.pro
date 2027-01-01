@@ -1,0 +1,6 @@
+numpy==2.6.0
+opencv-python-headless==5.1.0.95
+onnxruntime==1.32.0
+# Training and export only:
+torch==2.9.1
+onnx==1.24.0

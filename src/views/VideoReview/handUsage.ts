@@ -60,14 +60,19 @@ export function solveHandUsage(samples: Observation[], from: number, to: number,
   let end = manual ? to : pickup?.end ?? to;
   if (!manual) {
     // A stationary hand can bound the solve more tightly than a camera cut
-    // or the outro. Do not cherry-pick one such interval from a compilation.
+    // or the outro, but never replace a measured pickup and return with a
+    // rest during inspection. Do not cherry-pick an interval from a compilation.
     const long = rests.filter((r) => r.end - r.start >= 3 && r.start < from + 18 && r.end > start && r.start < end);
-    if (long.length === 1 && to - from <= 40) {
+    if (pickup?.end == null && long.length === 1 && to - from <= 40) {
       start = long[0].start;
       end = long[0].end;
     } else if (!pickup && to - from > 18) return;
   }
   return handUsage(samples, start, end, rests);
+}
+
+function apart([a, b]: Hand[]) {
+  return Math.hypot(a.points[9].x - b.points[9].x, a.points[9].y - b.points[9].y) >= Math.max(a.span, b.span) * 0.8;
 }
 
 // Count hands at the puzzle, not hands in the image. Weight by observed
@@ -78,6 +83,7 @@ export function handUsage(samples: Observation[], start: number, end: number, re
   end -= inset;
   if (!(end - start >= 0.8)) return;
   const windows = Array.from({ length: 4 }, () => ({ one: 0, both: 0 }));
+  let separated = 0, firstPair = Infinity, lastPair = -Infinity;
   let one = 0,
     both = 0;
   for (let i = 1; i < samples.length; i++) {
@@ -94,6 +100,14 @@ export function handUsage(samples: Observation[], start: number, end: number, re
       part.one += dt;
       one += dt;
     } else {
+      // A reflected or duplicated palm often overlaps the real one. For
+      // intermittent two-hand evidence, require distinct palms in both
+      // frames and repeated contact, not a single pass past the timer.
+      if (apart(before) && apart(after)) {
+        separated += dt;
+        firstPair = Math.min(firstPair, a.time);
+        lastPair = b.time;
+      }
       part.both += dt;
       both += dt;
     }
@@ -103,6 +117,7 @@ export function handUsage(samples: Observation[], start: number, end: number, re
   const ratio = observed ? one / observed : 0;
   const parked = rests.some((r) => Math.min(end, r.end) - Math.max(start, r.start) >= 0.65 * (end - start));
   const reliable = observed >= 0.75 && coverage >= (parked ? 0.1 : 0.35) && windows.filter((w) => w.one + w.both >= 0.1).length >= 3;
-  const single = reliable && ratio >= 0.8 && windows.filter((w) => w.one >= 0.1 && w.one > w.both).length >= 3;
+  const repeatedPair = separated >= 0.35 && lastPair - firstPair >= 0.8;
+  const single = reliable && !repeatedPair && ratio >= 0.8 && windows.filter((w) => w.one >= 0.1 && w.one > w.both).length >= 3;
   return { start: start - inset, end: end + inset, one, both, coverage, ratio, reliable, event: single ? "333oh" : "333" };
 }

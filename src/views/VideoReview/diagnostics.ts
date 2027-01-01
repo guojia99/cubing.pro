@@ -19,28 +19,42 @@ export function previewSample(scan: Scan | undefined, times: number[], time: num
   if (Math.abs(native[i] - pts) <= (times.length ? 0.00001 : 0.05)) return scan.samples[i];
 }
 
+// The overlay, sticker counter and occlusion warnings must use one fit.
+// A weak or moving grid only locates individual stickers, not a rigid rim.
+export function previewGrids(sample?: Observation) {
+  const rigid = sample?.projection;
+  const tracked = sample?.hypotheses?.[0];
+  const best = tracked && tracked.score >= 3.5 && (!rigid || rigid.score < 5.5 || tracked.score >= rigid.score)
+    ? tracked : rigid && rigid.score >= 5.5 ? rigid : undefined;
+  if (!best) return { faces: sample?.faces ?? [], partial: false };
+  const faces = best.faces.filter((f) => f.cells.some((c) => c >= 0) || f.occluded?.length);
+  return { faces, partial: !!best.layer || best.score < 5.5 };
+}
+
 // Only markOcclusion's fingertip + foreground checks count. An unreadable
 // sticker, a missing grid or a second fit of the same face is not evidence.
 export function occludedCells(sample?: Observation) {
-  return sample?.faces.reduce((count, face) => count + (face.occluded?.length ?? 0), 0) ?? 0;
+  return previewGrids(sample).faces.reduce((count, face) => count + (face.occluded?.length ?? 0), 0);
 }
 
 type Occlusion = { start: number; end: number; frames: number; peakTime: number; peakCells: number };
 
 // A fingertip on a sticker is ordinary grip, not in itself a warning.
 // Keep the raw mask for vision, and alert only on loss of usable evidence.
-function impact(sample: Observation) {
-  const primary = sample.faces[0], blocked = primary?.occluded?.length ?? 0;
-  if (!blocked) return 0;
+export function occlusionEvidence(sample: Observation) {
+  const { faces } = previewGrids(sample);
+  const primary = faces[0], blocked = primary?.occluded?.length ?? 0;
+  if (!blocked) return;
   const area = primary.cells.length;
-  const visible = sample.faces.map((f) => f.cells.filter((c, i) => c >= 0 && !f.occluded?.includes(i)).length);
+  const visible = faces.map((f) => f.cells.filter((c, i) => c >= 0 && !f.occluded?.includes(i)).length);
   const total = visible.reduce((a, b) => a + b, 0);
-  if (blocked >= area * 0.6 && total < area * 0.5) return 2;
-  if (blocked < area * 0.2 || total >= area || visible[0] > area * 0.65) return 0;
+  const evidence = { blocked, area, readable: total };
+  if (blocked >= area * 0.6 && total < area * 0.5) return { ...evidence, level: 2 };
+  if (blocked < area * 0.2 || total >= area || visible[0] > area * 0.65) return { ...evidence, level: 0 };
   const { flow, hands, box } = sample;
   const supported = box && flow && flow.support >= 3 && flow.strength >= 0.03 &&
     flow.residual <= flow.strength * 0.75 && hands?.some((hand) => gripContact(hand, box));
-  return supported && total >= area * 0.5 ? 0 : 1;
+  return { ...evidence, level: supported && total >= area * 0.5 ? 0 : 1 };
 }
 
 // Group only positive PTS. Short, partial hits do not survive debouncing;
@@ -58,7 +72,7 @@ export function occlusionAlerts(samples: Observation[]) {
     severe = false;
   }
   for (const sample of samples) {
-    const level = impact(sample);
+    const level = occlusionEvidence(sample)?.level;
     if (!level) continue;
     const { time } = sample, cells = occludedCells(sample);
     if (group && time - group.end > 0.12 + 1e-6) flush();
@@ -127,14 +141,7 @@ export type RunCode =
   | "progress"
   | "complete"
   | "cancelled"
-  | "scan-error"
-  | "model-rejected"
-  | "camera-rejected"
-  | "camera-imported"
-  | "camera-removed"
-  | "alignment-rejected"
-  | "alignment-imported"
-  | "alignment-removed";
+  | "scan-error";
 export type RunEvent = { code: RunCode; elapsedMs: number; progress?: number; samples?: number; time?: number };
 export type RecordEvent = (code: RunCode, data?: Partial<Omit<RunEvent, "code" | "elapsedMs">>) => void;
 
@@ -242,8 +249,8 @@ export function analysisLog(input: DiagnosticInput) {
               applied: !!holding?.replay,
               setup: holding?.replay?.setup,
               first: first.first,
-              up: first.grip.colours[1],
-              front: first.grip.colours[2],
+              up: (first.visible ?? first.grip.colours)[1],
+              front: (first.visible ?? first.grip.colours)[2],
               rotations: holding?.rotations,
             },
             steps: steps.map(({ time, move }) => ({
